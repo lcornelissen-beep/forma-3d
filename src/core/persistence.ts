@@ -31,6 +31,14 @@ function validFeature(f: unknown): f is Feature {
       (o.edges === 'vertical' || o.edges === 'top' || o.edges === 'all') &&
       (o.mode === 'round' || o.mode === 'chamfer')
     );
+  if (o.type === 'shell') return typeof o.target === 'string' && isNum(o.thickness);
+  if (o.type === 'pattern')
+    return (
+      typeof o.target === 'string' &&
+      (o.kind === 'linear' || o.kind === 'circular' || o.kind === 'mirror') &&
+      [o.count, o.dx, o.dy, o.cx, o.cy, o.angle].every(isNum) &&
+      (o.axis === 'x' || o.axis === 'y')
+    );
   if (o.type === 'boolean')
     return typeof o.target === 'string' && typeof o.tool === 'string' && (o.op === 'union' || o.op === 'subtract' || o.op === 'intersect');
   return false;

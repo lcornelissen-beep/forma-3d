@@ -1,4 +1,4 @@
-import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
@@ -34,6 +34,8 @@ export interface SolidShape {
   /** pockets/holes cut into this body (CAD kernel) */
   cuts: CutShape[];
   fillets: FilletFeature[];
+  shells: ShellFeature[];
+  patterns: PatternFeature[];
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
 }
@@ -49,6 +51,8 @@ export type RebuildErrorCode =
   | 'fillet-target'
   | 'fillet-radius'
   | 'boolean-target'
+  | 'shell-thickness'
+  | 'pattern-count'
   | 'kernel';
 
 export interface RebuildError {
@@ -81,11 +85,22 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       }
       continue;
     }
-    if (f.type === 'fillet') {
+    if (f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern') {
       const body = bodies.get(f.target);
       if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
-      else if (!(f.radius > 0)) res.errors.push({ featureId: f.id, code: 'fillet-radius' });
-      else body.fillets.push(f);
+      else if (f.type === 'fillet') {
+        if (!(f.radius > 0)) res.errors.push({ featureId: f.id, code: 'fillet-radius' });
+        else body.fillets.push(f);
+      } else if (f.type === 'shell') {
+        const xs = body.outline.map((p) => p.x);
+        const ys = body.outline.map((p) => p.y);
+        const minSide = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+        if (!(f.thickness > 0) || f.thickness * 2 >= minSide || f.thickness >= body.y1 - body.y0)
+          res.errors.push({ featureId: f.id, code: 'shell-thickness' });
+        else body.shells.push(f);
+      } else if (f.kind !== 'mirror' && !(Number.isInteger(f.count) && f.count >= 2 && f.count <= 200)) {
+        res.errors.push({ featureId: f.id, code: 'pattern-count' });
+      } else body.patterns.push(f);
       continue;
     }
     if (isSketch(f)) {
@@ -136,6 +151,8 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     const solid: SolidShape = {
       cuts: [],
       fillets: [],
+      shells: [],
+      patterns: [],
       booleans: [],
       id: f.id,
       profileId: sk.id,
@@ -174,5 +191,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return s.cuts.length > 0 || s.fillets.length > 0 || s.booleans.length > 0;
+  return s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0;
 }

@@ -26,8 +26,12 @@ export interface BodySpec {
   y1: number;
   cuts: CutSpec[];
   fillets: FilletSpec[];
+  shells: { id: string; thickness: number }[];
+  patterns: PatternSpec[];
   booleans: BooleanSpec[];
 }
+
+export type PatternSpec = Omit<import('../core/model').PatternFeature, 'type' | 'name' | 'target' | 'params'>;
 
 export interface BooleanSpec {
   id: string;
@@ -66,6 +70,8 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     y1: solid.y1,
     cuts,
     fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode })),
+    shells: solid.shells.map((s) => ({ id: s.id, thickness: s.thickness })),
+    patterns: solid.patterns.map((p) => ({ id: p.id, kind: p.kind, count: p.count, dx: p.dx, dy: p.dy, cx: p.cx, cy: p.cy, angle: p.angle, axis: p.axis })),
     booleans: solid.booleans.flatMap((b) => {
       const body = bodySpec(doc, b.tool);
       return body ? [{ id: b.feature.id, op: b.feature.op, body }] : [];

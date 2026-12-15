@@ -108,4 +108,35 @@ describe('CAD kernel (OpenCascade)', () => {
       expect(volume(res.mesh!)).toBeCloseTo(expected, 2);
     }
   });
+  it('shells a body with open top', () => {
+    // plate 4×3×2, wall 0.1: inner 3.8×2.8×1.9 removed
+    const [spec] = allBodySpecs(plate([{ id: 's', type: 'shell', name: 'S', target: 'p', thickness: 0.1 }]));
+    const res = buildBody(replicad, spec);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeCloseTo(24 - 3.8 * 2.8 * 1.9, 2);
+  });
+
+  it('patterns: linear, circular, mirror', () => {
+    const base = { type: 'pattern' as const, name: 'M', target: 'p', dx: 5, dy: 0, cx: 4, cy: 0, angle: 360, axis: 'y' as const };
+    const cases = [
+      [{ ...base, id: 'l', kind: 'linear' as const, count: 3 }, 72],
+      [{ ...base, id: 'c', kind: 'circular' as const, count: 4, cx: 10, cy: 1.5 }, 96],
+      [{ ...base, id: 'm', kind: 'mirror' as const, count: 2 }, 48],
+    ] as const;
+    for (const [f, expected] of cases) {
+      const [spec] = allBodySpecs(plate([f]));
+      const res = buildBody(replicad, spec);
+      expect(res.errors).toEqual([]);
+      expect(volume(res.mesh!)).toBeCloseTo(expected, 1);
+    }
+    // mirror at x = 4 (right edge): copy spans x 4..8
+    const [spec] = allBodySpecs(plate([{ ...base, id: 'm', kind: 'mirror', count: 2 }]));
+    const xs = Array.from(buildBody(replicad, spec).mesh!.positions).filter((_, i) => i % 3 === 0);
+    expect(Math.max(...xs)).toBeCloseTo(8);
+  });
+
+  it('rejects a shell that is too thick', () => {
+    const doc = plate([{ id: 's', type: 'shell', name: 'S', target: 'p', thickness: 1.5 }]);
+    expect(rebuild(doc).errors).toEqual([{ featureId: 's', code: 'shell-thickness' }]);
+  });
 });

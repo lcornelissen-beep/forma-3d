@@ -7,7 +7,7 @@
  */
 import type * as Replicad from 'replicad';
 import { segmentMid } from '../core/sketch';
-import type { BodySpec, ProfileSpec } from './spec';
+import type { BodySpec, PatternSpec, ProfileSpec } from './spec';
 
 type R = typeof Replicad;
 type Shape = Replicad.Shape3D;
@@ -21,7 +21,7 @@ export interface MeshData {
 
 export interface KernelError {
   featureId: string;
-  code: 'fillet-radius' | 'kernel';
+  code: 'fillet-radius' | 'shell-thickness' | 'kernel';
 }
 
 export interface BodyResult {
@@ -69,6 +69,13 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: f.id, code: 'fillet-radius' });
     }
   }
+  for (const s of spec.shells) {
+    try {
+      shape = shape.shell(s.thickness, (f) => f.inPlane('XY', spec.y1)) as Shape;
+    } catch {
+      errors.push({ featureId: s.id, code: 'shell-thickness' });
+    }
+  }
   for (const c of spec.cuts) {
     try {
       // the cutter sticks out a little above the face to avoid coplanar booleans
@@ -87,7 +94,31 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: b.id, code: 'kernel' });
     }
   }
+  for (const p of spec.patterns) {
+    try {
+      shape = applyPattern(shape, p);
+    } catch {
+      errors.push({ featureId: p.id, code: 'kernel' });
+    }
+  }
   return { shape, errors };
+}
+
+/** Plan (x, y) → OCC (x, -y). Rotation angle is counter-clockwise as seen from above in the plan. */
+function applyPattern(shape: Shape, p: PatternSpec): Shape {
+  const copies: Shape[] = [];
+  if (p.kind === 'mirror') {
+    copies.push(p.axis === 'x' ? shape.clone().mirror('XZ', [0, -p.cy, 0]) : shape.clone().mirror('YZ', [p.cx, 0, 0]));
+  } else if (p.kind === 'linear') {
+    for (let i = 1; i < p.count; i++) copies.push(shape.clone().translate([p.dx * i, -p.dy * i, 0]));
+  } else {
+    const full = Math.abs(Math.abs(p.angle) - 360) < 1e-6;
+    const step = p.angle / (full ? p.count : p.count - 1);
+    for (let i = 1; i < p.count; i++) copies.push(shape.clone().rotate(-step * i, [p.cx, -p.cy, 0], [0, 0, 1]));
+  }
+  let out = shape;
+  for (const c of copies) out = out.fuse(c) as Shape;
+  return out;
 }
 
 export function meshShape(shape: Shape, tolerance = 0.005): MeshData {

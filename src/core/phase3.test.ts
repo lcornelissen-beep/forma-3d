@@ -108,4 +108,22 @@ describe('phase 3: cuts and fillets', () => {
     store.commit(box(), { selection: ['p'] });
     expect(store.combineBodies('union')).toBe(false);
   });
+
+  it('addShell and addPattern work on the selected body with sensible defaults', () => {
+    store.commit(box(), { selection: ['r'] });
+    expect(store.addShell()).toBe(true);
+    expect(store.getState().doc.features.at(-1)).toMatchObject({ type: 'shell', target: 'p', thickness: 0.1, name: 'Wandstärke 1' });
+    expect(store.addPattern('linear')).toBe(true);
+    // the new pattern is selected and still belongs to the same body
+    expect(store.getState().doc.features.at(-1)).toMatchObject({ type: 'pattern', kind: 'linear', count: 3, dx: 3, target: 'p', name: 'Reihe 1' });
+    expect(store.addPattern('mirror')).toBe(true);
+    expect(store.getState().doc.features.at(-1)).toMatchObject({ kind: 'mirror', cx: 2, cy: 2 });
+    const res = rebuild(store.getState().doc);
+    expect(res.errors).toEqual([]);
+    expect(res.solids[0].shells).toHaveLength(1);
+    expect(res.solids[0].patterns).toHaveLength(2);
+    const doc = store.getState().doc;
+    expect(deserialize(serialize(doc)).features).toEqual(doc.features);
+    expect(removeFeatures(doc, ['p']).doc.features).toHaveLength(1);
+  });
 });

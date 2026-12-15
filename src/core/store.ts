@@ -426,7 +426,7 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean') return bodyIdOf(doc, f.target);
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern') return bodyIdOf(doc, f.target);
   if (f.type !== 'pushpull') {
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
     return pp ? bodyIdOf(doc, pp.id) : undefined;
@@ -521,4 +521,48 @@ function renameInFormulas(doc: FormaDocument, from: string, to: string): FormaDo
       return { ...f, params } as Feature;
     }),
   };
+}
+
+function selectedBody(): string | undefined {
+  const id = state.selection[0];
+  const target = id ? bodyIdOf(state.doc, id) : undefined;
+  if (!target) toast(t('toast.fillet.noBody'), 'error');
+  return target;
+}
+
+/** Hollows out the selected body (top face open). */
+export function addShell(): boolean {
+  const target = selectedBody();
+  if (!target) return false;
+  const f: Feature = { id: newId('shell'), type: 'shell', name: nextName(state.doc, 'shell', t('feature.shell')), target, thickness: 0.1 };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  return true;
+}
+
+/** Linear/circular pattern or mirror of the selected body, with defaults that place copies next to it. */
+export function addPattern(kind: 'linear' | 'circular' | 'mirror'): boolean {
+  const target = selectedBody();
+  if (!target) return false;
+  const solid = rebuild(state.doc).solids.find((s) => s.id === target);
+  const xs = solid?.outline.map((p) => p.x) ?? [0];
+  const ys = solid?.outline.map((p) => p.y) ?? [0];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const w = x1 - x0;
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const f: Feature = {
+    id: newId('pattern'),
+    type: 'pattern',
+    name: nextName(state.doc, 'pattern', t(`feature.pattern.${kind}`)),
+    target,
+    kind,
+    count: kind === 'circular' ? 6 : 3,
+    dx: round(w * 1.5),
+    dy: 0,
+    cx: round(kind === 'circular' ? x1 + w : x1),
+    cy: round(kind === 'circular' ? (y0 + y1) / 2 : y1),
+    angle: 360,
+    axis: 'y',
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  return true;
 }

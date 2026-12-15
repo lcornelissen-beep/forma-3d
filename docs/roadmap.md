@@ -8,10 +8,11 @@
 | 2a | Linie/Linienzug (L), Kreis (C), Einrasten an End-/Mittelpunkten, Zentren, Achsen; Form schließen; Push/Pull für jede geschlossene Form | ✅ |
 | 2b | Tangentiale Bögen im Linienzug (Tab) und Bogen-Werkzeug (A), Griffe zum Nachbearbeiten, Schnellmenü per Rechtsklick, Navigations-Voreinstellungen | ✅ |
 | 2c | Zeichnen auf Deckflächen (Stapeln), Versetzen (O), Maße im Modell anklicken und ändern | ✅ |
-| 2d | Spline, Trimmen, Ecken verrunden, Constraints (Solver), Zeichnen auf Seitenflächen, Layer, DXF | |
+| 2d | Spline, Trimmen, Ecken verrunden, Constraints (Solver), Zeichnen auf Seitenflächen, Layer, DXF | ⏭ als Nächstes |
 | 3a | CAD-Kern OpenCascade (replicad) im Web-Worker: Aussparungen/Bohrungen von der Deckfläche, Kanten verrunden/fasen, STEP- und STL-Export | ✅ |
 | 3b | Körper vereinen/abziehen/Schnittmenge (nachträglich umschaltbar), Variablen und Formeln in jedem Maßfeld (live verknüpft) | ✅ |
-| 3c | Einzelne Kanten anklicken und verrunden, Wandstärke (Shell), Spiegeln, Muster (linear/kreisförmig) | ⏭ als Nächstes |
+| 3c | Aushöhlen (Wandstärke), Spiegeln, Reihe, Kreismuster – als Schritte mit änderbarer Art, Anzahl und Abständen | ✅ |
+| 3d | Einzelne Kanten anklicken und verrunden | später |
 | 4 | Architektur: Geschosse, Wände, Türen, Fenster, Dächer, Treppen, Pläne, IFC | |
 | 5 | Rendering: Materialien, Licht, Echtzeit-PBR, Pathtracer, Bild/Video | |
 | 6 | Freiform: NURBS-Flächen, SubD, Analyse | |
@@ -19,12 +20,13 @@
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 3c)
+## Nächste konkrete Schritte (Phase 2d)
 
-1. Einzelne Kanten im Modell anklicken (Kanten-Picking auf dem Kern-Netz) und gezielt verrunden/fasen
-2. Wandstärke (Shell): Körper aushöhlen, Deckfläche offen
-3. Spiegeln und Muster (linear, kreisförmig) für Körper
-4. Danach Phase 2d (Spline, Trimmen, Constraints, Seitenflächen, Layer, DXF)
+1. Skizzenecken verrunden (Radius an einer Ecke eines Linienzugs/Rechtecks)
+2. Layer: Ebenen ein-/ausblenden, sperren, Farbe
+3. DXF-Export (Grundriss) und -Import (Linien, Bögen, Kreise)
+4. Constraint-Solver (PlaneGCS-WASM) evaluieren, danach Splines und Trimmen
+5. Danach Phase 4 (Architektur: Wände, Türen, Fenster, Geschosse)
 
 ## Technik Phase 3a
 
@@ -36,3 +38,8 @@
 
 - `BooleanFeature {op, target, tool}`: der Werkzeug-Körper verschwindet aus der Körperliste und hängt am Ziel (`SolidShape.booleans`), der Kern rechnet fuse/cut/intersect. Löschen eines der Körper löscht die Verknüpfung mit.
 - Variablen: `doc.variables` (Name, Ausdruck, Einheit), Bindungen je Feld in `feature.params`. Die Features speichern weiterhin Zahlen; `applyParams()` rechnet gebundene Felder bei jeder Variablen-Änderung in einem Commit neu. Eine getippte Zahl löst die Bindung.
+
+## Technik Phase 3c
+
+- `ShellFeature` und `PatternFeature` hängen wie Verrundungen am Körper (`SolidShape.shells/patterns`). Reihenfolge im Kern: Verrundungen → Aushöhlen → Aussparungen → Booleans → Muster.
+- Muster/Spiegeln kopieren den fertigen Körper und vereinen die Kopien mit ihm (ein Körper, ein Export-Teil).

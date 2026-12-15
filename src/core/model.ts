@@ -87,8 +87,43 @@ export interface BooleanFeature {
   tool: string;
 }
 
+/** Hollows a body out: walls of the given thickness, top face open. */
+export interface ShellFeature {
+  id: string;
+  type: 'shell';
+  name: string;
+  target: string;
+  thickness: number;
+  params?: Record<string, ParamExpr>;
+}
+
+/** Copies a body: in a row (linear), around a point (circular) or mirrored. Copies are merged into the body. */
+export interface PatternFeature {
+  id: string;
+  type: 'pattern';
+  name: string;
+  target: string;
+  kind: 'linear' | 'circular' | 'mirror';
+  /** number of instances including the original (linear, circular) */
+  count: number;
+  /** spacing in plan (linear) */
+  dx: number;
+  dy: number;
+  /** center (circular) or point on the mirror line (mirror), plan coordinates */
+  cx: number;
+  cy: number;
+  /** total angle in degrees (circular); 360 = evenly around */
+  angle: number;
+  /** mirror line runs along plan 'x' or 'y' axis direction */
+  axis: 'x' | 'y';
+  params?: Record<string, ParamExpr>;
+}
+
+/** Features that modify an existing body (by its push/pull id). */
+export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
+
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | FilletFeature | BooleanFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -164,7 +199,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern'
           ? removed.has(f.target)
           : f.type === 'boolean' && (removed.has(f.target) || removed.has(f.tool));
       if (dependsOnRemoved && !removed.has(f.id)) {

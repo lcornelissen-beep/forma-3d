@@ -392,6 +392,8 @@ export class Viewport {
       solid.booleans.some((b) => s.selection.includes(b.feature.id) || this.isSolidSelected(b.tool, s)) ||
       s.selection.includes(solid.profileId) ||
       solid.fillets.some((f) => s.selection.includes(f.id)) ||
+      solid.shells.some((f) => s.selection.includes(f.id)) ||
+      solid.patterns.some((f) => s.selection.includes(f.id)) ||
       solid.cuts.some((c) => s.selection.includes(c.id) || s.selection.includes(c.profileId))
     );
   }

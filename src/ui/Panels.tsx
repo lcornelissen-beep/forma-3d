@@ -5,7 +5,7 @@ import { commands, runCommand, searchCommands } from '../app/commands';
 import { findFeature, isSketch, pushPullFor, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addVariable, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addPattern, addShell, addVariable, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import type { MessageKey } from '../i18n';
@@ -137,6 +137,29 @@ export function MeasureBox() {
         </div>
       )}
     </div>
+  );
+}
+
+function CountField({ value, onCommit, label, testId }: { value: number; onCommit: (v: number) => void; label?: string; testId?: string }) {
+  const t = useT();
+  const [v, setV] = useState(String(value));
+  const [error, setError] = useState(false);
+  useEffect(() => setV(String(value)), [value]);
+  const commit = () => {
+    const n = Number(v.replace(',', '.'));
+    if (!Number.isFinite(n) || (!label && (!Number.isInteger(n) || n < 2 || n > 200))) {
+      setError(true);
+      return;
+    }
+    setError(false);
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <label className="field">
+      <span>{label ?? t('props.count')}</span>
+      <input data-testid={testId ?? 'prop-count'} value={v} aria-invalid={error} inputMode="decimal" onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      {error && <em className="field-error">{t('props.invalidCount')}</em>}
+    </label>
   );
 }
 
@@ -275,6 +298,54 @@ export function PropertiesPanel() {
         </div>
       </aside>
     );
+  if (f.type === 'shell')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
+        <p className="muted small">{t('props.shellHint')}</p>
+      </aside>
+    );
+  if (f.type === 'pattern')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <div className="field">
+          <span>{t('props.patternKind')}</span>
+          <div className="chips" role="group">
+            {(['linear', 'circular', 'mirror'] as const).map((k) => (
+              <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} data-testid={`pattern-${k}`} onClick={() => editFeature(f.id, { kind: k, name: f.name.replace(t(`feature.pattern.${f.kind}`), t(`feature.pattern.${k}`)) })}>{t(`pattern.${k}`)}</button>
+            ))}
+          </div>
+        </div>
+        {f.kind !== 'mirror' && <CountField value={f.count} onCommit={(count) => editFeature(f.id, { count })} />}
+        {f.kind === 'linear' && (
+          <>
+            <LengthField testId="prop-dx" label={t('props.dx')} value={f.dx} bind={{ featureId: f.id, key: 'dx' }} />
+            <LengthField testId="prop-dy" label={t('props.dy')} value={f.dy} bind={{ featureId: f.id, key: 'dy' }} />
+          </>
+        )}
+        {f.kind === 'circular' && <CountField label={t('props.angle')} testId="prop-angle" value={f.angle} onCommit={(angle) => editFeature(f.id, { angle })} />}
+        {f.kind === 'mirror' && (
+          <div className="field">
+            <span>{t('props.axis')}</span>
+            <div className="chips" role="group">
+              {(['x', 'y'] as const).map((a) => (
+                <button key={a} className={`chip ${f.axis === a ? 'on' : ''}`} data-testid={`axis-${a}`} onClick={() => editFeature(f.id, { axis: a })}>{t(`axis.${a}`)}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {f.kind !== 'linear' && (
+          <>
+            <LengthField testId="prop-pcx" label={t(f.kind === 'mirror' ? 'props.mirrorX' : 'props.cx')} value={f.cx} bind={{ featureId: f.id, key: 'cx' }} />
+            <LengthField testId="prop-pcy" label={t(f.kind === 'mirror' ? 'props.mirrorY' : 'props.cy')} value={f.cy} bind={{ featureId: f.id, key: 'cy' }} />
+          </>
+        )}
+      </aside>
+    );
   const fillet = f.type === 'fillet' ? f : undefined;
   const base = fillet ? findFeature(doc, fillet.target) : f;
   const sketch = !base ? undefined : isSketch(base) ? base : base.type === 'pushpull' ? findFeature(doc, base.target) : undefined;
@@ -313,6 +384,10 @@ export function PropertiesPanel() {
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
           <button className="chip" data-testid="make-chamfer" onClick={() => addFillet('chamfer')}>{t('props.makeChamfer')}</button>
+          <button className="chip" data-testid="make-shell" onClick={() => addShell()}><Icon.shell /> {t('props.makeShell')}</button>
+          <button className="chip" data-testid="make-mirror" onClick={() => addPattern('mirror')}><Icon.mirror /> {t('props.makeMirror')}</button>
+          <button className="chip" data-testid="make-linear" onClick={() => addPattern('linear')}><Icon.pattern /> {t('props.makeLinear')}</button>
+          <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
         </div>
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
@@ -431,8 +506,14 @@ export function HistoryPanel() {
                     ? `${f.mode === 'round' ? 'R' : 'F'} ${fmt(f.radius)}`
                     : f.type === 'boolean'
                       ? t(`op.${f.op}`)
-                      : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean }[f.type];
+                      : f.type === 'shell'
+                        ? fmt(f.thickness)
+                        : f.type === 'pattern'
+                          ? f.kind === 'mirror'
+                            ? t('pattern.mirror')
+                            : `${f.count}×`
+                          : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -567,6 +648,8 @@ export function HelpDialog() {
         <p>{t('help.cadText')}</p>
         <h3>{t('help.boolean')}</h3>
         <p>{t('help.booleanText')}</p>
+        <h3>{t('help.pattern')}</h3>
+        <p>{t('help.patternText')}</p>
         <h3>{t('help.vars')}</h3>
         <p>{t('help.varsText')}</p>
         <h3>{t('help.navigation')}</h3>
