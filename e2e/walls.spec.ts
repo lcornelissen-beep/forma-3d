@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test';
+
+test('draw a room with walls, place a door and a window', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  const canvas = page.getByTestId('viewport-canvas');
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const history = page.getByTestId('history');
+  const click = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y);
+  };
+  const type = async (v: string) => {
+    await page.keyboard.type(v);
+    await page.keyboard.press('Enter');
+  };
+  await page.getByRole('button', { name: 'Oben' }).click();
+  await page.waitForTimeout(600);
+
+  // Room 6 × 4 m with typed lengths, closed by clicking the start point
+  await page.keyboard.press('w');
+  await expect(page.getByTestId('tool-wall')).toHaveAttribute('aria-pressed', 'true');
+  await click(cx - 250, cy - 150);
+  await page.mouse.move(cx - 150, cy - 150);
+  await type('6');
+  await page.mouse.move(cx + 245, cy);
+  await type('4');
+  await page.mouse.move(cx, cy + 180);
+  await type('6');
+  await click(cx - 250, cy - 150);
+  await expect(history).toContainText('Wand 1');
+  await expect(canvas).toHaveAttribute('data-kernel-bodies', '1', { timeout: 60_000 });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
+  await history.getByText('Wand 1').click();
+  await expect(page.getByTestId('prop-thickness')).toHaveValue('0,24 m');
+  await expect(page.locator('.readonly dd').first()).toHaveText('20,00 m');
+
+  // Door in the first wall, window in the second
+  await page.getByTestId('wall-add-door').click();
+  await click(cx - 200, cy - 150);
+  await expect(history).toContainText('Tür 1');
+  await expect(page.getByTestId('prop-sill')).toHaveValue('0,00 m');
+  await page.keyboard.press('n');
+  await click(cx + 245, cy);
+  await expect(history).toContainText('Fenster 1');
+  await expect(page.getByTestId('prop-sill')).toHaveValue('0,90 m');
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
+  await expect(history.locator('.has-error')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Iso' }).click();
+  await page.getByTitle('Alles zeigen (F)').click();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'test-results/80-room.png' });
+});

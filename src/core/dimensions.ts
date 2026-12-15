@@ -19,7 +19,7 @@ export interface Dimension {
 export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension[] {
   const f = findFeature(doc, selectedId);
   if (!f) return [];
-  const sketch = isSketch(f) ? f : findFeature(doc, f.target);
+  const sketch = isSketch(f) ? f : 'target' in f ? findFeature(doc, f.target) : undefined;
   if (!isSketch(sketch)) return [];
   const e = elevationOf(sketch);
   const out: Dimension[] = [];

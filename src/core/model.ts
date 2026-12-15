@@ -129,11 +129,47 @@ export interface PatternFeature {
   params?: Record<string, ParamExpr>;
 }
 
+/** A wall along an axis polyline (straight or curved segments), with thickness and height. */
+export interface WallFeature {
+  id: string;
+  type: 'wall';
+  name: string;
+  points: Vec2[];
+  closed: boolean;
+  bulges?: number[];
+  thickness: number;
+  height: number;
+  /** where the wall body lies relative to the drawn axis (direction of drawing) */
+  justify: 'center' | 'left' | 'right';
+  elevation?: number;
+  layer?: string;
+  params?: Record<string, ParamExpr>;
+}
+
+/** Door or window: a rectangular opening cut through a wall. */
+export interface OpeningFeature {
+  id: string;
+  type: 'opening';
+  name: string;
+  /** wall id */
+  target: string;
+  kind: 'door' | 'window';
+  /** axis segment of the wall */
+  segment: number;
+  /** distance of the opening center from the segment start, along the axis */
+  offset: number;
+  width: number;
+  height: number;
+  /** height of the bottom edge above the wall base (0 for doors) */
+  sill: number;
+  params?: Record<string, ParamExpr>;
+}
+
 /** Features that modify an existing body (by its push/pull id). */
 export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -176,7 +212,7 @@ export function layerState(doc: FormaDocument): { hidden: Set<string>; locked: S
   const hidden = new Set<string>();
   const locked = new Set<string>();
   for (const f of doc.features) {
-    if (!isSketch(f)) continue;
+    if (!isSketch(f) && f.type !== 'wall') continue;
     const l = layers.get(f.layer ?? DEFAULT_LAYER) ?? layers.get(DEFAULT_LAYER);
     if (l && !l.visible) hidden.add(f.id);
     if (l?.locked) locked.add(f.id);
@@ -246,7 +282,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening'
           ? removed.has(f.target)
           : f.type === 'boolean' && (removed.has(f.target) || removed.has(f.tool));
       if (dependsOnRemoved && !removed.has(f.id)) {

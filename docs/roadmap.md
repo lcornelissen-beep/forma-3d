@@ -14,19 +14,21 @@
 | 3b | Körper vereinen/abziehen/Schnittmenge (nachträglich umschaltbar), Variablen und Formeln in jedem Maßfeld (live verknüpft) | ✅ |
 | 3c | Aushöhlen (Wandstärke), Spiegeln, Reihe, Kreismuster – als Schritte mit änderbarer Art, Anzahl und Abständen | ✅ |
 | 3d | Einzelne Kanten anklicken und verrunden | später |
-| 4 | Architektur: Geschosse, Wände, Türen, Fenster, Dächer, Treppen, Pläne, IFC | ⏭ als Nächstes |
+| 4a | Wand-Werkzeug (W) mit Stärke, Höhe, Lage zur Achse, geschlossene Räume; Türen (D) und Fenster (N) als Öffnungen per Klick | ✅ |
+| 4b | Geschosse, Decken/Bodenplatten aus Räumen | ⏭ als Nächstes |
+| 4c | Dächer, Treppen, Pläne/Schnitte, IFC | |
 | 5 | Rendering: Materialien, Licht, Echtzeit-PBR, Pathtracer, Bild/Video | |
 | 6 | Freiform: NURBS-Flächen, SubD, Analyse | |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 4a Architektur)
+## Nächste konkrete Schritte (Phase 4b)
 
-1. Wand-Werkzeug (W): Wandachse als Linienzug klicken, Dicke und Höhe tippen; Ecken werden sauber verschnitten
-2. Türen und Fenster als Öffnungen in Wänden (Breite, Höhe, Brüstung), per Klick auf die Wand
-3. Geschosse: Höhe je Geschoss, aktives Geschoss bestimmt Zeichenebene, andere Geschosse abblendbar
-4. Danach: Decken/Bodenplatten aus Räumen, Dächer, Treppen
+1. Geschosse: Liste mit Name und Höhe, aktives Geschoss = Zeichenebene (Elevation) für Skizzen und Wände
+2. Andere Geschosse ein-/ausblenden
+3. Decke/Bodenplatte: Klick in einen geschlossenen Raum erzeugt eine Platte unter/über den Wänden
+4. Danach 4c: Dächer, Treppen, Grundriss-/Schnittpläne, IFC
 
 ## Technik Phase 3a
 
@@ -49,3 +51,9 @@
 - `cornerRadius` an Rechteck/Linienzug: `chainOf()` liefert die verrundete Kontur (Punkte + Bulges) für Anzeige (`outlineOf`) und Kern (`profileOf`). Gerundete Rechtecke haben keine `box` (kein Seitenflächen-Push).
 - Ebenen: `doc.layers`, `feature.layer` an Skizzen; Körper folgen der Ebene ihrer Profilskizze (`layerState`). Aktive Ebene ist App-Zustand, nicht Teil des Dokuments.
 - `src/io/dxf.ts`: Export R12 mit POLYLINE/VERTEX-Bulges, Y gespiegelt (DXF y nach oben). Import liest LINE/ARC/CIRCLE/LWPOLYLINE/POLYLINE, `$INSUNITS` (ohne Angabe: mm).
+
+## Technik Phase 4a
+
+- `WallFeature` (Achse als Linienzug, Stärke, Höhe, `justify`) → `wallGeometry()` in `src/core/walls.ts` bildet die Kontur per Versatz (offene Wände: rechte Seite + umgekehrte linke Seite; geschlossene: Außen- und Innenring, der Innenring wird exakt ausgeschnitten).
+- `OpeningFeature` (Tür/Fenster: Segment, Abstand, Breite, Höhe, Brüstung) wird als exakter Schnitt (`CutShape.exact`) durch die Wand gerechnet.
+- Wand-Werkzeug = Linien-Werkzeug im Wand-Modus (`wallMode`), gleiche Eingabe (Klicks, getippte Längen, Bögen mit Tab).

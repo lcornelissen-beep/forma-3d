@@ -28,6 +28,8 @@ export type Draft =
       cursorBulge: number;
       closed?: boolean;
       elevation?: number;
+      /** draw a wall along the polyline instead of a sketch */
+      wall?: { thickness: number; height: number };
     }
   | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
   | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number }
@@ -40,6 +42,7 @@ export interface DraftContext {
   pushPullName: string;
   polylineName: string;
   circleName: string;
+  wallName?: string;
 }
 
 /** Is this face the far (movable) cap of an extrusion with the given distance? */
@@ -69,6 +72,25 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
       const closed = !!draft.closed && points.length >= 3;
       if (closed) bulges.push(draft.cursor ? 0 : draft.cursorBulge);
       const hasArc = bulges.some((b) => Math.abs(b) > 1e-9);
+      if (draft.wall)
+        return {
+          ...doc,
+          features: [
+            ...doc.features,
+            {
+              id: ctx.newId('wall'),
+              type: 'wall',
+              name: ctx.wallName ?? 'Wand',
+              points,
+              closed,
+              ...(hasArc ? { bulges } : {}),
+              thickness: draft.wall.thickness,
+              height: draft.wall.height,
+              justify: 'center',
+              ...elev(draft.elevation),
+            },
+          ],
+        };
       return {
         ...doc,
         features: [

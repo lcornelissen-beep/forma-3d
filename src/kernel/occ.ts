@@ -79,7 +79,7 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
   for (const c of spec.cuts) {
     try {
       // the cutter sticks out a little above the face to avoid coplanar booleans
-      const cutter = prism(r, c.profile, c.y0, c.y1 + 0.01);
+      const cutter = prism(r, c.profile, c.y0, c.exact ? c.y1 : c.y1 + 0.01);
       shape = shape.cut(cutter) as Shape;
     } catch {
       errors.push({ featureId: c.id, code: 'kernel' });

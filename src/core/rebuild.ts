@@ -1,5 +1,6 @@
-import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
+import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
 export interface CutShape {
@@ -8,6 +9,10 @@ export interface CutShape {
   outline: Vec2[];
   y0: number;
   y1: number;
+  /** exact profile (points + bulges) when it does not come from a sketch feature */
+  profile?: Chain;
+  /** wall openings and inner rings: cut exactly y0..y1 (pockets stick out a bit above the face) */
+  exact?: boolean;
 }
 
 export interface SketchShape {
@@ -36,6 +41,10 @@ export interface SolidShape {
   fillets: FilletFeature[];
   shells: ShellFeature[];
   patterns: PatternFeature[];
+  /** exact profile when the body does not come from a sketch (walls) */
+  profile?: Chain;
+  /** set for walls: id of the wall feature */
+  wall?: boolean;
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
 }
@@ -52,6 +61,8 @@ export type RebuildErrorCode =
   | 'fillet-radius'
   | 'boolean-target'
   | 'shell-thickness'
+  | 'wall-geometry'
+  | 'opening-fit'
   | 'pattern-count'
   | 'kernel';
 
@@ -73,6 +84,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   const res: RebuildResult = { sketches: [], solids: [], errors: [] };
   /** every body by push/pull id, also those already combined into another one */
   const bodies = new Map<string, SolidShape>();
+  const walls = new Map<string, WallFeature>();
 
   for (const f of doc.features) {
     if (f.type === 'boolean') {
@@ -115,6 +127,52 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       const { points, closed } = outlineOf(f);
       const fillable = closed && points.length >= 3 && Math.abs(signedArea(points)) > 1e-9 && (f.type !== 'polyline' || isSimplePolygon(points));
       sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable, elevation: elevationOf(f) } });
+      continue;
+    }
+    if (f.type === 'wall') {
+      const g = wallGeometry(f);
+      if (!g || !(f.height > 0)) {
+        res.errors.push({ featureId: f.id, code: 'wall-geometry' });
+        continue;
+      }
+      const e = f.elevation ?? 0;
+      const solid: SolidShape = {
+        id: f.id,
+        profileId: f.id,
+        profileType: 'polyline',
+        outline: expandChain(g.outer),
+        profile: g.outer,
+        wall: true,
+        y0: e,
+        y1: e + f.height,
+        cuts: g.inner ? [{ id: f.id, profileId: f.id, outline: expandChain(g.inner), profile: g.inner, y0: e - 0.01, y1: e + f.height + 0.01, exact: true }] : [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+      };
+      res.solids.push(solid);
+      bodies.set(f.id, solid);
+      walls.set(f.id, f);
+      continue;
+    }
+    if (f.type === 'opening') {
+      const w = walls.get(f.target);
+      const body = bodies.get(f.target);
+      if (!w || !body) {
+        res.errors.push({ featureId: f.id, code: 'fillet-target' });
+        continue;
+      }
+      const rect = openingOutline(w, f);
+      if (!rect || !(f.height > 0) || f.sill < 0 || f.sill + f.height > w.height + 1e-9) {
+        res.errors.push({ featureId: f.id, code: 'opening-fit' });
+        continue;
+      }
+      const e = w.elevation ?? 0;
+      // flush with the wall bottom/top → extend a bit to avoid coplanar faces
+      const y0 = e + f.sill - (f.sill < 1e-6 ? 0.01 : 0);
+      const y1 = e + f.sill + f.height + (f.sill + f.height > w.height - 1e-6 ? 0.01 : 0);
+      body.cuts.push({ id: f.id, profileId: f.id, outline: rect, y0, y1, exact: true });
       continue;
     }
     const target = sketches.get(f.target);

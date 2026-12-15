@@ -10,7 +10,7 @@ import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import type { MessageKey } from '../i18n';
 
-const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean }[] = [
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean }[] = [
   { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
   { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
   { id: 'line', icon: Icon.arc, key: 'A', label: 'tool.arc', arc: true },
@@ -18,24 +18,32 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
   { id: 'offset', icon: Icon.offset, key: 'O', label: 'tool.offset' },
+  { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true },
+  { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door' },
+  { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window' },
 ];
 
 export function Toolbar() {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const mode = useStore((s) => s.segmentMode);
+  const wallMode = useStore((s) => s.wallMode);
   return (
     <nav className="toolbar floating" aria-label="Werkzeuge">
       {TOOLS.map((x) => {
-        const active = tool === x.id && (x.id !== 'line' || (mode === 'arc') === !!x.arc);
+        const active = tool === x.id && (x.id !== 'line' || (wallMode === !!x.wall && (x.wall || (mode === 'arc') === !!x.arc)));
         return (
         <button
           key={x.label}
           className={`tool ${active ? 'active' : ''}`}
-          onClick={() => (x.id === 'line' && tool === 'line' && getState().draft ? (mode === 'arc') !== !!x.arc && toggleSegmentMode() : setTool(x.id, x.arc ? 'arc' : 'line'))}
+          onClick={() =>
+            x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall
+              ? (mode === 'arc') !== !!x.arc && toggleSegmentMode()
+              : setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall)
+          }
           title={`${t(x.label)} (${x.key})`}
           aria-pressed={active}
-          data-testid={`tool-${x.arc ? 'arc' : x.id}`}
+          data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.id}`}
         >
           <x.icon />
           <span className="tool-label">{t(x.label)}</span>
@@ -57,7 +65,11 @@ export function HintBar() {
     circle: ['hint.circle.center', 'hint.circle.edge'],
     pushpull: ['hint.pushpull.start', 'hint.pushpull.drag'],
     offset: ['hint.offset.start', 'hint.offset.drag'],
+    door: ['hint.door', 'hint.door'],
+    window: ['hint.window', 'hint.window'],
   };
+  const wallMode = useStore((s) => s.wallMode);
+  if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
   const segmentMode = useStore((s) => s.segmentMode);
   const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : defaults[tool][draft ? 1 : 0];
   // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
@@ -283,6 +295,7 @@ export function PropertiesPanel() {
     );
   const f = findFeature(doc, selection[0]);
   if (!f) return null;
+  const fmt = (v: number) => formatLength(v, unit, lang);
   if (f.type === 'boolean')
     return (
       <aside className="panel right floating" data-testid="properties">
@@ -296,6 +309,43 @@ export function PropertiesPanel() {
             ))}
           </div>
         </div>
+      </aside>
+    );
+  if (f.type === 'wall')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
+        <LengthField testId="prop-wall-height" label={t('props.wallHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
+        <LengthField testId="prop-elevation" label={t('props.elevation')} value={f.elevation ?? 0} bind={{ featureId: f.id, key: 'elevation' }} />
+        <div className="field">
+          <span>{t('props.justify')}</span>
+          <div className="chips" role="group">
+            {(['left', 'center', 'right'] as const).map((j) => (
+              <button key={j} className={`chip ${f.justify === j ? 'on' : ''}`} data-testid={`justify-${j}`} onClick={() => editFeature(f.id, { justify: j })}>{t(`justify.${j}`)}</button>
+            ))}
+          </div>
+        </div>
+        <dl className="readonly">
+          <dt>{t('props.length')}</dt>
+          <dd>{fmt(polylineLength(f.points, f.closed, f.bulges))}</dd>
+        </dl>
+        <div className="chips">
+          <button className="chip" data-testid="wall-add-door" onClick={() => setTool('door')}><Icon.door /> {t('tool.door')}</button>
+          <button className="chip" data-testid="wall-add-window" onClick={() => setTool('window')}><Icon.window /> {t('tool.window')}</button>
+        </div>
+      </aside>
+    );
+  if (f.type === 'opening')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-width" label={t('props.w')} value={f.width} bind={{ featureId: f.id, key: 'width' }} />
+        <LengthField testId="prop-height" label={t('props.openingHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
+        <LengthField testId="prop-sill" label={t('props.sill')} value={f.sill} bind={{ featureId: f.id, key: 'sill' }} />
+        <LengthField testId="prop-offset" label={t('props.openingOffset')} value={f.offset} bind={{ featureId: f.id, key: 'offset' }} />
       </aside>
     );
   if (f.type === 'shell')
@@ -351,7 +401,6 @@ export function PropertiesPanel() {
   const sketch = !base ? undefined : isSketch(base) ? base : base.type === 'pushpull' ? findFeature(doc, base.target) : undefined;
   const pp = base?.type === 'pushpull' ? base : sketch ? pushPullFor(doc, sketch.id) : undefined;
   const isBody = !!pp && bodyIdOf(doc, pp.id) === pp.id;
-  const fmt = (v: number) => formatLength(v, unit, lang);
   return (
     <aside className="panel right floating" data-testid="properties">
       <h2>{t('props.title')}</h2>
@@ -561,8 +610,12 @@ export function HistoryPanel() {
                           ? f.kind === 'mirror'
                             ? t('pattern.mirror')
                             : `${f.count}×`
-                          : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+                          : f.type === 'wall'
+                            ? `${fmt(f.thickness)} · ${fmt(f.height)}`
+                            : f.type === 'opening'
+                              ? `${fmt(f.width)} × ${fmt(f.height)}`
+                              : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -700,6 +753,8 @@ export function HelpDialog() {
         <p>{t('help.booleanText')}</p>
         <h3>{t('help.pattern')}</h3>
         <p>{t('help.patternText')}</p>
+        <h3>{t('help.arch')}</h3>
+        <p>{t('help.archText')}</p>
         <h3>{t('help.layers')}</h3>
         <p>{t('help.layersText')}</p>
         <h3>{t('help.dxf')}</h3>

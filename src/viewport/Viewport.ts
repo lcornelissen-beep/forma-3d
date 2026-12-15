@@ -29,6 +29,7 @@ import {
   getState,
   previewDoc,
   select,
+  addOpening,
   setState,
   subscribe,
 } from '../core/store';
@@ -454,7 +455,7 @@ export class Viewport {
       y0: solid.y0,
       y1: solid.y1,
       box: solid.box ?? null,
-      cuts: solid.cuts.map((c) => ({ id: c.id, profileId: c.profileId, y0: c.y0 })),
+      cuts: solid.cuts.filter((c) => !c.exact).map((c) => ({ id: c.id, profileId: c.profileId, y0: c.y0 })),
     };
     const eg = new THREE.BufferGeometry();
     eg.setAttribute('position', new THREE.BufferAttribute(m.edges, 3));
@@ -544,7 +545,7 @@ export class Viewport {
     if (s.tool !== 'select' || s.selection.length !== 1 || (s.draft && s.draft.kind !== 'grip')) return;
     const doc = previewDoc(s);
     const f = findFeature(doc, s.selection[0]);
-    const sketch = isSketch(f) ? f : f ? findFeature(doc, f.target) : undefined;
+    const sketch = isSketch(f) ? f : f && 'target' in f ? findFeature(doc, f.target) : undefined;
     if (!isSketch(sketch)) return;
     const e = elevationOf(sketch);
     gripsOf(sketch).forEach((q, index) => {
@@ -906,6 +907,17 @@ export class Viewport {
       return;
     }
 
+    if (s.tool === 'door' || s.tool === 'window') {
+      const hit = this.pick();
+      const wall = hit ? findFeature(s.doc, hit.profileId) : undefined;
+      if (!hit || wall?.type !== 'wall') {
+        setState({ hint: 'hint.opening.noWall' });
+        return;
+      }
+      addOpening(wall.id, s.tool, { x: hit.point.x, y: hit.point.z });
+      return;
+    }
+
     if (s.tool === 'offset') {
       if (s.draft?.kind === 'offset') {
         if (Math.abs(s.draft.distance) >= MIN_SIZE) finishDraft();
@@ -939,6 +951,10 @@ export class Viewport {
       if (hit.kind === 'sketch' && !hit.fillable) {
         const f = findFeature(s.doc, hit.profileId);
         setState({ hint: f?.type === 'polyline' && !f.closed ? 'hint.pushpull.open' : 'hint.pushpull.selfIntersecting' });
+        return;
+      }
+      if (findFeature(s.doc, hit.profileId)?.type === 'wall') {
+        setState({ hint: 'hint.pushpull.wall', selection: [hit.profileId] });
         return;
       }
       const pp = pushPullFor(s.doc, hit.profileId);

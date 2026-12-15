@@ -31,6 +31,18 @@ function validFeature(f: unknown): f is Feature {
       (o.edges === 'vertical' || o.edges === 'top' || o.edges === 'all') &&
       (o.mode === 'round' || o.mode === 'chamfer')
     );
+  if (o.type === 'wall')
+    return (
+      Array.isArray(o.points) &&
+      o.points.every((p: unknown) => !!p && isNum((p as { x: unknown }).x) && isNum((p as { y: unknown }).y)) &&
+      typeof o.closed === 'boolean' &&
+      (o.bulges === undefined || (Array.isArray(o.bulges) && o.bulges.every(isNum))) &&
+      isNum(o.thickness) &&
+      isNum(o.height) &&
+      (o.justify === 'center' || o.justify === 'left' || o.justify === 'right')
+    );
+  if (o.type === 'opening')
+    return typeof o.target === 'string' && (o.kind === 'door' || o.kind === 'window') && [o.segment, o.offset, o.width, o.height, o.sill].every(isNum);
   if (o.type === 'shell') return typeof o.target === 'string' && isNum(o.thickness);
   if (o.type === 'pattern')
     return (

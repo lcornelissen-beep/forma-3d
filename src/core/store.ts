@@ -8,9 +8,10 @@ import { parseDims, parseLength, type LengthUnit } from './units';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
 import { importDxf, type ImportedSketch } from '../io/dxf';
+import { nearestSegment } from './walls';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -51,6 +52,10 @@ export interface AppState {
   kernelErrors: Record<string, string>;
   /** layer new sketches are drawn on */
   activeLayer: string;
+  /** line tool draws walls */
+  wallMode: boolean;
+  /** thickness/height for new walls (last used) */
+  wallDefaults: { thickness: number; height: number };
   kernelPending: boolean;
 }
 
@@ -90,6 +95,8 @@ export function createInitialState(): AppState {
     contextMenu: null,
     kernelErrors: {},
     activeLayer: DEFAULT_LAYER,
+    wallMode: false,
+    wallDefaults: { thickness: 0.24, height: 2.5 },
     kernelPending: false,
   };
 }
@@ -157,8 +164,8 @@ export function redo() {
   autosave(next);
 }
 
-export function setTool(tool: Tool, segmentMode: SegmentMode = 'line') {
-  setState({ tool, draft: null, snap: null, hint: null, segmentMode, contextMenu: null });
+export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false) {
+  setState({ tool, draft: null, snap: null, hint: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode });
 }
 
 export function setNavPreset(navPreset: NavPreset) {
@@ -199,6 +206,7 @@ export function draftContext() {
     pushPullName: nextName(state.doc, 'pushpull', t('feature.pushpull')),
     polylineName: nextName(state.doc, 'polyline', t('feature.polyline')),
     circleName: nextName(state.doc, 'circle', t('feature.circle')),
+    wallName: nextName(state.doc, 'wall', t('feature.wall')),
   };
 }
 
@@ -261,7 +269,7 @@ export function finishDraft(typed?: string): boolean {
     return false;
   }
   let added = result.features.length > state.doc.features.length ? result.features[result.features.length - 1] : null;
-  if (added && isSketch(added) && state.activeLayer !== DEFAULT_LAYER) {
+  if (added && (isSketch(added) || added.type === 'wall') && state.activeLayer !== DEFAULT_LAYER) {
     added = { ...added, layer: state.activeLayer };
     result.features[result.features.length - 1] = added;
   }
@@ -302,7 +310,10 @@ export function toggleSegmentMode() {
 export function addPolylinePoint(p: Vec2, elevation = 0) {
   const d = state.draft;
   if (!d || d.kind !== 'polyline') {
-    setState({ draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(elevation ? { elevation } : {}) }, hint: 'hint.line.next' });
+    setState({
+      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(elevation ? { elevation } : {}), ...(state.wallMode ? { wall: { ...state.wallDefaults } } : {}) },
+      hint: state.wallMode ? 'hint.wall.next' : 'hint.line.next',
+    });
     return;
   }
   const last = d.points[d.points.length - 1];
@@ -434,8 +445,8 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern') return bodyIdOf(doc, f.target);
-  if (f.type !== 'pushpull') {
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening') return bodyIdOf(doc, f.target);
+  if (f.type !== 'pushpull' && f.type !== 'wall') {
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
     return pp ? bodyIdOf(doc, pp.id) : undefined;
   }
@@ -651,4 +662,43 @@ export function moveSelectionToLayer(id: string) {
   }
   const features = state.doc.features.map((f) => (ids.has(f.id) && isSketch(f) ? ({ ...f, layer: id === DEFAULT_LAYER ? undefined : id } as Feature) : f));
   commit({ ...state.doc, features });
+}
+
+// ---------- architecture ----------
+
+/** Places a door or window in a wall at the plan point nearest to `p` (centered there, clamped to the segment). */
+export function addOpening(wallId: string, kind: 'door' | 'window', p: Vec2): boolean {
+  const w = state.doc.features.find((f) => f.id === wallId);
+  if (!w || w.type !== 'wall') return false;
+  const near = nearestSegment(w, p);
+  const width = kind === 'door' ? 1.01 : 1.26;
+  const height = kind === 'door' ? Math.min(2.135, w.height) : Math.min(1.385, w.height - 0.9);
+  const sill = kind === 'door' ? 0 : Math.min(0.9, Math.max(0, w.height - height));
+  if (!near || near.length < width || height <= 0) {
+    toast(t('toast.opening.noRoom'), 'error');
+    return false;
+  }
+  const offset = Math.round(Math.max(width / 2, Math.min(near.length - width / 2, near.offset)) * 100) / 100;
+  const f: Feature = {
+    id: newId(kind),
+    type: 'opening',
+    name: `${t(kind === 'door' ? 'feature.door' : 'feature.window')} ${state.doc.features.filter((x) => x.type === 'opening' && x.kind === kind).length + 1}`,
+    target: wallId,
+    kind,
+    segment: near.segment,
+    offset,
+    width,
+    height,
+    sill,
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
+}
+
+/** Remembers wall thickness/height edits as defaults for the next wall. */
+export function editWall(id: string, key: 'thickness' | 'height', text: string): boolean {
+  const ok = editParam(id, key, text);
+  const w = state.doc.features.find((f) => f.id === id);
+  if (ok && w?.type === 'wall') setState({ wallDefaults: { ...state.wallDefaults, [key]: w[key] } });
+  return ok;
 }

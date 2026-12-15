@@ -10,6 +10,8 @@ export interface CutSpec {
   profile: ProfileSpec;
   y0: number;
   y1: number;
+  /** cut exactly between y0 and y1 (no extra height above the face) */
+  exact?: boolean;
 }
 
 export interface FilletSpec {
@@ -48,15 +50,21 @@ export function profileOf(f: SketchFeature): ProfileSpec {
 
 export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null {
   const prof = findFeature(doc, solid.profileId);
-  if (!isSketch(prof)) return null;
+  const profile: ProfileSpec | null = solid.profile ? { kind: 'poly', ...solid.profile } : isSketch(prof) ? profileOf(prof) : null;
+  if (!profile) return null;
   const cuts: CutSpec[] = [];
   for (const c of solid.cuts) {
     const cp = findFeature(doc, c.profileId);
-    if (isSketch(cp)) cuts.push({ id: c.id, profile: profileOf(cp), y0: c.y0, y1: c.y1 });
+    const cprof: ProfileSpec | null = c.profile
+      ? { kind: 'poly', ...c.profile }
+      : isSketch(cp)
+        ? profileOf(cp)
+        : { kind: 'poly', points: c.outline, bulges: c.outline.map(() => 0) };
+    cuts.push({ id: c.id, profile: cprof, y0: c.y0, y1: c.y1, ...(c.exact ? { exact: true } : {}) });
   }
   return {
     id: solid.id,
-    profile: profileOf(prof),
+    profile,
     y0: solid.y0,
     y1: solid.y1,
     cuts,

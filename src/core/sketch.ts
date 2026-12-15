@@ -259,6 +259,12 @@ export function snapPoints(doc: FormaDocument): SnapPoint[] {
   const out: SnapPoint[] = [];
   const push = (p: Vec2, kind: SnapKind, elevation: number) => out.push({ p, kind, elevation });
   for (const f of doc.features) {
+    if (f.type === 'wall') {
+      // wall axis points on the floor, so walls can continue from each other
+      const e = f.elevation ?? 0;
+      f.points.forEach((p) => push(p, 'end', e));
+      continue;
+    }
     if (!isSketch(f)) continue;
     const e = elevationOf(f);
     if (f.type === 'circle') {

@@ -139,4 +139,20 @@ describe('CAD kernel (OpenCascade)', () => {
     const doc = plate([{ id: 's', type: 'shell', name: 'S', target: 'p', thickness: 1.5 }]);
     expect(rebuild(doc).errors).toEqual([{ featureId: 's', code: 'shell-thickness' }]);
   });
+  it('builds walls with a door and closed rooms', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'w', type: 'wall', name: 'W', points: [{ x: 0, y: 0 }, { x: 5, y: 0 }], closed: false, thickness: 0.2, height: 2.5, justify: 'center' },
+      { id: 'o', type: 'opening', name: 'T', target: 'w', kind: 'door', segment: 0, offset: 2, width: 1, height: 2.1, sill: 0 },
+      { id: 'r', type: 'wall', name: 'R', points: [{ x: 10, y: 0 }, { x: 14, y: 0 }, { x: 14, y: 3 }, { x: 10, y: 3 }], closed: true, thickness: 0.2, height: 2.5, justify: 'center' },
+      { id: 'f', type: 'opening', name: 'F', target: 'r', kind: 'window', segment: 0, offset: 2, width: 1, height: 1, sill: 1 },
+    ];
+    const specs = allBodySpecs(d);
+    expect(specs).toHaveLength(2);
+    const [wall, room] = specs.map((s) => buildBody(replicad, s));
+    expect(wall.errors).toEqual([]);
+    expect(volume(wall.mesh!)).toBeCloseTo(2.5 - 2.1 * 0.2, 2);
+    expect(room.errors).toEqual([]);
+    expect(volume(room.mesh!)).toBeCloseTo(14 * 0.2 * 2.5 - 0.2, 2);
+  });
 });
