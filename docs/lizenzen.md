@@ -8,6 +8,7 @@
 | @playwright/test | Apache-2.0 | E2E-Tests |
 | typescript | Apache-2.0 | Sprache |
 | replicad | MIT | CAD-API über OpenCascade |
+| three-gpu-pathtracer, three-mesh-bvh | MIT | Fotorealistische Ansicht (Pathtracing) |
 | replicad-opencascadejs | LGPL-2.1 mit OCCT-Ausnahme | CAD-Kern als eigenständiges WASM-Modul (separat austauschbar, nicht in den App-Code gelinkt) |
 
 Geplant und vor Einsatz zu prüfen: Manifold (Apache-2.0), PlaneGCS (LGPL, aus FreeCAD), web-ifc (MPL-2.0), Yjs (MIT).

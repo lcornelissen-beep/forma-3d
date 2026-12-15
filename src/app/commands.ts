@@ -157,6 +157,7 @@ export const commands: Command[] = [
       void viewport?.exportImage(name, 2).then(() => store.toast(store.t('toast.imageExported', { name })));
     },
   },
+  { id: 'photo', title: 'cmd.photo', keywords: 'rendern render fotorealistisch raytracing pathtracing vray enscape lumion twinmotion keyshot foto', run: () => store.setPhoto(!store.getState().photo) },
   { id: 'sun', title: 'cmd.sun', keywords: 'sonne sun licht schatten uhrzeit light shadow tageszeit', run: () => store.setState({ sunHour: store.getState().sunHour === null ? 14 : null }) },
   { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
   { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },

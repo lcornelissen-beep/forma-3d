@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+
+test('photorealistic view: path traced passes accumulate, save image, back to editing', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  const canvas = page.getByTestId('viewport-canvas');
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const history = page.getByTestId('history');
+  const click = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y);
+  };
+  const type = async (v: string) => {
+    await page.keyboard.type(v);
+    await page.keyboard.press('Enter');
+  };
+  await page.getByRole('button', { name: 'Oben' }).click();
+  await page.waitForTimeout(600);
+
+  // small house: room, door, two windows, gable roof
+  await page.keyboard.press('w');
+  await click(cx - 250, cy - 150);
+  await page.mouse.move(cx - 150, cy - 150);
+  await type('6');
+  await page.mouse.move(cx + 245, cy);
+  await type('4');
+  await page.mouse.move(cx, cy + 180);
+  await type('6');
+  await click(cx - 250, cy - 150);
+  await expect(history).toContainText('Wand 1');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('n');
+  await click(cx + 245, cy);
+  await click(cx - 60, cy + 180);
+  await expect(history).toContainText('Fenster 2');
+  await page.keyboard.press('d');
+  await click(cx + 120, cy + 180);
+  await expect(history).toContainText('Tür 1');
+  await page.keyboard.press('v');
+  await history.getByText('Wand 1').click();
+  await page.getByTestId('material-plaster').click();
+  await page.getByTestId('wall-add-roof').click();
+  await expect(history).toContainText('Dach 1');
+  await page.getByTestId('material-brick').click();
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Iso' }).click();
+  await page.waitForTimeout(600);
+  await page.getByTestId('sun-toggle').click();
+  await page.getByTestId('sun-enable').check();
+  await page.getByTestId('sun-hour').fill('10');
+  await page.getByTestId('sun-toggle').click();
+
+  // photorealistic view
+  await page.getByTestId('photo-toggle').click();
+  await expect(page.getByTestId('photo-bar')).toBeVisible();
+  await expect(page.getByTestId('history')).toHaveCount(0);
+  await expect(canvas).toHaveAttribute('data-photo', '');
+  await expect
+    .poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 120_000 })
+    .toBeGreaterThanOrEqual(24);
+  await expect(page.getByTestId('photo-bar')).toContainText('Durchgänge');
+  await page.screenshot({ path: 'test-results/98-photo.png' });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('photo-save').click()]);
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
+
+  // Esc returns to editing with all panels
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('photo-bar')).toHaveCount(0);
+  await expect(page.getByTestId('history')).toBeVisible();
+  await expect(canvas).not.toHaveAttribute('data-photo', '');
+});

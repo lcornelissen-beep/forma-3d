@@ -19,18 +19,19 @@
 | 4c | Dach auf Raum (Sattel-, Pult-, Flachdach mit Neigung, Überstand, Giebelwänden), gerade Treppe (T) mit Schrittmaß-Prüfung, Grundriss je Geschoss als SVG 1:100 mit Türaufschlag, Fenstern, Treppe, Raumfläche, Gesamtmaßen | ✅ |
 | 4d | Schnitte, Ansichten, IFC-Export, Treppen mit Podest/gewendelt, Dächer für L-Grundrisse | später |
 | 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
-| 5b | Pathtracer, Video/Kamerafahrten | ⏭ als Nächstes |
-| 6 | Freiform: NURBS-Flächen, SubD, Analyse | |
+| 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
+| 5c | Kamerafahrten als Video, HDR-Umgebungen, Entrauschen | später |
+| 6 | Freiform: NURBS-Flächen, SubD, Analyse | ⏭ als Nächstes |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 5b Rendering)
+## Nächste konkrete Schritte (Phase 6 Freiform)
 
-1. Fotorealistischer Modus: progressiver Pathtracer (three-gpu-pathtracer) für die aktuelle Ansicht, mit Fortschrittsanzeige und Abbruch
-2. Himmel/Umgebungslicht passend zum Sonnenstand
-3. Kamerafahrt: Ansichten als Stationen speichern, als Video (WebM) exportieren
-4. Danach Phase 6 (Freiform: NURBS, SubD)
+1. Spline-Werkzeug (Kurve durch Punkte) als Skizze, auch zum Push/Pull
+2. Drehkörper (Profil um Achse drehen) und Ausformung (Loft) zwischen zwei Profilen im CAD-Kern
+3. Sweep: Profil entlang Pfad
+4. Danach Unterteilungsflächen (SubD) zum freien Modellieren
 
 ## Technik Phase 3a
 
@@ -79,3 +80,9 @@
 - Dächer nehmen das umschließende Rechteck des Raums plus Überstand. Die Traufe liegt um Überstand × tan(Neigung) tiefer, damit die Dachunterseite genau auf der Wandaußenkante aufliegt. Giebeldreiecke (und beim Pultdach die hohe Seite) schließen als eigene Körper `roof:fillN` mit dem Wandmaterial.
 - Treppen: Steigungen aus Geschosshöhe (Ziel 17,5 cm), Auftritt aus Schrittmaßregel 2s + a = 63 cm; die Eigenschaften zeigen, ob das Schrittmaß bequem ist (59–65 cm, Steigung ≤ 20 cm).
 - `src/io/plan.ts`: Grundriss als SVG, Schnitt 1 m über Geschossboden, 1 m = 10 mm (druckt in 1:100), Türen schlagen in den Raum auf.
+
+## Technik Phase 5b
+
+- `src/viewport/photo.ts`: `three-gpu-pathtracer` 0.0.28 (letzte Version mit `WebGLPathTracer`; ab 0.0.29 nur noch WebGPU). Fest gepinnt in package.json.
+- Die Fotoszene ist eine Kopie der Körper (ohne Kanten, Raster, Griffe, Vorschau-Geister), dazu Boden, Sonne aus dem Sonnenstand und ein Verlaufshimmel als Umgebungslicht. Fensterscheiben werden echtes Glas (Transmission).
+- Jedes Bild fügt einen Durchgang hinzu; Kamerabewegung startet neu. Der Canvas trägt `data-photo-samples` für Tests. Im Fotomodus sind Werkzeuge und Panels ausgeblendet, Esc kehrt zurück.

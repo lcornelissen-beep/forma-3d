@@ -27,6 +27,7 @@ export const Icon = {
   door: () => <Svg><path d="M5 21V4h10v17" /><path d="M3 21h18" /><circle cx="12" cy="13" r="0.8" /></Svg>,
   window: () => <Svg><rect x="4" y="5" width="16" height="14" rx="1" /><path d="M12 5v14M4 12h16" /></Svg>,
   slab: () => <Svg><path d="M2 14l10-5 10 5-10 5z" /><path d="M2 14v2l10 5 10-5v-2" /></Svg>,
+  photo: () => <Svg><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /><path d="M19 3l.5 1.5L21 5l-1.5.5L19 7l-.5-1.5L17 5l1.5-.5z" /></Svg>,
   roof: () => <Svg><path d="M2 12L12 4l10 8" /><path d="M5 10v10h14V10" /></Svg>,
   stair: () => <Svg><path d="M3 20h4v-4h4v-4h4V8h4V4h2" /><path d="M3 20h18" /></Svg>,
   plan: () => <Svg><rect x="3" y="3" width="18" height="18" rx="1" /><path d="M3 12h7v9M14 3v6h7" /><path d="M10 12a4 4 0 014 4" strokeDasharray="2 2" /></Svg>,

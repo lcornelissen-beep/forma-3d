@@ -929,6 +929,8 @@ export function HelpDialog() {
         <p>{t('help.archText')}</p>
         <h3>{t('help.render')}</h3>
         <p>{t('help.renderText')}</p>
+        <h3>{t('help.photo')}</h3>
+        <p>{t('help.photoText')}</p>
         <h3>{t('help.arch2')}</h3>
         <p>{t('help.arch2Text')}</p>
         <h3>{t('help.storeys')}</h3>

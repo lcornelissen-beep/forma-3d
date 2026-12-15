@@ -4,6 +4,7 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { bodyMaterial, boxProjectUVs, glassMaterial } from './materials';
+import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
@@ -128,6 +129,7 @@ export class Viewport {
   private editingDim = false;
   private last: Partial<AppState> = {};
   private sun!: THREE.DirectionalLight;
+  private photo: PhotoRenderer | null = null;
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
   private unsubscribe: () => void;
@@ -207,6 +209,7 @@ export class Viewport {
       const st = getState();
       this.buildModel(st);
       this.publishKernelState(st);
+      if (this.photo) this.photo.setModel(this.model, this.sun.position, this.camera);
     });
     this.sync(true);
     this.loop();
@@ -220,6 +223,7 @@ export class Viewport {
     this.controls.dispose();
     this.clearGroup(this.model);
     this.clearGroup(this.grid);
+    this.photo?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.dimLayer.remove();
@@ -248,12 +252,24 @@ export class Viewport {
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.tool !== this.last.tool || s.displayUnit !== this.last.displayUnit || s.lang !== this.last.lang) {
       this.buildDims(s);
     }
+    if (force || s.photo !== this.last.photo || (s.photo && (s.doc !== this.last.doc || s.sunHour !== this.last.sunHour || storeyChanged))) {
+      if (s.photo) {
+        this.hover = null;
+        this.photo ??= new PhotoRenderer(this.renderer);
+        this.photo.setModel(this.model, this.sun.position, this.camera);
+      } else if (this.photo) {
+        this.photo.dispose();
+        this.photo = null;
+      }
+      this.dimLayer.style.display = s.photo ? 'none' : '';
+      this.renderer.domElement.toggleAttribute('data-photo', s.photo);
+    }
     if (s.draft?.kind !== 'grip') this.controls.enabled = true;
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo };
   }
 
   /**
@@ -462,6 +478,7 @@ export class Viewport {
       pane.rotation.y = -Math.atan2(p1.y - p0.y, p1.x - p0.x);
       pane.renderOrder = 2;
       pane.raycast = () => {}; // never picked: clicks go to the wall behind it
+      pane.userData = { kind: 'glass' };
       out.push(pane);
     }
     return out;
@@ -801,6 +818,7 @@ export class Viewport {
   private onPointerMove = (e: PointerEvent) => {
     this.setMouse(e);
     const s = getState();
+    if (s.photo) return; // only orbit/zoom while rendering
 
     if (this.isDrawingTool(s.tool)) {
       this.planeY = this.drawPlane(s);
@@ -904,6 +922,7 @@ export class Viewport {
     if (e.button !== 0) return;
     this.setMouse(e);
     const s = getState();
+    if (s.photo) return;
 
     if (s.tool === 'select' && !s.draft) {
       const g = this.gripAt(e);
@@ -1017,6 +1036,7 @@ export class Viewport {
 
   private onPointerUp = (e: PointerEvent) => {
     const s = getState();
+    if (s.photo) return;
     if (s.draft?.kind === 'grip' && e.button === 0) {
       finishDraft();
       this.controls.enabled = true;
@@ -1082,6 +1102,7 @@ export class Viewport {
 
   /** PNG of the current view at a multiple of the screen resolution (without grips and snap marks). */
   exportImage(fileName: string, scale = 2): Promise<void> {
+    if (this.photo) return this.downloadCanvas(fileName, () => undefined);
     const size = this.renderer.getSize(new THREE.Vector2());
     const ratio = this.renderer.getPixelRatio();
     const hidden = [this.gripGroup, this.snapMarker, this.guide].map((o) => [o, o.visible] as const);
@@ -1089,11 +1110,17 @@ export class Viewport {
     this.renderer.setPixelRatio(scale);
     this.renderer.setSize(size.x, size.y, false);
     this.renderer.render(this.scene, this.camera);
+    return this.downloadCanvas(fileName, () => {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(size.x, size.y, false);
+      for (const [o, v] of hidden) o.visible = v;
+    });
+  }
+
+  private downloadCanvas(fileName: string, restore: () => void): Promise<void> {
     return new Promise((resolve) => {
       this.renderer.domElement.toBlob((blob) => {
-        this.renderer.setPixelRatio(ratio);
-        this.renderer.setSize(size.x, size.y, false);
-        for (const [o, v] of hidden) o.visible = v;
+        restore();
         if (blob) {
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
@@ -1152,6 +1179,11 @@ export class Viewport {
     if (this.gridMaterial) this.gridMaterial.uniforms.uFade.value = Math.max(40, this.camDistance() * 5);
     const scale = this.camera.position.distanceTo(this.snapMarker.position) * 0.008;
     this.snapMarker.scale.setScalar(scale);
+    if (this.photo) {
+      this.photo.render(this.camera);
+      this.renderer.domElement.setAttribute('data-photo-samples', String(Math.floor(this.photo.samples)));
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
     if (this.dims.length) this.positionDims();
   };

@@ -371,6 +371,14 @@ const de = {
   'plan.floorPlan': 'Grundriss',
   'help.arch2': 'Dach, Treppe, Grundriss',
   'help.arch2Text': 'Wähle einen geschlossenen Raum und klicke unter Eigenschaften auf „Dach“: Satteldach, Pultdach oder Flachdach mit Neigung und Überstand. Mit T setzt du eine Treppe; sie reicht automatisch bis zum nächsten Geschoss, und FORMA prüft das Schrittmaß. Den Grundriss des aktiven Geschosses exportierst du über das Plan-Symbol bei „Geschosse“ als SVG im Maßstab 1:100.',
+  'photo.title': 'Fotorealistisch rendern',
+  'photo.preparing': 'Fotorealistische Ansicht wird vorbereitet …',
+  'photo.samples': 'Fotorealistisch · {n} Durchgänge (je länger, desto feiner)',
+  'photo.save': 'Bild speichern',
+  'photo.exit': 'Zurück zum Bearbeiten',
+  'cmd.photo': 'Fotorealistische Ansicht (Raytracing)',
+  'help.photo': 'Fotorealistisch',
+  'help.photoText': 'Das Kamera-Symbol oben rechts rendert die Ansicht mit echtem Licht: Himmel, Sonne, Schatten, Spiegelungen und Glas. Jede Sekunde wird das Bild feiner. Drehen und Zoomen geht weiter, das Bild startet dann neu. „Bild speichern“ lädt das aktuelle Bild als PNG, Esc kehrt zum Bearbeiten zurück.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -746,6 +754,14 @@ const en: Record<MessageKey, string> = {
   'plan.floorPlan': 'Floor plan',
   'help.arch2': 'Roof, stair, floor plan',
   'help.arch2Text': 'Select a closed room and click "Roof" in Properties: gable, shed or flat roof with pitch and overhang. Press T to place a stair; it reaches the next storey automatically and FORMA checks the step rule. Export the floor plan of the active storey as SVG at 1:100 with the plan icon next to "Storeys".',
+  'photo.title': 'Photorealistic render',
+  'photo.preparing': 'Preparing photorealistic view …',
+  'photo.samples': 'Photorealistic · {n} passes (the longer, the finer)',
+  'photo.save': 'Save image',
+  'photo.exit': 'Back to editing',
+  'cmd.photo': 'Photorealistic view (ray tracing)',
+  'help.photo': 'Photorealistic',
+  'help.photoText': 'The camera icon at the top right renders the view with real light: sky, sun, shadows, reflections and glass. The image gets finer every second. You can still orbit and zoom; the image then starts over. "Save image" downloads the current image as PNG, Esc returns to editing.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

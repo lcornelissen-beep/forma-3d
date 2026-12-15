@@ -199,3 +199,6 @@ input.has-formula { border-color: var(--accent); }
 .readonly dd.warn { color: var(--warning); }
 .field-note { margin: 0; font-size: var(--text-xs); color: var(--text-muted); }
 .h3-actions { display: flex; gap: var(--space-1); }
+.photo-bar { position: relative; align-self: center; width: max-content; margin: 0 auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--text-s); }
+.photo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse 1.2s var(--ease) infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { registerViewport, runCommand } from '../app/commands';
-import { escapeDraft, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { escapeDraft, setPhoto, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
+import { photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
 import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, MeasureBox, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
@@ -79,6 +80,31 @@ function ViewButtons() {
       ))}
       <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`}><Icon.fit /></button>
       <SunControl />
+      <PhotoToggle />
+    </div>
+  );
+}
+
+function PhotoToggle() {
+  const t = useT();
+  const photo = useStore((s) => s.photo);
+  return (
+    <button className={`icon-btn ${photo ? 'on' : ''}`} onClick={() => setPhoto(!photo)} title={t('photo.title')} aria-label={t('photo.title')} aria-pressed={photo} data-testid="photo-toggle">
+      <Icon.photo />
+    </button>
+  );
+}
+
+/** Bottom bar while the photorealistic view renders: progress, save image, back to editing. */
+function PhotoBar() {
+  const t = useT();
+  const p = useSyncExternalStore(photoProgress.subscribe, photoProgress.get);
+  return (
+    <div className="photo-bar floating" role="status" data-testid="photo-bar">
+      <span className="photo-dot" />
+      <span>{p.compiling && p.samples === 0 ? t('photo.preparing') : t('photo.samples', { n: p.samples })}</span>
+      <button className="chip" onClick={() => runCommand('exportImage')} data-testid="photo-save">{t('photo.save')}</button>
+      <button className="chip" onClick={() => setPhoto(false)} data-testid="photo-exit">{t('photo.exit')}</button>
     </div>
   );
 }
@@ -127,11 +153,12 @@ function useShortcuts() {
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
         if (inField) return;
+        if (s.photo) return setPhoto(false);
         if (s.draft) return escapeDraft();
         if (s.tool !== 'select') return setTool('select');
         return setState({ selection: [] });
       }
-      if (inField || s.paletteOpen) return;
+      if (inField || s.paletteOpen || s.photo) return;
       if (e.key === 'Tab' && s.tool === 'line') {
         e.preventDefault();
         return toggleSegmentMode();
@@ -180,6 +207,7 @@ function useShortcuts() {
 export function App() {
   const theme = useStore((s) => s.theme);
   const lang = useStore((s) => s.lang);
+  const photo = useStore((s) => s.photo);
   useEffect(() => restoreAutosave(), []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -191,14 +219,22 @@ export function App() {
       <ViewportHost />
       <TopBar />
       <ViewButtons />
-      <HistoryPanel />
-      <PropertiesPanel />
-      <Tutorial />
-      <div className="bottom">
-        <HintBar />
-        <Toolbar />
-        <MeasureBox />
-      </div>
+      {photo ? (
+        <div className="bottom">
+          <PhotoBar />
+        </div>
+      ) : (
+        <>
+          <HistoryPanel />
+          <PropertiesPanel />
+          <Tutorial />
+          <div className="bottom">
+            <HintBar />
+            <Toolbar />
+            <MeasureBox />
+          </div>
+        </>
+      )}
       <CommandPalette />
       <HelpDialog />
       <ContextMenu />

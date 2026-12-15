@@ -63,6 +63,8 @@ export interface AppState {
   onlyActiveStorey: boolean;
   /** sun position as hour of day; null = neutral studio light */
   sunHour: number | null;
+  /** photorealistic (path traced) view */
+  photo: boolean;
   kernelPending: boolean;
 }
 
@@ -107,6 +109,7 @@ export function createInitialState(): AppState {
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,
     sunHour: null,
+    photo: false,
     kernelPending: false,
   };
 }
@@ -821,4 +824,9 @@ export function addStair(p: Vec2): string {
   };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], draft: null, hint: null });
   return f.id;
+}
+
+/** Photorealistic view on/off. Clears the selection so no highlight ends up in the picture. */
+export function setPhoto(on: boolean) {
+  setState(on ? { photo: true, selection: [], draft: null, tool: 'select', contextMenu: null, hint: null } : { photo: false });
 }
