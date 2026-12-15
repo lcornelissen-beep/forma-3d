@@ -211,3 +211,7 @@ input.has-formula { border-color: var(--accent); }
 .photo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse 1.2s var(--ease) infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 .icon-btn.small-text { font-size: var(--text-xs); font-weight: 600; width: auto; padding: 0 var(--space-1); }
+.drawing-dialog { width: min(1100px, 94vw); }
+.drawing-dialog h2 { display: flex; align-items: baseline; gap: var(--space-3); }
+.drawing-sheet { display: block; width: 100%; max-width: calc((100vh - 230px) * 420 / 297); margin-inline: auto; aspect-ratio: 420 / 297; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-s); margin-bottom: var(--space-3); }
+.overlay.overlay-top { padding-top: 4vh; }

@@ -25,14 +25,15 @@
 | 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
 | 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
 | 6c | Unterteilungsflächen (SubD), Zebra-Analyse ✅ (Einzelkanten: 3d) | ✅ |
-| 7 | Zeichnungen & Baugruppen | |
+| 7 | Zeichnungen ✅ (A3, drei Ansichten, Isometrie, Gesamtmaße); Baugruppen | teilweise ✅ |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
 ## Nächste konkrete Schritte
 
-1. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
-2. SubD ausbauen: Käfig-Punkte und -Flächen direkt ziehen, Umwandlung in Volumenkörper (STEP)
+1. 7b: Baugruppen (Bauteile, Verknüpfungen, Stückliste)
+2. Zeichnungen ausbauen: Einzelmaße per Klick, Schnittansichten, Mittellinien
+3. SubD ausbauen: Käfig-Punkte und -Flächen direkt ziehen, Umwandlung in Volumenkörper (STEP)
 
 ## Technik Phase 3a
 
@@ -127,3 +128,10 @@
 - Zebra-Analyse: `zebraMaterial()` (Shader, gespiegelte Streifen in Weltkoordinaten, respektiert Schnittebenen), Schalter oben rechts, Befehl `zebra`.
 - Export: STL baut das Netz im Hauptthread (`src/io/stl.ts`, mm, Z oben), IFC nimmt das SubD-Netz, STEP lässt geglättete Körper mit Hinweis weg.
 - Tests: `src/core/subd.test.ts`, `e2e/subd-zebra.spec.ts`.
+
+## Technik Phase 7a
+
+- `projectBodies()` in `src/kernel/occ.ts`: OpenCascade-HLR (`drawProjection`) im Worker liefert sichtbare und verdeckte Kanten als SVG-Pfade in mm. replicad benennt Ebenen nach ihrer Normalen, deshalb die Zuordnung Vorderansicht = 'front', Draufsicht = 'bottom', Seitenansicht von links = 'right'; Isometrie über eine `ProjectionCamera` von vorne rechts oben. Verdeckte Segmente, die auf sichtbaren Kanten liegen, werden herausgefiltert.
+- `src/io/drawing.ts` `buildSheet()`: A3 quer, Rahmen nach DIN EN ISO 5457, Anordnung nach Projektionsmethode 1 (ISO 5456-2), Normmaßstab aus 10:1 … 1:1000, Gesamtmaße (ISO 129, Pfeile, Maßzahlen in mm), Schriftfeld mit Projektionssymbol.
+- Dialog mit Vorschau, „Als SVG speichern“ und „Drucken / PDF“ (Druck über unsichtbares iframe, `@page A3 landscape`). Geglättete SubD-Körper werden ausgelassen und auf dem Blatt vermerkt.
+- Tests: `src/io/drawing.test.ts` (Ansichtsrichtungen, verdeckte Kanten, Maßstab), `e2e/drawing.spec.ts`.

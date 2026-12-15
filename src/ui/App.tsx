@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
-import { registerViewport, runCommand } from '../app/commands';
+import { downloadDrawing, printDrawing, registerViewport, runCommand } from '../app/commands';
 import { activeElevation, escapeDraft, setPhoto, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { photoProgress } from '../viewport/photo';
@@ -50,6 +50,7 @@ function TopBar() {
       <div className="sep" />
       <button className="icon-btn" onClick={() => runCommand('open')} title={`${t('cmd.open')} (Ctrl+O)`}><Icon.open /></button>
       <button className="icon-btn" onClick={() => runCommand('save')} title={`${t('cmd.save')} (Ctrl+S)`}><Icon.save /></button>
+      <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
       <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} data-testid="undo"><Icon.undo /></button>
       <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`}><Icon.redo /></button>
       <div className="sep" />
@@ -95,6 +96,29 @@ function ZebraToggle() {
     <button className={`icon-btn ${zebra ? 'on' : ''}`} onClick={() => runCommand('zebra')} title={t('zebra.title')} aria-label={t('zebra.title')} aria-pressed={zebra} data-testid="zebra-toggle">
       <Icon.zebra />
     </button>
+  );
+}
+
+/** Preview of the technical drawing sheet with download and print. */
+function DrawingDialog() {
+  const t = useT();
+  const sheet = useStore((s) => s.drawingSheet);
+  if (!sheet) return null;
+  const close = () => setState({ drawingSheet: null });
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet.svg)}`;
+  return (
+    <div className="overlay overlay-top" onMouseDown={close}>
+      <div className="dialog drawing-dialog" role="dialog" aria-label={t('drawing.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="drawing-dialog">
+        <h2>{t('drawing.title')} <span className="muted small" data-testid="drawing-scale">{t('drawing.scale', { s: sheet.scale })}</span></h2>
+        <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
+        <p className="muted small">{t('drawing.note')}</p>
+        <div className="dialog-actions">
+          <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
+          <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
+          <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -304,6 +328,7 @@ export function App() {
       )}
       <CommandPalette />
       <HelpDialog />
+      <DrawingDialog />
       <ContextMenu />
       <ToastView />
     </div>

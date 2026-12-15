@@ -8,6 +8,7 @@ import { bodySpec } from '../kernel/spec';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { subdMeshData } from '../core/subd';
 import { meshesToStl } from '../io/stl';
+import { buildSheet } from '../io/drawing';
 import type { MeshData } from '../kernel/occ';
 import { storeysOf } from '../core/model';
 import { formatLength } from '../core/units';
@@ -126,6 +127,55 @@ async function exportCad(format: 'step' | 'stl') {
   }
 }
 
+async function makeDrawing() {
+  const doc = store.getState().doc;
+  const solids = rebuild(doc).solids;
+  const smooth = solids.filter((s) => s.subd && !needsKernel(s));
+  const specs = solids
+    .filter((s) => !smooth.includes(s))
+    .map((s) => bodySpec(doc, s))
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+  if (!specs.length) {
+    store.toast(store.t('drawing.empty'), 'error');
+    return;
+  }
+  store.toast(store.t('drawing.working'));
+  try {
+    const views = await kernel.project(specs);
+    const lang = store.getState().lang;
+    const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
+    const sheet = buildSheet(views, { title: doc.name || 'FORMA', date, lang, skipped: smooth.length });
+    store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel } });
+  } catch (e) {
+    store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
+  }
+}
+
+export function downloadDrawing() {
+  const sheet = store.getState().drawingSheet;
+  if (!sheet) return;
+  const name = `${fileBase()}-zeichnung.svg`;
+  download(sheet.svg, name, 'image/svg+xml');
+  store.toast(store.t('toast.exportedCad', { name }));
+}
+
+/** Prints the sheet (the browser's print dialog also saves PDF). */
+export function printDrawing() {
+  const sheet = store.getState().drawingSheet;
+  if (!sheet) return;
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
+  document.body.appendChild(frame);
+  const d = frame.contentDocument!;
+  d.open();
+  d.write(`<!doctype html><title>${fileBase()}</title><style>@page{size:A3 landscape;margin:0}html,body{margin:0}svg{width:420mm;height:297mm;display:block}</style>${sheet.svg.replace(/^<\?xml[^>]*>\s*/, '')}`);
+  d.close();
+  setTimeout(() => {
+    frame.contentWindow?.print();
+    setTimeout(() => frame.remove(), 1000);
+  }, 100);
+}
+
 async function playTour() {
   const views = store.getState().doc.views ?? [];
   if (views.length < 2) return store.toast(store.t('views.needTwo'));
@@ -241,6 +291,7 @@ export const commands: Command[] = [
       void viewport?.exportImage(name, 2).then(() => store.toast(store.t('toast.imageExported', { name })));
     },
   },
+  { id: 'drawing', title: 'cmd.drawing', keywords: 'zeichnung technische zeichnung werkstattzeichnung ansichten blatt drawing sheet blueprint 2d drucken pdf vorderansicht draufsicht', run: () => void makeDrawing() },
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
   { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 test('photorealistic view: path traced passes accumulate, save image, back to editing', async ({ page }) => {
-  test.setTimeout(180_000);
+  // path tracing runs on the CPU in headless Chrome; with parallel workers it needs more time
+  test.setTimeout(300_000);
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();

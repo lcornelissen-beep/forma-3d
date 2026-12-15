@@ -235,3 +235,84 @@ export async function exportBodies(r: R, specs: BodySpec[], format: 'step' | 'st
   const blob = format === 'step' ? compound.blobSTEP() : compound.blobSTL({ binary: true, tolerance: 0.05, angularTolerance: 0.1 }) // mm;
   return blob.arrayBuffer();
 }
+
+export type DrawingViewName = 'front' | 'top' | 'left' | 'iso';
+
+export interface ProjectedView {
+  view: DrawingViewName;
+  /** SVG path data in millimeters (SVG orientation: y down) */
+  visible: string[];
+  hidden: string[];
+  /** [minX, minY, maxX, maxY] of the visible lines in SVG coordinates (mm) */
+  box: [number, number, number, number];
+}
+
+/**
+ * replicad's projection names describe the plane normal; these are the cameras that give
+ * DIN/ISO first-angle views of FORMA models (front = seen from the south, top = from above,
+ * left = seen from the west, so north is on the left of it).
+ */
+const PROJECTION: Record<Exclude<DrawingViewName, 'iso'>, string> = { front: 'front', top: 'bottom', left: 'right' };
+
+/** Hidden-line projections of all bodies (OpenCascade HLR) for technical drawings. */
+export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] = ['front', 'top', 'left', 'iso']): ProjectedView[] {
+  const shapes = specs.map((s) => buildShape(r, s).shape.scale(1000, [0, 0, 0]) as Shape);
+  if (!shapes.length) return [];
+  const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
+  const flat = (p: string[] | string[][]) => (p as (string | string[])[]).flat();
+  return views.map((view) => {
+    const cam = view === 'iso' ? new r.ProjectionCamera([1e6, -1e6, 1e6], [-1, 1, -1], [1, 1, 0]).lookAt(compound as never) : PROJECTION[view];
+    const { visible, hidden } = r.drawProjection(compound as never, cam as never);
+    let box: [number, number, number, number] = [0, 0, 0, 0];
+    try {
+      const b = visible.boundingBox.bounds;
+      box = [b[0][0], -b[1][1], b[1][0], -b[0][1]];
+    } catch {
+      /* empty drawing */
+    }
+    const vis = flat(visible.toSVGPaths());
+    return { view, visible: vis, hidden: view === 'iso' ? [] : hiddenOnly(flat(hidden.toSVGPaths()), vis), box };
+  });
+}
+
+type Seg = [number, number, number, number];
+
+function polylineSegs(d: string): Seg[] | null {
+  if (/[AaCcQqSsTtHhVv]/.test(d)) return null;
+  const nums = d.replace(/[MLZz]/g, ' ').trim().split(/[\s,]+/).map(Number);
+  if (nums.some((n) => !Number.isFinite(n)) || nums.length < 4) return null;
+  const pts: [number, number][] = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+  if (/[Zz]/.test(d)) pts.push(pts[0]);
+  const out: Seg[] = [];
+  for (let i = 0; i + 1 < pts.length; i++) out.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
+  return out;
+}
+
+/** Drops hidden segments that coincide with visible lines (HLR reports some edges in both sets). */
+function hiddenOnly(hidden: string[], visible: string[]): string[] {
+  const vis = visible.flatMap((d) => polylineSegs(d) ?? []);
+  const visSet = new Set(visible);
+  const covered = ([x1, y1, x2, y2]: Seg) =>
+    vis.some(([a, b, c, d]) => {
+      const len = Math.hypot(c - a, d - b);
+      if (len < 1e-9) return false;
+      const dist = (px: number, py: number) => Math.abs((c - a) * (b - py) - (a - px) * (d - b)) / len;
+      const t = (px: number, py: number) => ((px - a) * (c - a) + (py - b) * (d - b)) / (len * len);
+      const tol = 1e-3 * Math.max(1, len);
+      return dist(x1, y1) < tol && dist(x2, y2) < tol && t(x1, y1) > -1e-6 && t(x1, y1) < 1 + 1e-6 && t(x2, y2) > -1e-6 && t(x2, y2) < 1 + 1e-6;
+    });
+  const out: string[] = [];
+  for (const d of hidden) {
+    if (visSet.has(d)) continue;
+    const segs = polylineSegs(d);
+    if (!segs) {
+      out.push(d);
+      continue;
+    }
+    const keep = segs.filter((sg) => !covered(sg));
+    if (keep.length === segs.length) out.push(d);
+    else for (const [a, b, c, e] of keep) out.push(`M ${a} ${b} L ${c} ${e}`);
+  }
+  return out;
+}

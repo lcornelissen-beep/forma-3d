@@ -453,6 +453,16 @@ const de = {
   'cmd.subd': 'Körper glätten (SubD)',
   'help.subd': 'Glätten und Zebra-Analyse',
   'help.subdText': 'Wähle einen hochgezogenen Körper und stelle unter „Glätten (SubD)“ eine Stufe ein: Aus der Kiste wird eine weiche, organische Form. Der gestrichelte Käfig steuert sie: Ecken der Skizze verschieben oder die Höhe ändern. „Ober- und Unterkante scharf“ hält Boden und Deckel flach, Zusatzringe machen die Seiten straffer. Das Zebra-Symbol oben rechts zeigt Streifen auf allen Flächen: Fließen sie ohne Knick, ist die Fläche glatt.',
+  'cmd.drawing': 'Technische Zeichnung erstellen',
+  'drawing.title': 'Technische Zeichnung',
+  'drawing.scale': 'A3 · Maßstab {s}',
+  'drawing.note': 'Vorderansicht, Draufsicht und Seitenansicht nach DIN ISO 5456 (Projektionsmethode 1), verdeckte Kanten gestrichelt, Gesamtmaße in mm. Die Ansichten berechnet der CAD-Kern exakt aus dem Modell.',
+  'drawing.download': 'Als SVG speichern',
+  'drawing.print': 'Drucken / PDF',
+  'drawing.empty': 'Es gibt noch keinen Körper für eine Zeichnung.',
+  'drawing.working': 'Zeichnung wird berechnet …',
+  'help.drawing': 'Technische Zeichnungen',
+  'help.drawingText': 'Das Blatt-Symbol oben links erstellt aus deinem Modell eine technische Zeichnung im Format A3: Vorderansicht, Draufsicht, Seitenansicht von links und eine Isometrie, mit verdeckten Kanten, Gesamtmaßen und Schriftfeld. Der Maßstab wird passend gewählt. Speichere das Blatt als SVG oder drucke es, auch als PDF.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -910,6 +920,16 @@ const en: Record<MessageKey, string> = {
   'cmd.subd': 'Smooth body (SubD)',
   'help.subd': 'Smoothing and zebra analysis',
   'help.subdText': 'Select a pulled-up body and pick a level under "Smooth (SubD)": the box turns into a soft, organic shape. The dashed cage controls it: move the sketch corners or change the height. "Sharp top and bottom rim" keeps bottom and lid flat, extra rings make the sides tighter. The zebra icon at the top right shows stripes on all surfaces: if they flow without kinks, the surface is smooth.',
+  'cmd.drawing': 'Create technical drawing',
+  'drawing.title': 'Technical drawing',
+  'drawing.scale': 'A3 · scale {s}',
+  'drawing.note': 'Front, top and left view per ISO 5456 (first-angle projection), hidden edges dashed, overall dimensions in mm. The CAD kernel computes the views exactly from the model.',
+  'drawing.download': 'Save as SVG',
+  'drawing.print': 'Print / PDF',
+  'drawing.empty': 'There is no body to draw yet.',
+  'drawing.working': 'Computing drawing …',
+  'help.drawing': 'Technical drawings',
+  'help.drawingText': 'The sheet icon at the top left turns your model into an A3 technical drawing: front, top and left view plus an isometric view, with hidden edges, overall dimensions and a title block. The scale is chosen to fit. Save the sheet as SVG or print it, also as PDF.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -33,6 +33,8 @@
   --axis-x: #e5484d;
   --axis-y: #30a46c;
   --axis-z: #3e9bff;
+  /* paper of technical drawings (always white, as printed) */
+  --paper: #ffffff;
 }
 
 [data-theme='dark'] {

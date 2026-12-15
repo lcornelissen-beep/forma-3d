@@ -34,6 +34,7 @@ export const Icon = {
   sweep: () => <Svg><path d="M4 18c4 0 6-2 8-6s4-6 8-6" strokeWidth="4" strokeOpacity="0.35" /><path d="M4 18c4 0 6-2 8-6s4-6 8-6" /><circle cx="4" cy="18" r="2.5" /></Svg>,
   subd: () => <Svg><rect x="4" y="4" width="16" height="16" rx="1" strokeDasharray="2 2" /><rect x="6" y="6" width="12" height="12" rx="5" /></Svg>,
   zebra: () => <Svg><circle cx="12" cy="12" r="8" /><path d="M6 7c4 1 8 1 12 0M4.5 11c5 1.5 10 1.5 15 0M4.5 15c5 1.5 10 1.5 15 0M7 18.5c3.5 1 6.5 1 10 0" /></Svg>,
+  drawing: () => <Svg><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M14 15h7M14 15v5" /><rect x="6" y="7" width="5" height="4" /><path d="M6 14h5" strokeDasharray="1.5 1.5" /></Svg>,
   section: () => <Svg><path d="M4 7l8-4 8 4v10l-8 4-8-4z" /><path d="M2 12h20" strokeDasharray="3 2" /></Svg>,
   roof: () => <Svg><path d="M2 12L12 4l10 8" /><path d="M5 10v10h14V10" /></Svg>,
   stair: () => <Svg><path d="M3 20h4v-4h4v-4h4V8h4V4h2" /><path d="M3 20h18" /></Svg>,

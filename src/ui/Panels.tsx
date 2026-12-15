@@ -1066,6 +1066,8 @@ export function HelpDialog() {
         <p>{t('help.tourText')}</p>
         <h3>{t('help.subd')}</h3>
         <p>{t('help.subdText')}</p>
+        <h3>{t('help.drawing')}</h3>
+        <p>{t('help.drawingText')}</p>
         <h3>{t('help.freeform')}</h3>
         <p>{t('help.freeformText')}</p>
         <h3>{t('help.spline')}</h3>

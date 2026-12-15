@@ -73,6 +73,8 @@ export interface AppState {
   sunHour: number | null;
   /** photorealistic (path traced) view */
   photo: boolean;
+  /** technical drawing sheet shown in the drawing dialog */
+  drawingSheet: { svg: string; scale: string } | null;
   kernelPending: boolean;
 }
 
@@ -122,6 +124,7 @@ export function createInitialState(): AppState {
     onlyActiveStorey: false,
     sunHour: null,
     photo: false,
+    drawingSheet: null,
     kernelPending: false,
   };
 }
