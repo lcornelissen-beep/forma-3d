@@ -5,7 +5,7 @@ import { commands, runCommand, searchCommands } from '../app/commands';
 import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addLayer, addRoof, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addLoft, addRevolve, addRoof, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -321,6 +321,11 @@ export function PropertiesPanel() {
             <p className="muted small">{t('props.combineHint')}</p>
           </>
         )}
+        {selection.filter((id) => isSketch(findFeature(doc, id)) && !pushPullFor(doc, id)).length === 2 && (
+          <div className="chips">
+            <button className="chip" data-testid="make-loft" onClick={() => addLoft()}><Icon.loft /> {t('props.makeLoft')}</button>
+          </div>
+        )}
       </aside>
     );
   const f = findFeature(doc, selection[0]);
@@ -389,6 +394,23 @@ export function PropertiesPanel() {
               <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} data-testid={`slab-${k}`} onClick={() => editFeature(f.id, { kind: k, name: f.name.replace(t(`feature.slab.${f.kind}`), t(`feature.slab.${k}`)) })}>{t(`feature.slab.${k}`)}</button>
             ))}
           </div>
+        </div>
+      </aside>
+    );
+  if (f.type === 'revolve' || f.type === 'loft')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        {f.type === 'revolve' && <CountField label={t('props.revolveAngle')} testId="prop-angle" value={f.angle} onCommit={(angle) => angle > 0 && angle <= 360 && editFeature(f.id, { angle })} />}
+        <p className="field-note">{t(f.type === 'revolve' ? 'props.revolveNote' : 'props.loftNote')}</p>
+        <MaterialPicker featureId={f.id} value={f.material} />
+        <div className="chips">
+          <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
+          <button className="chip" data-testid="make-shell" onClick={() => addShell()}><Icon.shell /> {t('props.makeShell')}</button>
+          <button className="chip" data-testid="make-mirror" onClick={() => addPattern('mirror')}><Icon.mirror /> {t('props.makeMirror')}</button>
+          <button className="chip" data-testid="make-linear" onClick={() => addPattern('linear')}><Icon.pattern /> {t('props.makeLinear')}</button>
+          <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
         </div>
       </aside>
     );
@@ -553,6 +575,11 @@ export function PropertiesPanel() {
           <button className="chip" data-testid="make-mirror" onClick={() => addPattern('mirror')}><Icon.mirror /> {t('props.makeMirror')}</button>
           <button className="chip" data-testid="make-linear" onClick={() => addPattern('linear')}><Icon.pattern /> {t('props.makeLinear')}</button>
           <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
+        </div>
+      )}
+      {isSketch(sketch) && !pp && sketch.id === f.id && (
+        <div className="chips">
+          <button className="chip" data-testid="make-revolve" onClick={() => addRevolve()}><Icon.revolve /> {t('props.makeRevolve')}</button>
         </div>
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
@@ -758,6 +785,10 @@ export function HistoryPanel() {
         {doc.features.map((f) => {
           const err = errors.get(f.id);
           const fmt = (v: number) => formatLength(v, unit, lang);
+          const elevOf = (id: string) => {
+            const sk = findFeature(doc, id);
+            return isSketch(sk) ? (sk.elevation ?? 0) : 0;
+          };
           const summary =
             f.type === 'rect'
               ? `${fmt(f.w)} × ${fmt(f.h)}`
@@ -785,8 +816,12 @@ export function HistoryPanel() {
                                   ? f.kind === 'flat' ? t('roof.flat') : `${String(Math.round(f.pitch * 10) / 10).replace('.', lang === 'de' ? ',' : '.')}°`
                                   : f.type === 'stair'
                                     ? `${f.steps} × ${fmt(f.height / f.steps)}`
-                                    : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+                                    : f.type === 'revolve'
+                                      ? `${f.angle}°`
+                                      : f.type === 'loft'
+                                        ? fmt(Math.abs(elevOf(f.tool) - elevOf(f.target)))
+                                        : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -929,6 +964,8 @@ export function HelpDialog() {
         <p>{t('help.archText')}</p>
         <h3>{t('help.render')}</h3>
         <p>{t('help.renderText')}</p>
+        <h3>{t('help.freeform')}</h3>
+        <p>{t('help.freeformText')}</p>
         <h3>{t('help.photo')}</h3>
         <p>{t('help.photoText')}</p>
         <h3>{t('help.arch2')}</h3>

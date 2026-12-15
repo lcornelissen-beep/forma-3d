@@ -21,17 +21,18 @@
 | 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
 | 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
 | 5c | Kamerafahrten als Video, HDR-Umgebungen, Entrauschen | später |
-| 6 | Freiform: NURBS-Flächen, SubD, Analyse | ⏭ als Nächstes |
+| 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
+| 6b | Spline-Kurven, Sweep entlang Pfad, Unterteilungsflächen (SubD), Krümmungsanalyse | ⏭ als Nächstes |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 6 Freiform)
+## Nächste konkrete Schritte (Phase 6b Freiform)
 
-1. Spline-Werkzeug (Kurve durch Punkte) als Skizze, auch zum Push/Pull
-2. Drehkörper (Profil um Achse drehen) und Ausformung (Loft) zwischen zwei Profilen im CAD-Kern
-3. Sweep: Profil entlang Pfad
-4. Danach Unterteilungsflächen (SubD) zum freien Modellieren
+1. Spline-Werkzeug (Kurve durch Punkte, Griffe zum Formen), als Skizze nutzbar für Push/Pull, Drehkörper und Ausformen
+2. Sweep: Profil entlang eines Pfads (Rohre, Handläufe, Gesimse)
+3. Unterteilungsflächen (SubD) für freies, organisches Modellieren
+4. Parallel: Schnitte/Ansichten für Architekten (4d), Kamerafahrten (5c)
 
 ## Technik Phase 3a
 
@@ -86,3 +87,10 @@
 - `src/viewport/photo.ts`: `three-gpu-pathtracer` 0.0.28 (letzte Version mit `WebGLPathTracer`; ab 0.0.29 nur noch WebGPU). Fest gepinnt in package.json.
 - Die Fotoszene ist eine Kopie der Körper (ohne Kanten, Raster, Griffe, Vorschau-Geister), dazu Boden, Sonne aus dem Sonnenstand und ein Verlaufshimmel als Umgebungslicht. Fensterscheiben werden echtes Glas (Transmission).
 - Jedes Bild fügt einen Durchgang hinzu; Kamerabewegung startet neu. Der Canvas trägt `data-photo-samples` für Tests. Im Fotomodus sind Werkzeuge und Panels ausgeblendet, Esc kehrt zurück.
+
+## Technik Phase 6a
+
+- `src/core/freeform.ts`: `revolveShape()` stellt die Skizze auf (x − minX = Radius, maxY − y = Höhe, Bögen wechseln dabei die Richtung), `sketchChain()` macht aus einem Kreis zwei Halbbögen.
+- `RevolveFeature`/`LoftFeature` verbrauchen ihre Skizzen wie Push/Pull. Die Körper laufen immer über den Kern (`needsKernel`), die Vorschau bis dahin ist eine `LatheGeometry` bzw. ein einfaches Prisma.
+- Kern: `revolved()` zeichnet auf einer senkrechten Ebene durch die Achse und dreht um die Welt-Hochachse; `lofted()` nutzt `loftWith`. Kern-Tests prüfen Zylinder, Halbdrehung, Kugel aus einem Bogen, Quader- und Quadrat-zu-Kreis-Loft über das Volumen.
+- Viewport hat jetzt ein schwaches Studio-Umgebungslicht (`RoomEnvironment`), damit Metalle nicht schwarz wirken.

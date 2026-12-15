@@ -7,6 +7,7 @@ import { bodyMaterial, boxProjectUVs, glassMaterial } from './materials';
 import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
 import { MIN_SIZE, elevationOf, findFeature, isSketch, layerState, pushPullFor, storeysOf, type Vec2 } from '../core/model';
@@ -170,6 +171,11 @@ export class Viewport {
     shadowCatcher.receiveShadow = true;
     shadowCatcher.position.y = -0.001;
     this.scene.add(hemi, sun, shadowCatcher, this.grid, this.model, this.gripGroup);
+    // soft studio reflections, so metals and glossy materials do not turn black
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.35;
+    pmrem.dispose();
 
     this.snapMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.6, 1, 24),
@@ -386,7 +392,16 @@ export class Viewport {
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
     let geo: THREE.BufferGeometry;
-    if (solid.side) {
+    if (solid.revolve) {
+      const rv = solid.revolve;
+      const pts = [...rv.points, rv.points[0]].map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
+      geo = new THREE.LatheGeometry(pts, 64, 0, (rv.angle * Math.PI) / 180);
+      geo.translate(rv.axis.x, solid.y0, rv.axis.y);
+      boxProjectUVs(geo);
+      const m = base.clone();
+      m.side = THREE.DoubleSide;
+      mesh = new THREE.Mesh(geo, hover ? hoverMat() : m);
+    } else if (solid.side) {
       const sd = solid.side;
       const shape = new THREE.Shape(sd.points.map((q) => new THREE.Vector2(q.x, q.y)));
       geo = new THREE.ExtrudeGeometry(shape, { depth: sd.length, bevelEnabled: false });
@@ -1012,8 +1027,9 @@ export class Viewport {
         return;
       }
       const ft = findFeature(s.doc, hit.profileId)?.type;
-      if (ft === 'wall' || ft === 'roof' || ft === 'stair') {
-        setState({ hint: ft === 'wall' ? 'hint.pushpull.wall' : 'hint.pushpull.props', selection: [hit.profileId] });
+      const ht = hit.kind === 'solid' ? findFeature(s.doc, hit.id)?.type : undefined;
+      if (ft === 'wall' || ft === 'roof' || ft === 'stair' || ht === 'revolve' || ht === 'loft') {
+        setState({ hint: ft === 'wall' ? 'hint.pushpull.wall' : 'hint.pushpull.props', selection: [ht ? hit.id : hit.profileId] });
         return;
       }
       const pp = pushPullFor(s.doc, hit.profileId);

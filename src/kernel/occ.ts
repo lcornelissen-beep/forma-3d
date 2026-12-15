@@ -68,9 +68,29 @@ function sweptSide(r: R, side: NonNullable<BodySpec['side']>): Shape {
   return pen.close().sketchOnPlane(plane).extrude(side.length) as Shape;
 }
 
+/** Revolve a (radius, height) chain around the vertical axis through the plan point `axis`. */
+function revolved(r: R, rv: NonNullable<BodySpec['revolve']>, e: number): Shape {
+  // the drawing is mapped onto a vertical plane: local x → OCC +X (radius), local y → OCC +Z (height)
+  const prof: ProfileSpec = { kind: 'poly', points: rv.chain.points.map((p) => ({ x: p.x, y: -p.y })), bulges: rv.chain.bulges.map((b) => -b) };
+  const plane = new r.Plane([rv.axis.x, -rv.axis.y, e], [1, 0, 0], [0, -1, 0]);
+  return drawing(r, prof).sketchOnPlane(plane).revolve([0, 0, 1], { origin: [rv.axis.x, -rv.axis.y, e], angle: rv.angle }) as Shape;
+}
+
+function lofted(r: R, l: NonNullable<BodySpec['loft']>): Shape {
+  const a = drawing(r, l.a).sketchOnPlane('XY', l.ea) as Replicad.Sketch;
+  const b = drawing(r, l.b).sketchOnPlane('XY', l.eb) as Replicad.Sketch;
+  return a.loftWith(b) as Shape;
+}
+
 export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
-  let shape = spec.side ? sweptSide(r, spec.side) : prism(r, spec.profile, spec.y0, spec.y1);
+  let shape = spec.side
+    ? sweptSide(r, spec.side)
+    : spec.revolve
+      ? revolved(r, spec.revolve, spec.y0)
+      : spec.loft
+        ? lofted(r, spec.loft)
+        : prism(r, spec.profile, spec.y0, spec.y1);
   // Fillets on the base body first: more robust than after the booleans
   for (const f of spec.fillets) {
     try {

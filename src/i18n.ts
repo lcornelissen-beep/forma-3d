@@ -379,6 +379,21 @@ const de = {
   'cmd.photo': 'Fotorealistische Ansicht (Raytracing)',
   'help.photo': 'Fotorealistisch',
   'help.photoText': 'Das Kamera-Symbol oben rechts rendert die Ansicht mit echtem Licht: Himmel, Sonne, Schatten, Spiegelungen und Glas. Jede Sekunde wird das Bild feiner. Drehen und Zoomen geht weiter, das Bild startet dann neu. „Bild speichern“ lädt das aktuelle Bild als PNG, Esc kehrt zum Bearbeiten zurück.',
+  'props.makeRevolve': 'Drehkörper',
+  'props.makeLoft': 'Ausformen (Loft)',
+  'props.revolveAngle': 'Drehwinkel (°)',
+  'props.revolveNote': 'Die Skizze wird um ihre linke Kante gedreht. Oben in der Draufsicht ist oben am Körper: zeichne die halbe Silhouette wie in einer Vorderansicht.',
+  'props.loftNote': 'Weicher Übergang von der unteren zur oberen Skizze. Die Höhe einer Skizze änderst du in ihren Eigenschaften.',
+  'feature.revolve': 'Drehkörper',
+  'feature.loft': 'Ausformung',
+  'toast.revolve.noProfile': 'Wähle zuerst eine geschlossene Skizze aus, die noch kein Körper ist.',
+  'toast.loft.noProfiles': 'Wähle zwei geschlossene Skizzen in verschiedenen Höhen aus (Umschalt+Klick).',
+  'error.revolve-profile': 'Für einen Drehkörper braucht es eine geschlossene, freie Skizze und einen Winkel von 1 bis 360°.',
+  'error.loft-profiles': 'Zum Ausformen braucht es zwei geschlossene, freie Skizzen in verschiedenen Höhen.',
+  'cmd.revolve': 'Drehkörper aus Skizze',
+  'cmd.loft': 'Ausformen zwischen zwei Skizzen (Loft)',
+  'help.freeform': 'Freiform: Drehkörper und Ausformen',
+  'help.freeformText': 'Drehkörper: Zeichne die halbe Silhouette (z. B. einer Vase) in der Draufsicht, wähle sie aus und klicke „Drehkörper“. Sie wird um ihre linke Kante gedreht und steht auf der Skizzenebene. Ausformen: Zeichne zwei geschlossene Skizzen, setze eine davon in den Eigenschaften höher, wähle beide mit Umschalt+Klick und klicke „Ausformen“. Beide Körper lassen sich aushöhlen, spiegeln und vervielfältigen.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -762,6 +777,21 @@ const en: Record<MessageKey, string> = {
   'cmd.photo': 'Photorealistic view (ray tracing)',
   'help.photo': 'Photorealistic',
   'help.photoText': 'The camera icon at the top right renders the view with real light: sky, sun, shadows, reflections and glass. The image gets finer every second. You can still orbit and zoom; the image then starts over. "Save image" downloads the current image as PNG, Esc returns to editing.',
+  'props.makeRevolve': 'Revolve',
+  'props.makeLoft': 'Loft',
+  'props.revolveAngle': 'Angle (°)',
+  'props.revolveNote': 'The sketch is turned around its left edge. Up in the top view is up on the body: draw half the silhouette like in a front view.',
+  'props.loftNote': 'Smooth transition from the lower to the upper sketch. Change a sketch’s height in its Properties.',
+  'feature.revolve': 'Revolve',
+  'feature.loft': 'Loft',
+  'toast.revolve.noProfile': 'First select a closed sketch that is not a body yet.',
+  'toast.loft.noProfiles': 'Select two closed sketches at different heights (Shift+click).',
+  'error.revolve-profile': 'A revolve needs a closed, free sketch and an angle from 1 to 360°.',
+  'error.loft-profiles': 'A loft needs two closed, free sketches at different heights.',
+  'cmd.revolve': 'Revolve sketch',
+  'cmd.loft': 'Loft between two sketches',
+  'help.freeform': 'Free-form: revolve and loft',
+  'help.freeformText': 'Revolve: draw half the silhouette (e.g. of a vase) in the top view, select it and click "Revolve". It turns around its left edge and stands on the sketch plane. Loft: draw two closed sketches, raise one of them in Properties, select both with Shift+click and click "Loft". Both bodies can be shelled, mirrored and patterned.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

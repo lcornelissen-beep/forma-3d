@@ -223,11 +223,40 @@ export interface StairFeature {
   material?: string;
 }
 
+/**
+ * Revolved body (lathe): the closed sketch is stood up and turned around its left edge.
+ * Drawn in the top view like a front view: up on screen (−y in plan) becomes height.
+ */
+export interface RevolveFeature {
+  id: string;
+  type: 'revolve';
+  name: string;
+  /** closed sketch id */
+  target: string;
+  /** degrees, 1–360 */
+  angle: number;
+  params?: Record<string, ParamExpr>;
+  material?: string;
+}
+
+/** Loft: smooth body from one closed sketch to another one at a different height. */
+export interface LoftFeature {
+  id: string;
+  type: 'loft';
+  name: string;
+  /** lower sketch */
+  target: string;
+  /** upper sketch */
+  tool: string;
+  params?: Record<string, ParamExpr>;
+  material?: string;
+}
+
 /** Features that modify an existing body (by its push/pull id). */
 export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -306,7 +335,7 @@ export function layerState(doc: FormaDocument): { hidden: Set<string>; locked: S
   }
   // push/pulls (bodies), slabs and roofs share the state of their profile sketch or wall
   for (const f of doc.features) {
-    if (f.type !== 'pushpull' && f.type !== 'slab' && f.type !== 'roof') continue;
+    if (f.type !== 'pushpull' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'revolve' && f.type !== 'loft') continue;
     if (hidden.has(f.target)) hidden.add(f.id);
     if (locked.has(f.target)) locked.add(f.id);
   }
@@ -369,9 +398,9 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof' || f.type === 'revolve'
           ? removed.has(f.target)
-          : f.type === 'boolean' && (removed.has(f.target) || removed.has(f.tool));
+          : (f.type === 'boolean' || f.type === 'loft') && (removed.has(f.target) || removed.has(f.tool));
       if (dependsOnRemoved && !removed.has(f.id)) {
         removed.add(f.id);
         changed = true;

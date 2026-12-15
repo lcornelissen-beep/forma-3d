@@ -27,6 +27,10 @@ export interface BodySpec {
   profile: ProfileSpec;
   /** roofs and stairs: vertical profile swept horizontally instead of the plan prism */
   side?: import('../core/arch').SideProfile;
+  /** revolved body: (radius, height) chain around a vertical axis */
+  revolve?: { axis: Vec2; chain: { points: Vec2[]; bulges: number[] }; angle: number };
+  /** loft from profile a at height ea to profile b at height eb */
+  loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number };
   y0: number;
   y1: number;
   cuts: CutSpec[];
@@ -74,6 +78,8 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     id: solid.id,
     profile,
     ...(solid.side ? { side: solid.side } : {}),
+    ...(solid.revolve ? { revolve: { axis: solid.revolve.axis, chain: solid.revolve.chain, angle: solid.revolve.angle } } : {}),
+    ...(solid.loft ? { loft: { a: loftProfile(doc, solid.profileId, solid.loft.a), ea: solid.loft.ea, b: { kind: 'poly' as const, ...solid.loft.b }, eb: solid.loft.eb } } : {}),
     y0: solid.y0,
     y1: solid.y1,
     cuts,
@@ -85,6 +91,12 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
       return body ? [{ id: b.feature.id, op: b.feature.op, body }] : [];
     }),
   };
+}
+
+/** Lower loft profile: circles stay exact circles in the kernel. */
+function loftProfile(doc: FormaDocument, id: string, chain: { points: Vec2[]; bulges: number[] }): ProfileSpec {
+  const f = findFeature(doc, id);
+  return f?.type === 'circle' ? profileOf(f) : { kind: 'poly', ...chain };
 }
 
 export function allBodySpecs(doc: FormaDocument): BodySpec[] {

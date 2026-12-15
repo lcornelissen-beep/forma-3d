@@ -459,7 +459,9 @@ export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
   if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening') return bodyIdOf(doc, f.target);
-  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair') {
+  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft') {
+    const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id)));
+    if (rv) return bodyIdOf(doc, rv.id);
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
     return pp ? bodyIdOf(doc, pp.id) : undefined;
   }
@@ -829,4 +831,33 @@ export function addStair(p: Vec2): string {
 /** Photorealistic view on/off. Clears the selection so no highlight ends up in the picture. */
 export function setPhoto(on: boolean) {
   setState(on ? { photo: true, selection: [], draft: null, tool: 'select', contextMenu: null, hint: null } : { photo: false });
+}
+
+/** Revolved body from the selected closed sketch (turned around its left edge). */
+export function addRevolve(): boolean {
+  const res = rebuild(state.doc);
+  const sk = res.sketches.find((x) => state.selection.includes(x.id) && x.fillable);
+  if (!sk) {
+    toast(t('toast.revolve.noProfile'), 'error');
+    return false;
+  }
+  const n = state.doc.features.filter((f) => f.type === 'revolve').length + 1;
+  const f: Feature = { id: newId('revolve'), type: 'revolve', name: `${t('feature.revolve')} ${n}`, target: sk.id, angle: 360 };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
+}
+
+/** Loft between the two selected closed sketches (at different heights). */
+export function addLoft(): boolean {
+  const res = rebuild(state.doc);
+  const sks = res.sketches.filter((x) => state.selection.includes(x.id) && x.fillable);
+  if (sks.length !== 2 || Math.abs(sks[0].elevation - sks[1].elevation) < 1e-6) {
+    toast(t('toast.loft.noProfiles'), 'error');
+    return false;
+  }
+  const [lo, hi] = sks[0].elevation < sks[1].elevation ? sks : [sks[1], sks[0]];
+  const n = state.doc.features.filter((f) => f.type === 'loft').length + 1;
+  const f: Feature = { id: newId('loft'), type: 'loft', name: `${t('feature.loft')} ${n}`, target: lo.id, tool: hi.id };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
 }

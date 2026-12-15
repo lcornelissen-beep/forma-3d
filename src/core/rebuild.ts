@@ -1,6 +1,7 @@
 import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
+import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
 import { roofInfills, roofProfile, sideFootprint, sideHeights, stairProfile, type SideProfile } from './arch';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
@@ -54,6 +55,10 @@ export interface SolidShape {
   side?: SideProfile;
   /** roofs and stairs: no push/pull, sizes are edited in Properties */
   fixed?: boolean;
+  /** revolved body (lathe) */
+  revolve?: RevolveShape;
+  /** loft between two sketches: exact chains and their heights */
+  loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[] };
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
 }
@@ -74,6 +79,8 @@ export type RebuildErrorCode =
   | 'opening-fit'
   | 'slab-open'
   | 'roof-geometry'
+  | 'revolve-profile'
+  | 'loft-profiles'
   | 'stair-geometry'
   | 'pattern-count'
   | 'kernel';
@@ -265,6 +272,49 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       body.cuts.push({ id: f.id, profileId: f.id, outline: rect, y0, y1, exact: true, ...(f.kind === 'window' ? { glass: true } : {}) });
       continue;
     }
+    if (f.type === 'revolve' || f.type === 'loft') {
+      const a = sketches.get(f.target);
+      const b = f.type === 'loft' ? sketches.get(f.tool) : undefined;
+      const usable = (x: typeof a) => !!x && x.shape.fillable && !consumed.has(x.f.id);
+      if (!usable(a) || (f.type === 'loft' && (!usable(b) || b === a))) {
+        res.errors.push({ featureId: f.id, code: f.type === 'loft' ? 'loft-profiles' : 'revolve-profile' });
+        continue;
+      }
+      const ea = elevationOf(a!.f);
+      const base = { id: f.id, profileId: a!.f.id, profileType: a!.f.type, fixed: true, material: f.material, cuts: [], fillets: [], shells: [], patterns: [], booleans: [] };
+      if (f.type === 'revolve') {
+        const rv = revolveShape(a!.f, a!.shape.points, f.angle);
+        if (!rv) {
+          res.errors.push({ featureId: f.id, code: 'revolve-profile' });
+          continue;
+        }
+        consumed.add(a!.f.id);
+        const solid: SolidShape = { ...base, outline: discFootprint(rv.axis, rv.radius), revolve: rv, y0: ea, y1: ea + rv.height };
+        res.solids.push(solid);
+        bodies.set(f.id, solid);
+        continue;
+      }
+      const eb = elevationOf(b!.f);
+      if (Math.abs(eb - ea) < 1e-6) {
+        res.errors.push({ featureId: f.id, code: 'loft-profiles' });
+        continue;
+      }
+      consumed.add(a!.f.id);
+      consumed.add(b!.f.id);
+      const [lo, hi] = ea < eb ? [a!, b!] : [b!, a!];
+      const solid: SolidShape = {
+        ...base,
+        profileId: lo.f.id,
+        profileType: lo.f.type,
+        outline: lo.shape.points,
+        loft: { a: sketchChain(lo.f), ea: Math.min(ea, eb), b: sketchChain(hi.f), eb: Math.max(ea, eb), outlineB: hi.shape.points },
+        y0: Math.min(ea, eb),
+        y1: Math.max(ea, eb),
+      };
+      res.solids.push(solid);
+      bodies.set(f.id, solid);
+      continue;
+    }
     const target = sketches.get(f.target);
     if (!target) {
       res.errors.push({ featureId: f.id, code: 'missing-target' });
@@ -340,5 +390,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0;
+  return !!s.revolve || !!s.loft || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0;
 }

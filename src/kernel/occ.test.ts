@@ -191,3 +191,66 @@ describe('roofs and stairs in the kernel', () => {
     expect(Math.max(...zs)).toBeCloseTo(16 * 0.28);
   });
 });
+
+describe('free-form: revolve and loft', () => {
+  it('a rectangle revolved around its left edge becomes a standing cylinder', () => {
+    const d = emptyDocument();
+    // 1 m wide, 2 m high: left edge x = 3 is the axis, bottom edge y = 5 stands on the ground
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 3, y: 3, w: 1, h: 2 },
+      { id: 'v', type: 'revolve', name: 'D', target: 'r', angle: 360 },
+    ];
+    const res = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeCloseTo(Math.PI * 2, 1);
+    const pos = Array.from(res.mesh!.positions);
+    const xs = pos.filter((_, i) => i % 3 === 0);
+    const ys = pos.filter((_, i) => i % 3 === 1);
+    const zs = pos.filter((_, i) => i % 3 === 2);
+    expect(Math.min(...ys)).toBeCloseTo(0);
+    expect(Math.max(...ys)).toBeCloseTo(2);
+    expect(Math.min(...xs)).toBeCloseTo(2, 1);
+    expect(Math.max(...xs)).toBeCloseTo(4, 1);
+    expect((Math.min(...zs) + Math.max(...zs)) / 2).toBeCloseTo(5, 1);
+  });
+
+  it('half a turn gives half the volume; arcs in the profile stay round', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 1, h: 2 },
+      { id: 'v', type: 'revolve', name: 'D', target: 'r', angle: 180 },
+    ];
+    expect(volume(buildBody(replicad, allBodySpecs(d)[0]).mesh!)).toBeCloseTo(Math.PI, 1);
+    // half circle bulging to the right of the axis → sphere of radius 1
+    d.features = [
+      { id: 'p', type: 'polyline', name: 'P', points: [{ x: 0, y: 0 }, { x: 0, y: 2 }], bulges: [1, 0], closed: true },
+      { id: 'v', type: 'revolve', name: 'D', target: 'p', angle: 360 },
+    ];
+    const sphere = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(sphere.errors).toEqual([]);
+    expect(Math.abs(volume(sphere.mesh!))).toBeCloseTo((4 / 3) * Math.PI, 1);
+  });
+
+  it('a loft from a square on the ground to a square 3 m up is a box; square to circle works', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'a', type: 'rect', name: 'A', x: 0, y: 0, w: 2, h: 2 },
+      { id: 'b', type: 'rect', name: 'B', x: 0, y: 0, w: 2, h: 2, elevation: 3 },
+      { id: 'l', type: 'loft', name: 'L', target: 'b', tool: 'a' },
+    ];
+    expect(rebuild(d).solids).toHaveLength(1);
+    expect(rebuild(d).solids[0]).toMatchObject({ y0: 0, y1: 3, profileId: 'a' });
+    const box = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(box.errors).toEqual([]);
+    expect(volume(box.mesh!)).toBeCloseTo(12, 2);
+    d.features[1] = { id: 'b', type: 'circle', name: 'B', cx: 1, cy: 1, r: 0.5, elevation: 2 };
+    const res = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(res.errors).toEqual([]);
+    const v = volume(res.mesh!);
+    expect(v).toBeGreaterThan(Math.PI * 0.25 * 2);
+    expect(v).toBeLessThan(8);
+    // both sketches at the same height cannot be lofted
+    d.features[1] = { id: 'b', type: 'circle', name: 'B', cx: 1, cy: 1, r: 0.5 };
+    expect(rebuild(d).errors).toEqual([{ featureId: 'l', code: 'loft-profiles' }]);
+  });
+});

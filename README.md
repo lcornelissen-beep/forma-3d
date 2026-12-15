@@ -3,7 +3,7 @@
 Intuitives 3D-Zeichen-, Konstruktions- und Rendering-Programm im Browser.
 Ziel: die Präzision von SolidWorks/AutoCAD, die Freiheit von Rhino/Plasticity, die Einfachheit von SketchUp/Shapr3D, die Architektur-Intelligenz von Revit und das Rendering von Enscape/Blender – in einem Programm.
 
-> Status: **Phase 5b (fotorealistisches Rendern; Dächer, Treppen, Grundriss-SVG; Materialien, Sonnenstand, Bild-Export; Geschosse, Wände, Türen, Fenster, Decken; CAD-Kern mit Bohrungen, Verrundungen, Aushöhlen, Muster, Booleans, Variablen; Ebenen; DXF/STEP/STL)**. Siehe [docs/roadmap.md](docs/roadmap.md).
+> Status: **Phase 6a (Drehkörper, Ausformen; fotorealistisches Rendern; Dächer, Treppen, Grundriss-SVG; Materialien, Sonnenstand, Bild-Export; Geschosse, Wände, Türen, Fenster, Decken; CAD-Kern mit Bohrungen, Verrundungen, Aushöhlen, Muster, Booleans, Variablen; Ebenen; DXF/STEP/STL)**. Siehe [docs/roadmap.md](docs/roadmap.md).
 
 ## Starten
 
