@@ -1,3 +1,4 @@
+import type { SketchConstraint } from './constraints';
 import type { LengthUnit } from './units';
 
 export interface Vec2 {
@@ -58,6 +59,8 @@ export interface PolylineFeature {
   cornerRadius?: number;
   /** smooth curve through the points (spline) instead of straight segments */
   smooth?: boolean;
+  /** sketch relations (horizontal, length, parallel …), kept true by the solver */
+  constraints?: SketchConstraint[];
   /** layer id; missing = default layer '0' */
   layer?: string;
 }

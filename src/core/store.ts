@@ -1,8 +1,9 @@
 import type { BomRow } from './bom';
+import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -964,6 +965,29 @@ export function updatePart(id: string, patch: Partial<Part>) {
 
 export function removePart(id: string) {
   commit({ ...state.doc, parts: (state.doc.parts ?? []).filter((p) => p.id !== id) });
+}
+
+/** Adds a sketch relation to a polyline and solves the sketch. Conflicts are refused with a message. */
+export function addConstraint(featureId: string, c: SketchConstraint | SketchConstraint[]): boolean {
+  const f = state.doc.features.find((x) => x.id === featureId);
+  if (f?.type !== 'polyline') return false;
+  const add = Array.isArray(c) ? c : [c];
+  const same = (x: SketchConstraint, y: SketchConstraint) => JSON.stringify({ ...x, value: 0, at: 0 }) === JSON.stringify({ ...y, value: 0, at: 0 });
+  const constraints = [...(f.constraints ?? []).filter((x) => !add.some((y) => same(x, y))), ...add];
+  const r = solveSketch(f.points, f.closed, constraints);
+  if (!r.ok) {
+    toast(t('constraints.conflict'), 'error');
+    return false;
+  }
+  commit(updateFeature(state.doc, featureId, { points: r.points, constraints }));
+  return true;
+}
+
+export function removeConstraint(featureId: string, index: number) {
+  const f = state.doc.features.find((x) => x.id === featureId);
+  if (f?.type !== 'polyline') return;
+  const constraints = (f.constraints ?? []).filter((_, i) => i !== index);
+  commit(updateFeature(state.doc, featureId, { constraints: constraints.length ? constraints : undefined }));
 }
 
 export function removeView(id: string) {

@@ -9,7 +9,7 @@
 | 2b | Tangentiale Bögen im Linienzug (Tab) und Bogen-Werkzeug (A), Griffe zum Nachbearbeiten, Schnellmenü per Rechtsklick, Navigations-Voreinstellungen | ✅ |
 | 2c | Zeichnen auf Deckflächen (Stapeln), Versetzen (O), Maße im Modell anklicken und ändern | ✅ |
 | 2d | Skizzenecken abrunden (Eckenradius), Ebenen/Layer (aus-/einblenden, sperren, aktive Ebene), DXF-Export (R12, mm) und -Import (Linien/Bögen werden zu Linienzügen verbunden) | ✅ |
-| 2e | Constraints (Solver), Splines, Trimmen, Zeichnen auf Seitenflächen | später |
+| 2e | Bedingungen in Linienzügen ✅ (waagerecht, senkrecht, Länge, parallel, rechtwinklig, gleich lang, fixiert; Solver mit Freiheitsgrad-Anzeige, treibende Maße); Trimmen, Zeichnen auf Seitenflächen | teilweise ✅ |
 | 3a | CAD-Kern OpenCascade (replicad) im Web-Worker: Aussparungen/Bohrungen von der Deckfläche, Kanten verrunden/fasen, STEP- und STL-Export | ✅ |
 | 3b | Körper vereinen/abziehen/Schnittmenge (nachträglich umschaltbar), Variablen und Formeln in jedem Maßfeld (live verknüpft) | ✅ |
 | 3c | Aushöhlen (Wandstärke), Spiegeln, Reihe, Kreismuster – als Schritte mit änderbarer Art, Anzahl und Abständen | ✅ |
@@ -151,3 +151,10 @@
 - Hilfe-Dialog mit Reitern Themen / Tutorials / Tasten & Navigation. Neue Hilfeartikel: Eintrag in `HELP_TOPICS` plus Texte in `src/i18n.ts` (DE und EN; `help.test.ts` prüft beides).
 - Kopfleiste sitzt jetzt links, damit sie sich bei 1440 px Breite nicht mit den Ansichts-Knöpfen überlappt.
 - Tests: `src/ui/help.test.ts`, `e2e/help-center.spec.ts`.
+
+## Technik Phase 2e
+
+- `src/core/constraints.ts`: Bedingungen je Segment bzw. Segmentpaar als Residuen, Lösung per gedämpftem Gauss-Newton mit Minimum-Norm-Schritt (Punkte bewegen sich so wenig wie möglich), numerische Jacobi-Matrix, Freiheitsgrade = 2·Punkte − Rang(J). Widersprüche werden erkannt und abgelehnt (`ok: false`, Punkte bleiben).
+- `PolylineFeature.constraints`; Griffe ziehen löst mit festgehaltenem Punkt, Maß im Modell ändern wird zur Längenbedingung (treibendes Maß, wie in SolidWorks).
+- Store: `addConstraint()` (ersetzt gleichartige, ein Undo-Schritt), `removeConstraint()`. UI „Bedingungen“ in den Eigenschaften mit Status, Segmentwahl, Bezug, Liste und „Automatisch ausrichten“ (`autoConstraints`).
+- Tests: `src/core/constraints.test.ts`, `e2e/constraints.spec.ts`.

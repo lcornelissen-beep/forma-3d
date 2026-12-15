@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
-import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature } from '../core/model';
+import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
+import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -691,7 +692,86 @@ export function PropertiesPanel() {
           <dd>{t(sketch.closed ? 'props.closed' : 'props.open')}</dd>
         </dl>
       )}
+      {sketch?.type === 'polyline' && !sketch.smooth && <ConstraintsField sketch={sketch} />}
     </aside>
+  );
+}
+
+/** Sketch relations of a polyline: status (degrees of freedom), add per segment, list with delete. */
+function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
+  const t = useT();
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const segs = segmentCount(sketch.points.length, sketch.closed);
+  const [seg, setSeg] = useState(0);
+  const [other, setOther] = useState(1);
+  const cs = sketch.constraints ?? [];
+  const status = useMemo(() => solveSketch(sketch.points, sketch.closed, cs), [sketch.points, sketch.closed, cs]);
+  if (segs < 1) return null;
+  const s = Math.min(seg, segs - 1);
+  const o = Math.min(other, segs - 1);
+  const add = (c: SketchConstraint) => addConstraint(sketch.id, c);
+  const label = (c: SketchConstraint) => {
+    switch (c.type) {
+      case 'horizontal':
+      case 'vertical':
+        return `${t(`constraints.${c.type}`)} · ${t('constraints.segN', { n: c.seg + 1 })}`;
+      case 'length':
+        return `${t('constraints.length')} ${formatLength(c.value, unit, lang)} · ${t('constraints.segN', { n: c.seg + 1 })}`;
+      case 'fix':
+        return `${t('constraints.fix')} · ${t('constraints.pointN', { n: c.point + 1 })}`;
+      default:
+        return `${t(`constraints.${c.type}`)} · ${t('constraints.segN', { n: c.a + 1 })} / ${c.b + 1}`;
+    }
+  };
+  const segOptions = Array.from({ length: segs }, (_, i) => <option key={i} value={i}>{t('constraints.segN', { n: i + 1 })}</option>);
+  return (
+    <>
+      <div className="section-label">{t('constraints.title')}</div>
+      <p className={`constraint-status ${status.dof === 0 ? 'full' : ''}`} data-testid="constraint-status">
+        {status.dof === 0 ? t('constraints.full') : status.dof === 1 ? t('constraints.dof1') : t('constraints.dof', { n: status.dof })}
+      </p>
+      <label className="field">
+        <span>{t('constraints.segment')}</span>
+        <select value={s} onChange={(e) => setSeg(Number(e.target.value))} data-testid="constraint-seg">{segOptions}</select>
+      </label>
+      <div className="chips">
+        <button className="chip" onClick={() => add({ type: 'horizontal', seg: s })} data-testid="c-horizontal" title={t('constraints.horizontal')}>— {t('constraints.horizontal')}</button>
+        <button className="chip" onClick={() => add({ type: 'vertical', seg: s })} data-testid="c-vertical" title={t('constraints.vertical')}>| {t('constraints.vertical')}</button>
+        <button className="chip" onClick={() => add({ type: 'length', seg: s, value: segmentLength(sketch.points, s) })} data-testid="c-length">↔ {t('constraints.length')}</button>
+        <button className="chip" onClick={() => add({ type: 'fix', point: s, at: sketch.points[s] })} data-testid="c-fix">⚓ {t('constraints.fixStart')}</button>
+      </div>
+      {segs > 1 && (
+        <>
+          <label className="field">
+            <span>{t('constraints.relativeTo')}</span>
+            <select value={o} onChange={(e) => setOther(Number(e.target.value))} data-testid="constraint-other">{segOptions}</select>
+          </label>
+          <div className="chips">
+            {(['parallel', 'perpendicular', 'equal'] as const).map((k) => (
+              <button key={k} className="chip" disabled={o === s} onClick={() => add({ type: k, a: s, b: o })} data-testid={`c-${k}`}>{k === 'parallel' ? '∥' : k === 'perpendicular' ? '⊥' : '='} {t(`constraints.${k}`)}</button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="chips">
+        <button className="chip" onClick={() => {
+          const auto = autoConstraints(sketch.points, sketch.closed, cs, 3);
+          if (auto.length) addConstraint(sketch.id, auto);
+          else toast(t('constraints.autoNone'));
+        }} data-testid="c-auto">{t('constraints.auto')}</button>
+      </div>
+      {cs.length > 0 && (
+        <ul className="constraint-list" data-testid="constraint-list">
+          {cs.map((c, i) => (
+            <li key={i}>
+              <span>{label(c)}</span>
+              <button className="icon-btn ghost small" onClick={() => removeConstraint(sketch.id, i)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`c-remove-${i}`}><Icon.trash /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

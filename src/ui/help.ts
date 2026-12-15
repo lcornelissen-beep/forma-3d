@@ -22,6 +22,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'dims', cat: 'basics', title: 'help.dims', text: 'help.dimsText' },
   { id: 'vars', cat: 'basics', title: 'help.vars', text: 'help.varsText', command: 'addVariable' },
   { id: 'layers', cat: 'basics', title: 'help.layers', text: 'help.layersText' },
+  { id: 'constraints', cat: 'cad', title: 'help.constraints', text: 'help.constraintsText' },
   { id: 'cad', cat: 'cad', title: 'help.cad', text: 'help.cadText' },
   { id: 'boolean', cat: 'cad', title: 'help.boolean', text: 'help.booleanText' },
   { id: 'pattern', cat: 'cad', title: 'help.pattern', text: 'help.patternText' },
