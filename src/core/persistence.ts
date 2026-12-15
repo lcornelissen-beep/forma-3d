@@ -16,6 +16,21 @@ function validFeature(f: unknown): f is Feature {
   if (typeof o.id !== 'string' || typeof o.name !== 'string') return false;
   if (o.type === 'rect') return isNum(o.x) && isNum(o.y) && isNum(o.w) && isNum(o.h);
   if (o.type === 'pushpull') return typeof o.target === 'string' && isNum(o.distance);
+  if (o.type === 'circle') return isNum(o.cx) && isNum(o.cy) && isNum(o.r);
+  if (o.type === 'polyline')
+    return (
+      Array.isArray(o.points) &&
+      o.points.every((p: unknown) => !!p && isNum((p as { x: unknown }).x) && isNum((p as { y: unknown }).y)) &&
+      typeof o.closed === 'boolean' &&
+      (o.bulges === undefined || (Array.isArray(o.bulges) && o.bulges.every(isNum)))
+    );
+  if (o.type === 'fillet')
+    return (
+      typeof o.target === 'string' &&
+      isNum(o.radius) &&
+      (o.edges === 'vertical' || o.edges === 'top' || o.edges === 'all') &&
+      (o.mode === 'round' || o.mode === 'chamfer')
+    );
   return false;
 }
 

@@ -5,7 +5,7 @@ import { commands, runCommand, searchCommands } from '../app/commands';
 import { findFeature, isSketch, pushPullFor, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, bodyIdOf, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import type { MessageKey } from '../i18n';
 
@@ -217,15 +217,45 @@ export function PropertiesPanel() {
     );
   const f = findFeature(doc, selection[0]);
   if (!f) return null;
-  const sketch = isSketch(f) ? f : findFeature(doc, f.target);
-  const pp = f.type === 'pushpull' ? f : sketch ? pushPullFor(doc, sketch.id) : undefined;
+  const fillet = f.type === 'fillet' ? f : undefined;
+  const base = fillet ? findFeature(doc, fillet.target) : f;
+  const sketch = !base ? undefined : isSketch(base) ? base : base.type === 'pushpull' ? findFeature(doc, base.target) : undefined;
+  const pp = base?.type === 'pushpull' ? base : sketch ? pushPullFor(doc, sketch.id) : undefined;
+  const isBody = !!pp && bodyIdOf(doc, pp.id) === pp.id;
   const fmt = (v: number) => formatLength(v, unit, lang);
   return (
     <aside className="panel right floating" data-testid="properties">
       <h2>{t('props.title')}</h2>
       <NameField feature={f} />
+      {fillet && (
+        <>
+          <LengthField testId="prop-radius" label={t(fillet.mode === 'round' ? 'props.fillet.radius' : 'props.fillet.size')} value={fillet.radius} onCommit={(v) => editFeature(fillet.id, { radius: v })} />
+          <div className="field">
+            <span>{t('props.edges')}</span>
+            <div className="chips" role="group">
+              {(['vertical', 'top', 'all'] as const).map((e) => (
+                <button key={e} className={`chip ${fillet.edges === e ? 'on' : ''}`} data-testid={`edges-${e}`} onClick={() => editFeature(fillet.id, { edges: e })}>{t(`edges.${e}`)}</button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <span>{t('props.mode')}</span>
+            <div className="chips" role="group">
+              {(['round', 'chamfer'] as const).map((m) => (
+                <button key={m} className={`chip ${fillet.mode === m ? 'on' : ''}`} data-testid={`mode-${m}`} onClick={() => editFeature(fillet.id, { mode: m })}>{t(`mode.${m}`)}</button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
       {pp && (
-        <LengthField testId="prop-distance" label={t('props.distance')} value={pp.distance} onCommit={(v) => editFeature(pp.id, { distance: v })} />
+        <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} onCommit={(v) => editFeature(pp.id, { distance: isBody ? v : -Math.abs(v) })} />
+      )}
+      {isBody && !fillet && (
+        <div className="chips">
+          <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
+          <button className="chip" data-testid="make-chamfer" onClick={() => addFillet('chamfer')}>{t('props.makeChamfer')}</button>
+        </div>
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
       {isSketch(sketch) && (
@@ -266,7 +296,11 @@ export function HistoryPanel() {
   const selection = useStore((s) => s.selection);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
-  const errors = useMemo(() => new Map(rebuild(doc).errors.map((e) => [e.featureId, e.code])), [doc]);
+  const kernelErrors = useStore((s) => s.kernelErrors);
+  const errors = useMemo(
+    () => new Map([...rebuild(doc).errors.map((e) => [e.featureId, e.code] as const), ...Object.entries(kernelErrors)]),
+    [doc, kernelErrors],
+  );
   return (
     <aside className="panel left floating" data-testid="history">
       <h2>{t('history.title')}</h2>
@@ -282,8 +316,10 @@ export function HistoryPanel() {
                 ? `r ${fmt(f.r)}`
                 : f.type === 'polyline'
                   ? fmt(polylineLength(f.points, f.closed, f.bulges))
-                  : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull }[f.type];
+                  : f.type === 'fillet'
+                    ? `${f.mode === 'round' ? 'R' : 'F'} ${fmt(f.radius)}`
+                    : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -413,6 +449,8 @@ export function HelpDialog() {
         <p>{t('help.facesText')}</p>
         <h3>{t('help.dims')}</h3>
         <p>{t('help.dimsText')}</p>
+        <h3>{t('help.cad')}</h3>
+        <p>{t('help.cadText')}</p>
         <h3>{t('help.navigation')}</h3>
         <p>{t(`nav.${nav}`)}</p>
         <div className="chips">

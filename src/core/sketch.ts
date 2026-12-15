@@ -1,4 +1,4 @@
-import { elevationOf, type CircleFeature, type FormaDocument, type PolylineFeature, type RectFeature, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, isSketch, type CircleFeature, type FormaDocument, type PolylineFeature, type RectFeature, type SketchFeature, type Vec2 } from './model';
 
 export type NewSketch = Omit<RectFeature, 'id' | 'name'> | Omit<PolylineFeature, 'id' | 'name'> | Omit<CircleFeature, 'id' | 'name'>;
 import { rebuild } from './rebuild';
@@ -176,7 +176,7 @@ export function snapPoints(doc: FormaDocument): SnapPoint[] {
   const out: SnapPoint[] = [];
   const push = (p: Vec2, kind: SnapKind, elevation: number) => out.push({ p, kind, elevation });
   for (const f of doc.features) {
-    if (f.type === 'pushpull') continue;
+    if (!isSketch(f)) continue;
     const e = elevationOf(f);
     if (f.type === 'circle') {
       push({ x: f.cx, y: f.cy }, 'center', e);

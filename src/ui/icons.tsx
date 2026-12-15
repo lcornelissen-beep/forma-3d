@@ -14,6 +14,7 @@ export const Icon = {
   offset: () => <Svg><rect x="7" y="8" width="10" height="8" rx="1" /><rect x="3" y="4" width="18" height="16" rx="3" strokeDasharray="3 2" /></Svg>,
   rect: () => <Svg><rect x="4" y="6" width="16" height="12" rx="1" /></Svg>,
   pushpull: () => <Svg><path d="M4 14l8 4 8-4M4 14l8-4 8 4" /><path d="M12 10V3M9 6l3-3 3 3" /></Svg>,
+  fillet: () => <Svg><path d="M4 20V11a7 7 0 017-7h9" /><path d="M4 20h16V4" strokeDasharray="2 2" /></Svg>,
   undo: () => <Svg><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></Svg>,
   redo: () => <Svg><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 000 12h3" /></Svg>,
   search: () => <Svg><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Svg>,

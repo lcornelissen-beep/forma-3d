@@ -1,5 +1,14 @@
-import { elevationOf, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, isSketch, type FilletFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
+
+/** A push/pull that goes down into an existing body from its top face: removes material. */
+export interface CutShape {
+  id: string;
+  profileId: string;
+  outline: Vec2[];
+  y0: number;
+  y1: number;
+}
 
 export interface SketchShape {
   id: string;
@@ -22,6 +31,9 @@ export interface SolidShape {
   /** absolute world Y of bottom and top */
   y0: number;
   y1: number;
+  /** pockets/holes cut into this body (CAD kernel) */
+  cuts: CutShape[];
+  fillets: FilletFeature[];
 }
 
 export type RebuildErrorCode =
@@ -31,7 +43,10 @@ export type RebuildErrorCode =
   | 'degenerate-rect'
   | 'degenerate-circle'
   | 'open-profile'
-  | 'self-intersecting';
+  | 'self-intersecting'
+  | 'fillet-target'
+  | 'fillet-radius'
+  | 'kernel';
 
 export interface RebuildError {
   featureId: string;
@@ -51,7 +66,14 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   const res: RebuildResult = { sketches: [], solids: [], errors: [] };
 
   for (const f of doc.features) {
-    if (f.type !== 'pushpull') {
+    if (f.type === 'fillet') {
+      const body = res.solids.find((x) => x.id === f.target);
+      if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
+      else if (!(f.radius > 0)) res.errors.push({ featureId: f.id, code: 'fillet-radius' });
+      else body.fillets.push(f);
+      continue;
+    }
+    if (isSketch(f)) {
       if (f.type === 'rect' && !(f.w > 0 && f.h > 0)) {
         res.errors.push({ featureId: f.id, code: 'degenerate-rect' });
         continue;
@@ -88,7 +110,17 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     }
     consumed.add(f.target);
     const sk = target.f;
+    const e = elevationOf(sk);
+    if (f.distance < 0) {
+      const host = hostFor(res.solids, target.shape.points, e);
+      if (host) {
+        host.cuts.push({ id: f.id, profileId: sk.id, outline: target.shape.points, y0: e + f.distance, y1: e });
+        continue;
+      }
+    }
     res.solids.push({
+      cuts: [],
+      fillets: [],
       id: f.id,
       profileId: sk.id,
       profileType: sk.type,
@@ -100,4 +132,29 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   }
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
   return res;
+}
+
+function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** The body whose top face carries a sketch at height e (most recent body wins). */
+function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape | undefined {
+  const c = outline.reduce((acc, p) => ({ x: acc.x + p.x / outline.length, y: acc.y + p.y / outline.length }), { x: 0, y: 0 });
+  for (let i = solids.length - 1; i >= 0; i--) {
+    const s = solids[i];
+    if (Math.abs(s.y1 - e) < 1e-6 && pointInPolygon(c, s.outline)) return s;
+  }
+  return undefined;
+}
+
+/** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
+export function needsKernel(s: SolidShape): boolean {
+  return s.cuts.length > 0 || s.fillets.length > 0;
 }

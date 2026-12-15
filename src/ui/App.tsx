@@ -25,6 +25,7 @@ function TopBar() {
   const theme = useStore((s) => s.theme);
   const name = useStore((s) => s.doc.name);
   const unit = useStore((s) => s.displayUnit);
+  const kernelPending = useStore((s) => s.kernelPending);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   return (
@@ -55,6 +56,7 @@ function TopBar() {
         <span>{t('top.commands')}</span>
         <kbd>Ctrl K</kbd>
       </button>
+      {kernelPending && <span className="kernel-pending" data-testid="kernel-pending" role="status">{t('kernel.pending')}</span>}
       <button className="chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
       <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
       <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')}><Icon.help /></button>

@@ -1,0 +1,123 @@
+/**
+ * Builds B-rep bodies with OpenCascade (through replicad). Environment independent: the caller
+ * initialises OpenCascade and passes the replicad module, so this runs in a Web Worker and in tests.
+ *
+ * Coordinates: FORMA plan (x, y) with world Y up. OCC uses Z up. We draw with OCC (x, -planY) and
+ * map OCC (X, Y, Z) → three.js (X, Z, -Y), which is a proper rotation (keeps triangle winding).
+ */
+import type * as Replicad from 'replicad';
+import { segmentMid } from '../core/sketch';
+import type { BodySpec, ProfileSpec } from './spec';
+
+type R = typeof Replicad;
+type Shape = Replicad.Shape3D;
+
+export interface MeshData {
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+  edges: Float32Array;
+}
+
+export interface KernelError {
+  featureId: string;
+  code: 'fillet-radius' | 'kernel';
+}
+
+export interface BodyResult {
+  mesh: MeshData | null;
+  errors: KernelError[];
+}
+
+function drawing(r: R, p: ProfileSpec) {
+  if (p.kind === 'circle') return r.drawCircle(p.r).translate([p.cx, -p.cy]);
+  const pts = p.points;
+  let pen = r.draw([pts[0].x, -pts[0].y]);
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const bulge = p.bulges[i] ?? 0;
+    if (i === pts.length - 1) {
+      // closing segment
+      if (Math.abs(bulge) < 1e-9) return pen.close();
+      const m = segmentMid(a, b, bulge);
+      return pen.threePointsArcTo([b.x, -b.y], [m.x, -m.y]).close();
+    }
+    if (Math.abs(bulge) < 1e-9) pen = pen.lineTo([b.x, -b.y]);
+    else {
+      const m = segmentMid(a, b, bulge);
+      pen = pen.threePointsArcTo([b.x, -b.y], [m.x, -m.y]);
+    }
+  }
+  return pen.close();
+}
+
+function prism(r: R, p: ProfileSpec, y0: number, y1: number): Shape {
+  return drawing(r, p).sketchOnPlane('XY', y0).extrude(y1 - y0) as Shape;
+}
+
+export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
+  const errors: KernelError[] = [];
+  let shape = prism(r, spec.profile, spec.y0, spec.y1);
+  // Fillets on the base body first: more robust than after the booleans
+  for (const f of spec.fillets) {
+    try {
+      const filter = (e: Replicad.EdgeFinder) =>
+        f.edges === 'vertical' ? e.inDirection('Z') : f.edges === 'top' ? e.inPlane('XY', spec.y1) : e;
+      shape = (f.mode === 'round' ? shape.fillet(f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
+    } catch {
+      errors.push({ featureId: f.id, code: 'fillet-radius' });
+    }
+  }
+  for (const c of spec.cuts) {
+    try {
+      // the cutter sticks out a little above the face to avoid coplanar booleans
+      const cutter = prism(r, c.profile, c.y0, c.y1 + 0.01);
+      shape = shape.cut(cutter) as Shape;
+    } catch {
+      errors.push({ featureId: c.id, code: 'kernel' });
+    }
+  }
+  return { shape, errors };
+}
+
+export function meshShape(shape: Shape, tolerance = 0.005): MeshData {
+  const m = shape.mesh({ tolerance, angularTolerance: 0.2 });
+  const n = m.vertices.length / 3;
+  const positions = new Float32Array(n * 3);
+  const normals = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    positions[i * 3] = m.vertices[i * 3];
+    positions[i * 3 + 1] = m.vertices[i * 3 + 2];
+    positions[i * 3 + 2] = -m.vertices[i * 3 + 1];
+    normals[i * 3] = m.normals[i * 3];
+    normals[i * 3 + 1] = m.normals[i * 3 + 2];
+    normals[i * 3 + 2] = -m.normals[i * 3 + 1];
+  }
+  const e = shape.meshEdges({ tolerance, angularTolerance: 0.2 }).lines;
+  const edges = new Float32Array(e.length);
+  for (let i = 0; i < e.length; i += 3) {
+    edges[i] = e[i];
+    edges[i + 1] = e[i + 2];
+    edges[i + 2] = -e[i + 1];
+  }
+  return { positions, normals, indices: Uint32Array.from(m.triangles), edges };
+}
+
+export function buildBody(r: R, spec: BodySpec): BodyResult {
+  try {
+    const { shape, errors } = buildShape(r, spec);
+    return { mesh: meshShape(shape), errors };
+  } catch {
+    return { mesh: null, errors: [{ featureId: spec.id, code: 'kernel' }] };
+  }
+}
+
+/** STEP (text) or binary STL of all bodies. Units: meters in FORMA → millimeters in the file. */
+export async function exportBodies(r: R, specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
+  const shapes = specs.map((s) => buildShape(r, s).shape.scale(1000, [0, 0, 0]) as Shape);
+  if (!shapes.length) throw new Error('empty');
+  const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
+  const blob = format === 'step' ? compound.blobSTEP() : compound.blobSTL({ binary: true, tolerance: 0.05, angularTolerance: 0.1 }) // mm;
+  return blob.arrayBuffer();
+}

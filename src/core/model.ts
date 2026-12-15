@@ -53,15 +53,27 @@ export interface CircleFeature {
   elevation?: number;
 }
 
+/** Rounds or chamfers edges of the body created by a push/pull (computed by the CAD kernel). */
+export interface FilletFeature {
+  id: string;
+  type: 'fillet';
+  name: string;
+  /** id of the push/pull feature whose body is modified */
+  target: string;
+  radius: number;
+  edges: 'vertical' | 'top' | 'all';
+  mode: 'round' | 'chamfer';
+}
+
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature;
+export type Feature = SketchFeature | PushPullFeature | FilletFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
 }
 
 export function isSketch(f: Feature | undefined): f is SketchFeature {
-  return !!f && f.type !== 'pushpull';
+  return !!f && (f.type === 'rect' || f.type === 'polyline' || f.type === 'circle');
 }
 
 export interface FormaDocument {
@@ -114,7 +126,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
   while (changed) {
     changed = false;
     for (const f of doc.features) {
-      if (f.type === 'pushpull' && removed.has(f.target) && !removed.has(f.id)) {
+      if ((f.type === 'pushpull' || f.type === 'fillet') && removed.has(f.target) && !removed.has(f.id)) {
         removed.add(f.id);
         changed = true;
       }

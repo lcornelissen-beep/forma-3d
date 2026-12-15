@@ -1,0 +1,96 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as replicad from 'replicad';
+import opencascade from 'replicad-opencascadejs';
+import { fileURLToPath } from 'node:url';
+import { buildBody, exportBodies } from './occ';
+import { allBodySpecs } from './spec';
+import { emptyDocument, type FormaDocument } from '../core/model';
+import { rebuild } from '../core/rebuild';
+
+beforeAll(async () => {
+  const wasm = fileURLToPath(new URL('../../node_modules/replicad-opencascadejs/dist/replicad_single.wasm', import.meta.url));
+  const oc = await (opencascade as unknown as (o: object) => Promise<unknown>)({ locateFile: () => wasm });
+  replicad.setOC(oc as never);
+}, 60000);
+
+function volume(m: { positions: Float32Array; indices: Uint32Array }) {
+  let v = 0;
+  const p = m.positions;
+  for (let i = 0; i < m.indices.length; i += 3) {
+    const [a, b, c] = [m.indices[i] * 3, m.indices[i + 1] * 3, m.indices[i + 2] * 3];
+    v += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
+  }
+  return v;
+}
+
+function plate(extra: FormaDocument['features'] = []): FormaDocument {
+  const d = emptyDocument();
+  d.features = [
+    { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 4, h: 3 },
+    { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 2 },
+    ...extra,
+  ];
+  return d;
+}
+
+describe('CAD kernel (OpenCascade)', () => {
+  it('builds a plain box with the right volume and orientation', () => {
+    const [spec] = allBodySpecs(plate());
+    const res = buildBody(replicad, spec);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeCloseTo(24, 3);
+    // world Y is up: all vertices between 0 and 2; plan y (world z) between 0 and 3
+    const ys = Array.from(res.mesh!.positions).filter((_, i) => i % 3 === 1);
+    expect(Math.min(...ys)).toBeCloseTo(0);
+    expect(Math.max(...ys)).toBeCloseTo(2);
+    const zs = Array.from(res.mesh!.positions).filter((_, i) => i % 3 === 2);
+    expect(Math.min(...zs)).toBeCloseTo(0);
+    expect(Math.max(...zs)).toBeCloseTo(3);
+  });
+
+  it('a circle pushed down from the top face drills a hole', () => {
+    const doc = plate([
+      { id: 'c', type: 'circle', name: 'K', cx: 2, cy: 1.5, r: 0.5, elevation: 2 },
+      { id: 'h', type: 'pushpull', name: 'H', target: 'c', distance: -1 },
+    ]);
+    expect(rebuild(doc).solids).toHaveLength(1);
+    expect(rebuild(doc).solids[0].cuts).toHaveLength(1);
+    const res = buildBody(replicad, allBodySpecs(doc)[0]);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeCloseTo(24 - Math.PI * 0.25 * 1, 1);
+  });
+
+  it('rounds vertical edges and reports a too-large radius', () => {
+    const ok = buildBody(replicad, allBodySpecs(plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.5, edges: 'vertical', mode: 'round' }]))[0]);
+    expect(ok.errors).toEqual([]);
+    // 4 corners lose (1 - pi/4) * r² each over the height 2
+    expect(volume(ok.mesh!)).toBeCloseTo(24 - 4 * (1 - Math.PI / 4) * 0.25 * 2, 2);
+    const bad = buildBody(replicad, allBodySpecs(plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 5, edges: 'vertical', mode: 'round' }]))[0]);
+    expect(bad.errors).toEqual([{ featureId: 'f', code: 'fillet-radius' }]);
+    expect(volume(bad.mesh!)).toBeCloseTo(24, 3);
+  });
+
+  it('chamfers top edges', () => {
+    const res = buildBody(replicad, allBodySpecs(plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.2, edges: 'top', mode: 'chamfer' }]))[0]);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeLessThan(24);
+  });
+
+  it('exports STEP and STL', async () => {
+    const step = new TextDecoder().decode(await exportBodies(replicad, allBodySpecs(plate()), 'step'));
+    expect(step).toContain('ISO-10303-21');
+    const stl = await exportBodies(replicad, allBodySpecs(plate()), 'stl');
+    expect(stl.byteLength).toBeGreaterThan(84);
+  });
+  it('exports a body with hole and fillet as STEP and then STL', async () => {
+    const doc = plate([
+      { id: 'c', type: 'circle', name: 'K', cx: 1, cy: 1, r: 0.3, elevation: 2 },
+      { id: 'h', type: 'pushpull', name: 'H', target: 'c', distance: -0.5 },
+      { id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.2, edges: 'all', mode: 'round' },
+    ]);
+    const step = await exportBodies(replicad, allBodySpecs(doc), 'step');
+    expect(step.byteLength).toBeGreaterThan(1000);
+    const stl = await exportBodies(replicad, allBodySpecs(doc), 'stl');
+    expect(stl.byteLength).toBeGreaterThan(84);
+  });
+});

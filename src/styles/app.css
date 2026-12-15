@@ -143,3 +143,8 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .dim.editable { cursor: text; }
 .dim.editable:hover { border-color: var(--accent); color: var(--accent); }
 .dim-input { width: 84px; outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.kernel-pending { font-size: var(--text-xs); color: var(--text-muted); padding: 0 var(--space-2); animation: pulse 1.2s var(--ease) infinite alternate; }
+@keyframes pulse { from { opacity: 0.4; } }
+.field .chips { margin-top: 0; }
+.chips .chip { display: inline-flex; align-items: center; gap: var(--space-1); }
+.chips .chip svg { width: 14px; height: 14px; }

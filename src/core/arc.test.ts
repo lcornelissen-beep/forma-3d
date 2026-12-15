@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyDraft, gripsOf } from './draft';
-import { emptyDocument, type FormaDocument } from './model';
+import { emptyDocument, isSketch, type FormaDocument } from './model';
 import { rebuild } from './rebuild';
 import { arcPoints, endTangent, expandPolyline, polylineLength, segmentMid, tangentBulge } from './sketch';
 
@@ -83,6 +83,6 @@ describe('grips', () => {
   });
   it('lists handles per sketch type', () => {
     const d = doc();
-    expect(d.features.map((f) => (f.type === 'pushpull' ? 0 : gripsOf(f).length))).toEqual([4, 3, 2]);
+    expect(d.features.map((f) => (isSketch(f) ? gripsOf(f).length : 0))).toEqual([4, 3, 2]);
   });
 });

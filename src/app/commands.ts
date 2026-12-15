@@ -1,6 +1,8 @@
 import type { MessageKey } from '../i18n';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
+import { allBodySpecs } from '../kernel/spec';
+import { kernel } from '../kernel/client';
 import type { Viewport, ViewName } from '../viewport/Viewport';
 
 let viewport: Viewport | null = null;
@@ -17,9 +19,9 @@ export interface Command {
   run: () => void;
 }
 
-function download(text: string, name: string) {
+function download(data: string | ArrayBuffer, name: string, type = 'application/json') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
@@ -40,6 +42,23 @@ export function openFileDialog() {
   input.click();
 }
 
+async function exportCad(format: 'step' | 'stl') {
+  const specs = allBodySpecs(store.getState().doc);
+  if (!specs.length) {
+    store.toast(store.t('toast.exportEmpty'), 'error');
+    return;
+  }
+  store.toast(store.t('toast.exportingCad'));
+  try {
+    const data = await kernel.export(specs, format);
+    const name = `${fileBase()}.${format}`;
+    download(data, name, format === 'step' ? 'application/step' : 'model/stl');
+    store.toast(store.t('toast.exportedCad', { name }));
+  } catch (e) {
+    store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
+  }
+}
+
 const view = (v: ViewName) => () => viewport?.setView(v);
 
 export const commands: Command[] = [
@@ -50,6 +69,8 @@ export const commands: Command[] = [
   { id: 'tool.circle', title: 'tool.circle', keywords: 'circle kreis rund radius', shortcut: 'C', run: () => store.setTool('circle') },
   { id: 'tool.offset', title: 'tool.offset', keywords: 'offset versetzen versatz parallel abstand wandstärke kontur aufmaß', shortcut: 'O', run: () => store.setTool('offset') },
   { id: 'tool.pushpull', title: 'tool.pushpull', keywords: 'extrude extrudieren austragung linear aushebung push pull ziehen pad boss höhe', shortcut: 'P', run: () => store.setTool('pushpull') },
+  { id: 'fillet', title: 'cmd.fillet', keywords: 'fillet abrunden verrunden rundung runden kante kanten radius', run: () => store.addFillet('round') },
+  { id: 'chamfer', title: 'cmd.chamfer', keywords: 'chamfer fase fasen anfasen kante kanten abschrägen', run: () => store.addFillet('chamfer') },
   { id: 'undo', title: 'cmd.undo', keywords: 'undo rückgängig zurück', shortcut: 'Ctrl+Z', run: store.undo },
   { id: 'redo', title: 'cmd.redo', keywords: 'redo wiederherstellen vor', shortcut: 'Ctrl+Shift+Z', run: store.redo },
   { id: 'delete', title: 'cmd.delete', keywords: 'delete löschen entfernen erase', shortcut: 'Entf', run: store.deleteSelection },
@@ -76,6 +97,8 @@ export const commands: Command[] = [
       store.toast(store.t('toast.exported'));
     },
   },
+  { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
+  { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
   { id: 'lang', title: 'cmd.lang', keywords: 'language sprache english deutsch', run: () => store.setLang(store.getState().lang === 'de' ? 'en' : 'de') },
   { id: 'units', title: 'cmd.units', keywords: 'units einheit meter millimeter zentimeter', run: store.cycleUnit },

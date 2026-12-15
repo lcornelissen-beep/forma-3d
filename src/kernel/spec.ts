@@ -1,0 +1,73 @@
+import { findFeature, isSketch, type FormaDocument, type SketchFeature, type Vec2 } from '../core/model';
+import { rebuild, type SolidShape } from '../core/rebuild';
+
+/** Exact profile for the CAD kernel (arcs stay arcs, circles stay circles). */
+export type ProfileSpec = { kind: 'poly'; points: Vec2[]; bulges: number[] } | { kind: 'circle'; cx: number; cy: number; r: number };
+
+export interface CutSpec {
+  id: string;
+  profile: ProfileSpec;
+  y0: number;
+  y1: number;
+}
+
+export interface FilletSpec {
+  id: string;
+  radius: number;
+  edges: 'vertical' | 'top' | 'all';
+  mode: 'round' | 'chamfer';
+}
+
+/** Everything the kernel needs to build one body. Plain data, so it can be sent to a worker and used as a cache key. */
+export interface BodySpec {
+  id: string;
+  profile: ProfileSpec;
+  y0: number;
+  y1: number;
+  cuts: CutSpec[];
+  fillets: FilletSpec[];
+}
+
+export function profileOf(f: SketchFeature): ProfileSpec {
+  if (f.type === 'circle') return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r };
+  if (f.type === 'rect')
+    return {
+      kind: 'poly',
+      points: [
+        { x: f.x, y: f.y },
+        { x: f.x + f.w, y: f.y },
+        { x: f.x + f.w, y: f.y + f.h },
+        { x: f.x, y: f.y + f.h },
+      ],
+      bulges: [0, 0, 0, 0],
+    };
+  return { kind: 'poly', points: f.points, bulges: f.points.map((_, i) => f.bulges?.[i] ?? 0) };
+}
+
+export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null {
+  const prof = findFeature(doc, solid.profileId);
+  if (!isSketch(prof)) return null;
+  const cuts: CutSpec[] = [];
+  for (const c of solid.cuts) {
+    const cp = findFeature(doc, c.profileId);
+    if (isSketch(cp)) cuts.push({ id: c.id, profile: profileOf(cp), y0: c.y0, y1: c.y1 });
+  }
+  return {
+    id: solid.id,
+    profile: profileOf(prof),
+    y0: solid.y0,
+    y1: solid.y1,
+    cuts,
+    fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode })),
+  };
+}
+
+export function allBodySpecs(doc: FormaDocument): BodySpec[] {
+  return rebuild(doc)
+    .solids.map((s) => bodySpec(doc, s))
+    .filter((s): s is BodySpec => s !== null);
+}
+
+export function specKey(spec: BodySpec): string {
+  return JSON.stringify(spec);
+}

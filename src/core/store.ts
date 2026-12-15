@@ -6,6 +6,7 @@ import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 import { applyDimension, type DimRef } from './dimensions';
+import { rebuild } from './rebuild';
 
 export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset';
 export type Theme = 'dark' | 'light';
@@ -44,6 +45,9 @@ export interface AppState {
   segmentMode: SegmentMode;
   navPreset: NavPreset;
   contextMenu: { x: number; y: number } | null;
+  /** errors reported by the CAD kernel for the committed model (feature id → code) */
+  kernelErrors: Record<string, string>;
+  kernelPending: boolean;
 }
 
 const HISTORY_LIMIT = 200;
@@ -80,6 +84,8 @@ export function createInitialState(): AppState {
     segmentMode: 'line',
     navPreset: p.nav,
     contextMenu: null,
+    kernelErrors: {},
+    kernelPending: false,
   };
 }
 
@@ -402,5 +408,33 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
     return false;
   }
   commit(doc, { editedParameter: true });
+  return true;
+}
+
+/** The push/pull id of the body a feature belongs to (sketch, push/pull or fillet). */
+export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
+  const f = doc.features.find((x) => x.id === id);
+  if (!f) return undefined;
+  if (f.type === 'pushpull') return f.distance > 0 || !isCut(doc, f.id) ? f.id : undefined;
+  if (f.type === 'fillet') return f.target;
+  const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
+  return pp ? bodyIdOf(doc, pp.id) : undefined;
+}
+
+function isCut(doc: FormaDocument, ppId: string): boolean {
+  return rebuild(doc).solids.every((s) => s.id !== ppId);
+}
+
+/** Rounds or chamfers the edges of the selected body. One undo step. */
+export function addFillet(mode: 'round' | 'chamfer' = 'round'): boolean {
+  const id = state.selection[0];
+  const target = id ? bodyIdOf(state.doc, id) : undefined;
+  if (!target) {
+    toast(t('toast.fillet.noBody'), 'error');
+    return false;
+  }
+  const label = t(mode === 'round' ? 'feature.fillet' : 'feature.chamfer');
+  const f: Feature = { id: newId('fillet'), type: 'fillet', name: nextName(state.doc, 'fillet', label), target, radius: 0.1, edges: 'vertical', mode };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;
 }

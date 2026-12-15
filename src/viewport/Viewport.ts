@@ -9,7 +9,11 @@ import { gripsOf, isFarCap, type Face } from '../core/draft';
 import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, type Vec2 } from '../core/model';
 import { dimensionsFor, type Dimension } from '../core/dimensions';
 import { formatLength } from '../core/units';
-import { rebuild, type SolidShape } from '../core/rebuild';
+import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
+import { kernel } from '../kernel/client';
+import { bodySpec } from '../kernel/spec';
+import type { MeshData } from '../kernel/occ';
+import type { FormaDocument } from '../core/model';
 import { dist, offsetFrame, snapPoints } from '../core/sketch';
 import {
   type AppState,
@@ -121,6 +125,7 @@ export class Viewport {
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
   private unsubscribe: () => void;
+  private unsubKernel: () => void;
   private ro: ResizeObserver;
 
   constructor(private container: HTMLElement) {
@@ -191,6 +196,11 @@ export class Viewport {
     this.resize();
 
     this.unsubscribe = subscribe(() => this.sync());
+    this.unsubKernel = kernel.onChange(() => {
+      const st = getState();
+      this.buildModel(st);
+      this.publishKernelState(st);
+    });
     this.sync(true);
     this.loop();
   }
@@ -198,6 +208,7 @@ export class Viewport {
   dispose() {
     this.disposed = true;
     this.unsubscribe();
+    this.unsubKernel();
     this.ro.disconnect();
     this.controls.dispose();
     this.clearGroup(this.model);
@@ -215,6 +226,7 @@ export class Viewport {
     if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
       this.buildModel(s);
+      if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.tool !== this.last.tool || s.displayUnit !== this.last.displayUnit || s.lang !== this.last.lang) {
       this.buildDims(s);
@@ -332,8 +344,8 @@ export class Viewport {
     return line;
   }
 
-  private solidMesh(solid: SolidShape, s: AppState, p: Palette) {
-    const selected = s.selection.includes(solid.id) || s.selection.includes(solid.profileId);
+  private plainSolid(solid: SolidShape, s: AppState, p: Palette) {
+    const selected = this.isSolidSelected(solid, s);
     const base = new THREE.MeshStandardMaterial({
       color: selected ? p.accent : p.solid,
       roughness: 0.55,
@@ -374,6 +386,92 @@ export class Viewport {
     return mesh;
   }
 
+  private isSolidSelected(solid: SolidShape, s: AppState) {
+    return (
+      s.selection.includes(solid.id) ||
+      s.selection.includes(solid.profileId) ||
+      solid.fillets.some((f) => s.selection.includes(f.id)) ||
+      solid.cuts.some((c) => s.selection.includes(c.id) || s.selection.includes(c.profileId))
+    );
+  }
+
+  /** Solid as THREE objects: exact CAD-kernel mesh when needed and ready, otherwise a fast preview. */
+  private solidObjects(solid: SolidShape, s: AppState, p: Palette, doc: FormaDocument): THREE.Object3D[] {
+    if (!needsKernel(solid)) return [this.plainSolid(solid, s, p)];
+    const spec = bodySpec(doc, solid);
+    const res = spec ? kernel.get(spec) : null;
+    if (res?.mesh) return [this.kernelSolid(solid, res.mesh, s, p)];
+    // preview while the kernel computes: plain body + translucent cutters
+    const out: THREE.Object3D[] = [this.plainSolid(solid, s, p)];
+    for (const c of solid.cuts) {
+      const shape = new THREE.Shape(c.outline.map((q) => new THREE.Vector2(q.x, -q.y)));
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: c.y1 - c.y0 + 0.01, bevelEnabled: false });
+      const ghost = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xe5484d, transparent: true, opacity: 0.35, depthTest: false }));
+      ghost.rotation.x = -Math.PI / 2;
+      ghost.position.y = c.y0;
+      ghost.renderOrder = 3;
+      out.push(ghost);
+    }
+    return out;
+  }
+
+  private kernelSolid(solid: SolidShape, m: MeshData, s: AppState, p: Palette) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
+    geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    const hovered = this.hover?.kind === 'solid' && (this.hover.id === solid.id || solid.cuts.some((c) => c.id === this.hover?.id));
+    const mat = new THREE.MeshStandardMaterial({
+      color: this.isSolidSelected(solid, s) ? p.accent : hovered ? p.hover : p.solid,
+      roughness: 0.55,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = {
+      kind: 'solid',
+      kernel: true,
+      id: solid.id,
+      profileId: solid.profileId,
+      fillable: true,
+      y0: solid.y0,
+      y1: solid.y1,
+      box: solid.box ?? null,
+      cuts: solid.cuts.map((c) => ({ id: c.id, profileId: c.profileId, y0: c.y0 })),
+    };
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute('position', new THREE.BufferAttribute(m.edges, 3));
+    mesh.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: p.edge })));
+    return mesh;
+  }
+
+  /** Kernel errors of the committed model → store (shown in the timeline), plus a busy flag. */
+  private publishKernelState(s: AppState) {
+    const errors: Record<string, string> = {};
+    let pending = false;
+    let done = 0;
+    for (const solid of rebuild(s.doc).solids) {
+      if (!needsKernel(solid)) continue;
+      const spec = bodySpec(s.doc, solid);
+      const res = spec ? kernel.get(spec) : null;
+      if (!res) pending = true;
+      else {
+        done++;
+        for (const e of res.errors) errors[e.featureId] = e.code;
+      }
+    }
+    // exposed for end-to-end tests: number of bodies computed by the CAD kernel
+    this.renderer.domElement.dataset.kernelBodies = String(done);
+    const cur = getState();
+    if (JSON.stringify(cur.kernelErrors) !== JSON.stringify(errors) || cur.kernelPending !== pending) {
+      setState({ kernelErrors: errors, kernelPending: pending });
+    }
+  }
+
   private buildModel(s: AppState) {
     const p = PALETTES[s.theme];
     this.clearGroup(this.model);
@@ -382,7 +480,8 @@ export class Viewport {
     const selected = new Set(s.selection);
     const hover = this.hover;
 
-    for (const solid of res.solids) this.model.add(this.solidMesh(solid, s, p));
+    const doc = previewDoc(s);
+    for (const solid of res.solids) this.model.add(...this.solidObjects(solid, s, p, doc));
 
     for (const sk of res.sketches) {
       const isSel = selected.has(sk.id);
@@ -524,7 +623,27 @@ export class Viewport {
       if (!ud.kind) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
       let face: Face = 'sketch';
-      if (ud.kind === 'solid') {
+      if (ud.kind === 'solid' && (ud as { kernel?: boolean }).kernel) {
+        const k = h.object.userData as { y0: number; y1: number; box: { x: number; z: number; w: number; d: number } | null; cuts: { id: string; profileId: string; y0: number }[] };
+        const pt = h.point;
+        const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+        face = 'side';
+        if (normal.y > 0.9) {
+          if (near(pt.y, k.y1)) face = 'y+';
+          else {
+            // floor of a pocket → push/pull acts on the cut (deeper / shallower)
+            const cut = k.cuts.find((c) => near(pt.y, c.y0));
+            if (cut) return { kind: 'solid', id: cut.id, profileId: cut.profileId, face: 'y-', point: h.point.clone(), normal, fillable: true };
+          }
+        } else if (normal.y < -0.9 && near(pt.y, k.y0)) face = 'y-';
+        else if (k.box) {
+          const b = k.box;
+          if (normal.x > 0.9 && near(pt.x, b.x + b.w)) face = 'x+';
+          else if (normal.x < -0.9 && near(pt.x, b.x)) face = 'x-';
+          else if (normal.z > 0.9 && near(pt.z, b.z + b.d)) face = 'z+';
+          else if (normal.z < -0.9 && near(pt.z, b.z)) face = 'z-';
+        }
+      } else if (ud.kind === 'solid') {
         if (ud.box) face = BOX_FACES[h.face?.materialIndex ?? 2];
         else face = normal.y > 0.5 ? 'y+' : normal.y < -0.5 ? 'y-' : 'side';
       }
