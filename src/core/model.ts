@@ -16,6 +16,8 @@ export interface RectFeature {
   h: number;
   /** height of the sketch plane above ground (world Y); 0 if missing */
   elevation?: number;
+  /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
+  params?: Record<string, ParamExpr>;
 }
 
 /** Extrudes a closed sketch (rectangle, closed polyline, circle) along world Y. Negative distance extrudes downwards. */
@@ -25,6 +27,8 @@ export interface PushPullFeature {
   name: string;
   target: string;
   distance: number;
+  /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
+  params?: Record<string, ParamExpr>;
 }
 
 /**
@@ -40,6 +44,8 @@ export interface PolylineFeature {
   closed: boolean;
   bulges?: number[];
   elevation?: number;
+  /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
+  params?: Record<string, ParamExpr>;
 }
 
 /** Circle on the ground plane (center in plan coordinates). */
@@ -51,6 +57,8 @@ export interface CircleFeature {
   cy: number;
   r: number;
   elevation?: number;
+  /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
+  params?: Record<string, ParamExpr>;
 }
 
 /** Rounds or chamfers edges of the body created by a push/pull (computed by the CAD kernel). */
@@ -63,10 +71,24 @@ export interface FilletFeature {
   radius: number;
   edges: 'vertical' | 'top' | 'all';
   mode: 'round' | 'chamfer';
+  /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
+  params?: Record<string, ParamExpr>;
+}
+
+/** Combines two bodies: the tool body is merged into / removed from / intersected with the target. */
+export interface BooleanFeature {
+  id: string;
+  type: 'boolean';
+  name: string;
+  op: 'union' | 'subtract' | 'intersect';
+  /** push/pull id of the body that keeps living */
+  target: string;
+  /** push/pull id of the body that is used up */
+  tool: string;
 }
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | FilletFeature;
+export type Feature = SketchFeature | PushPullFeature | FilletFeature | BooleanFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -82,6 +104,21 @@ export interface FormaDocument {
   name: string;
   units: LengthUnit;
   features: Feature[];
+  /** named values usable in every length field, e.g. breite = 4 m */
+  variables?: Variable[];
+}
+
+export interface Variable {
+  id: string;
+  name: string;
+  expr: string;
+  /** unit for numbers typed without a unit */
+  unit: LengthUnit;
+}
+
+export interface ParamExpr {
+  expr: string;
+  unit: LengthUnit;
 }
 
 export const MIN_SIZE = 0.001;
@@ -126,7 +163,11 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
   while (changed) {
     changed = false;
     for (const f of doc.features) {
-      if ((f.type === 'pushpull' || f.type === 'fillet') && removed.has(f.target) && !removed.has(f.id)) {
+      const dependsOnRemoved =
+        f.type === 'pushpull' || f.type === 'fillet'
+          ? removed.has(f.target)
+          : f.type === 'boolean' && (removed.has(f.target) || removed.has(f.tool));
+      if (dependsOnRemoved && !removed.has(f.id)) {
         removed.add(f.id);
         changed = true;
       }

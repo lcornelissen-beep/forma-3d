@@ -31,6 +31,8 @@ function validFeature(f: unknown): f is Feature {
       (o.edges === 'vertical' || o.edges === 'top' || o.edges === 'all') &&
       (o.mode === 'round' || o.mode === 'chamfer')
     );
+  if (o.type === 'boolean')
+    return typeof o.target === 'string' && typeof o.tool === 'string' && (o.op === 'union' || o.op === 'subtract' || o.op === 'intersect');
   return false;
 }
 
@@ -47,5 +49,19 @@ export function deserialize(text: string): FormaDocument {
   if (o.version !== 1) throw new Error('error.file.version');
   if (!Array.isArray(o.features) || !o.features.every(validFeature)) throw new Error('error.file.corrupt');
   const units = o.units === 'mm' || o.units === 'cm' || o.units === 'm' ? o.units : 'm';
-  return { format: 'forma', version: 1, name: typeof o.name === 'string' ? o.name : 'Unbenannt', units, features: o.features };
+  const isUnit = (u: unknown) => u === 'mm' || u === 'cm' || u === 'm';
+  const variables = o.variables;
+  if (
+    variables !== undefined &&
+    !(Array.isArray(variables) && variables.every((v) => !!v && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.expr === 'string' && isUnit(v.unit)))
+  )
+    throw new Error('error.file.corrupt');
+  const paramsOk = o.features.every((f) => {
+    const p = (f as { params?: unknown }).params;
+    return p === undefined || (!!p && typeof p === 'object' && Object.values(p).every((x) => !!x && typeof x.expr === 'string' && isUnit(x.unit)));
+  });
+  if (!paramsOk) throw new Error('error.file.corrupt');
+  const doc: FormaDocument = { format: 'forma', version: 1, name: typeof o.name === 'string' ? o.name : 'Unbenannt', units, features: o.features };
+  if (variables?.length) doc.variables = variables;
+  return doc;
 }

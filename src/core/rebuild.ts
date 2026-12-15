@@ -1,4 +1,4 @@
-import { elevationOf, isSketch, type FilletFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
@@ -34,6 +34,8 @@ export interface SolidShape {
   /** pockets/holes cut into this body (CAD kernel) */
   cuts: CutShape[];
   fillets: FilletFeature[];
+  /** other bodies combined into this one, in history order */
+  booleans: { feature: BooleanFeature; tool: SolidShape }[];
 }
 
 export type RebuildErrorCode =
@@ -46,6 +48,7 @@ export type RebuildErrorCode =
   | 'self-intersecting'
   | 'fillet-target'
   | 'fillet-radius'
+  | 'boolean-target'
   | 'kernel';
 
 export interface RebuildError {
@@ -64,10 +67,22 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   const sketches = new Map<string, { f: SketchFeature; shape: SketchShape }>();
   const consumed = new Set<string>();
   const res: RebuildResult = { sketches: [], solids: [], errors: [] };
+  /** every body by push/pull id, also those already combined into another one */
+  const bodies = new Map<string, SolidShape>();
 
   for (const f of doc.features) {
+    if (f.type === 'boolean') {
+      const target = res.solids.find((x) => x.id === f.target);
+      const tool = res.solids.find((x) => x.id === f.tool);
+      if (!target || !tool || target === tool) res.errors.push({ featureId: f.id, code: 'boolean-target' });
+      else {
+        res.solids.splice(res.solids.indexOf(tool), 1);
+        target.booleans.push({ feature: f, tool });
+      }
+      continue;
+    }
     if (f.type === 'fillet') {
-      const body = res.solids.find((x) => x.id === f.target);
+      const body = bodies.get(f.target);
       if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
       else if (!(f.radius > 0)) res.errors.push({ featureId: f.id, code: 'fillet-radius' });
       else body.fillets.push(f);
@@ -118,9 +133,10 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         continue;
       }
     }
-    res.solids.push({
+    const solid: SolidShape = {
       cuts: [],
       fillets: [],
+      booleans: [],
       id: f.id,
       profileId: sk.id,
       profileType: sk.type,
@@ -128,7 +144,9 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       box: sk.type === 'rect' ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
       y0: elevationOf(sk) + Math.min(0, f.distance),
       y1: elevationOf(sk) + Math.max(0, f.distance),
-    });
+    };
+    res.solids.push(solid);
+    bodies.set(solid.id, solid);
   }
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
   return res;
@@ -156,5 +174,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return s.cuts.length > 0 || s.fillets.length > 0;
+  return s.cuts.length > 0 || s.fillets.length > 0 || s.booleans.length > 0;
 }

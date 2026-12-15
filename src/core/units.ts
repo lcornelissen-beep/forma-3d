@@ -2,13 +2,36 @@ export type LengthUnit = 'mm' | 'cm' | 'm';
 
 const FACTOR: Record<LengthUnit, number> = { mm: 0.001, cm: 0.01, m: 1 };
 
+/** A variable name: starts with a letter, then letters, digits or _ (umlauts allowed). */
+export const IDENT = /^[a-zäöüß_][a-z0-9äöüß_]*/;
+
+/** Names of all variables an expression refers to (lower case). */
+export function referencedNames(input: string): string[] {
+  const out: string[] = [];
+  const re = /(^|[^a-z0-9äöüß_.,])([a-zäöüß_][a-z0-9äöüß_]*)/g;
+  const s = input.toLowerCase();
+  for (const m of s.matchAll(re)) {
+    const name = m[2];
+    if (name === 'mm' || name === 'cm' || name === 'm') continue;
+    out.push(name);
+  }
+  return out;
+}
+
+export function isValidVariableName(name: string): boolean {
+  const n = name.toLowerCase();
+  return IDENT.test(n) && IDENT.exec(n)![0] === n && n !== 'm' && n !== 'cm' && n !== 'mm';
+}
+
 /**
  * Parses a length expression into meters.
  * Examples: "2,5", "2.5m", "250 mm", "1m + 20cm", "=3/2", "(2+1)*2".
  * Numbers without a unit use `defaultUnit`. The right side of * and / is a plain scalar.
  */
-export function parseLength(input: string, defaultUnit: LengthUnit = 'm'): number | null {
+export function parseLength(input: string, defaultUnit: LengthUnit = 'm', vars: Record<string, number> = {}): number | null {
   const s = input.trim().replace(/^=/, '').toLowerCase();
+  const lowerVars: Record<string, number> = {};
+  for (const [k, v] of Object.entries(vars)) lowerVars[k.toLowerCase()] = v;
   if (!s) return null;
   let i = 0;
   const ws = () => {
@@ -17,6 +40,13 @@ export function parseLength(input: string, defaultUnit: LengthUnit = 'm'): numbe
 
   function num(scalar: boolean): number | null {
     ws();
+    const id = IDENT.exec(s.slice(i));
+    if (id) {
+      // variables are stored in meters; on the scalar side of * and / they count as plain numbers
+      if (!(id[0] in lowerVars)) return null;
+      i += id[0].length;
+      return lowerVars[id[0]];
+    }
     const m = /^(\d+(?:[.,]\d*)?|[.,]\d+)/.exec(s.slice(i));
     if (!m) return null;
     i += m[0].length;

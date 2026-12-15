@@ -26,6 +26,13 @@ export interface BodySpec {
   y1: number;
   cuts: CutSpec[];
   fillets: FilletSpec[];
+  booleans: BooleanSpec[];
+}
+
+export interface BooleanSpec {
+  id: string;
+  op: 'union' | 'subtract' | 'intersect';
+  body: BodySpec;
 }
 
 export function profileOf(f: SketchFeature): ProfileSpec {
@@ -59,6 +66,10 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     y1: solid.y1,
     cuts,
     fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode })),
+    booleans: solid.booleans.flatMap((b) => {
+      const body = bodySpec(doc, b.tool);
+      return body ? [{ id: b.feature.id, op: b.feature.op, body }] : [];
+    }),
   };
 }
 

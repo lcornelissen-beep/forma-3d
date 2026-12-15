@@ -93,4 +93,19 @@ describe('CAD kernel (OpenCascade)', () => {
     const stl = await exportBodies(replicad, allBodySpecs(doc), 'stl');
     expect(stl.byteLength).toBeGreaterThan(84);
   });
+  it('combines two overlapping bodies: union, subtract, intersect', () => {
+    // plate 4×3×2 = 24 m³; second box 2×2×2 overlapping 1×2×2 = 4 m³ of it
+    for (const [op, expected] of [['union', 28], ['subtract', 20], ['intersect', 4]] as const) {
+      const doc = plate([
+        { id: 'r2', type: 'rect', name: 'R2', x: 3, y: 0.5, w: 2, h: 2 },
+        { id: 'p2', type: 'pushpull', name: 'P2', target: 'r2', distance: 2 },
+        { id: 'b', type: 'boolean', name: 'B', op, target: 'p', tool: 'p2' },
+      ]);
+      const specs = allBodySpecs(doc);
+      expect(specs).toHaveLength(1);
+      const res = buildBody(replicad, specs[0]);
+      expect(res.errors).toEqual([]);
+      expect(volume(res.mesh!)).toBeCloseTo(expected, 2);
+    }
+  });
 });

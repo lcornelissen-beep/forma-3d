@@ -5,8 +5,9 @@ import { commands, runCommand, searchCommands } from '../app/commands';
 import { findFeature, isSketch, pushPullFor, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, bodyIdOf, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addVariable, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
+import { evalVariables } from '../core/variables';
 import type { MessageKey } from '../i18n';
 
 const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean }[] = [
@@ -139,23 +140,52 @@ export function MeasureBox() {
   );
 }
 
-function LengthField({ label, value, onCommit, testId }: { label: string; value: number; onCommit: (v: number) => void; testId?: string }) {
+function LengthField({
+  label,
+  value,
+  onCommit,
+  bind,
+  testId,
+}: {
+  label: string;
+  value: number;
+  onCommit?: (v: number) => void;
+  /** link the field to a feature parameter: formulas with variables stay live */
+  bind?: { featureId: string; key: string };
+  testId?: string;
+}) {
   const t = useT();
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
+  const doc = useStore((s) => s.doc);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const feature = bind ? findFeature(doc, bind.featureId) : undefined;
+  const formula = bind && feature && 'params' in feature ? feature.params?.[bind.key]?.expr : undefined;
   const shown = editing ?? formatLength(value, unit, lang);
   const commit = () => {
     if (editing === null) return;
-    const v = parseLength(editing, unit);
+    if (bind) {
+      if (editing === (formula ?? formatLength(value, unit, lang))) {
+        setEditing(null);
+        return;
+      }
+      if (!editParam(bind.featureId, bind.key, editing)) {
+        setError(true);
+        return;
+      }
+      setError(false);
+      setEditing(null);
+      return;
+    }
+    const v = parseLength(editing, unit, evalVariables(doc).values);
     if (v === null) {
       setError(true);
       return;
     }
     setError(false);
     setEditing(null);
-    if (Math.abs(v - value) > 1e-9) onCommit(v);
+    if (Math.abs(v - value) > 1e-9) onCommit?.(v);
   };
   return (
     <label className="field">
@@ -164,8 +194,9 @@ function LengthField({ label, value, onCommit, testId }: { label: string; value:
         data-testid={testId}
         value={shown}
         aria-invalid={error}
+        className={formula ? 'has-formula' : undefined}
         onFocus={(e) => {
-          setEditing(formatLength(value, unit, lang));
+          setEditing(formula ?? formatLength(value, unit, lang));
           requestAnimationFrame(() => e.target.select());
         }}
         onChange={(e) => setEditing(e.target.value)}
@@ -179,6 +210,7 @@ function LengthField({ label, value, onCommit, testId }: { label: string; value:
           }
         }}
       />
+      {formula && editing === null && <em className="field-formula" data-testid={testId ? `${testId}-formula` : undefined}>ƒ {formula}</em>}
       {error && <em className="field-error">{t('props.invalid')}</em>}
     </label>
   );
@@ -213,10 +245,36 @@ export function PropertiesPanel() {
       <aside className="panel right floating">
         <h2>{t('props.title')}</h2>
         <p className="muted">{t('props.multi', { n: selection.length })}</p>
+        {new Set(selection.map((id) => bodyIdOf(doc, id)).filter(Boolean)).size >= 2 && (
+          <>
+            <div className="section-label">{t('props.combine')}</div>
+            <div className="chips">
+              {(['union', 'subtract', 'intersect'] as const).map((op) => (
+                <button key={op} className="chip" data-testid={`combine-${op}`} onClick={() => combineBodies(op)}>{t(`op.${op}`)}</button>
+              ))}
+            </div>
+            <p className="muted small">{t('props.combineHint')}</p>
+          </>
+        )}
       </aside>
     );
   const f = findFeature(doc, selection[0]);
   if (!f) return null;
+  if (f.type === 'boolean')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <div className="field">
+          <span>{t('props.op')}</span>
+          <div className="chips" role="group">
+            {(['union', 'subtract', 'intersect'] as const).map((op) => (
+              <button key={op} className={`chip ${f.op === op ? 'on' : ''}`} data-testid={`op-${op}`} onClick={() => editFeature(f.id, { op, name: f.name.replace(t(`feature.boolean.${f.op}`), t(`feature.boolean.${op}`)) })}>{t(`op.${op}`)}</button>
+            ))}
+          </div>
+        </div>
+      </aside>
+    );
   const fillet = f.type === 'fillet' ? f : undefined;
   const base = fillet ? findFeature(doc, fillet.target) : f;
   const sketch = !base ? undefined : isSketch(base) ? base : base.type === 'pushpull' ? findFeature(doc, base.target) : undefined;
@@ -229,7 +287,7 @@ export function PropertiesPanel() {
       <NameField feature={f} />
       {fillet && (
         <>
-          <LengthField testId="prop-radius" label={t(fillet.mode === 'round' ? 'props.fillet.radius' : 'props.fillet.size')} value={fillet.radius} onCommit={(v) => editFeature(fillet.id, { radius: v })} />
+          <LengthField testId="prop-radius" label={t(fillet.mode === 'round' ? 'props.fillet.radius' : 'props.fillet.size')} value={fillet.radius} bind={{ featureId: fillet.id, key: 'radius' }} />
           <div className="field">
             <span>{t('props.edges')}</span>
             <div className="chips" role="group">
@@ -249,7 +307,7 @@ export function PropertiesPanel() {
         </>
       )}
       {pp && (
-        <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} onCommit={(v) => editFeature(pp.id, { distance: isBody ? v : -Math.abs(v) })} />
+        <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
       )}
       {isBody && !fillet && (
         <div className="chips">
@@ -259,21 +317,21 @@ export function PropertiesPanel() {
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
       {isSketch(sketch) && (
-        <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} onCommit={(v) => editFeature(sketch.id, { elevation: v })} />
+        <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} bind={{ featureId: sketch.id, key: 'elevation' }} />
       )}
       {sketch?.type === 'rect' && (
         <>
-          <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} onCommit={(v) => editFeature(sketch.id, { w: v })} />
-          <LengthField testId="prop-h" label={t('props.h')} value={sketch.h} onCommit={(v) => editFeature(sketch.id, { h: v })} />
-          <LengthField label={t('props.x')} value={sketch.x} onCommit={(v) => editFeature(sketch.id, { x: v })} />
-          <LengthField label={t('props.y')} value={sketch.y} onCommit={(v) => editFeature(sketch.id, { y: v })} />
+          <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} bind={{ featureId: sketch.id, key: 'w' }} />
+          <LengthField testId="prop-h" label={t('props.h')} value={sketch.h} bind={{ featureId: sketch.id, key: 'h' }} />
+          <LengthField label={t('props.x')} value={sketch.x} bind={{ featureId: sketch.id, key: 'x' }} />
+          <LengthField label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
         </>
       )}
       {sketch?.type === 'circle' && (
         <>
-          <LengthField testId="prop-r" label={t('props.r')} value={sketch.r} onCommit={(v) => editFeature(sketch.id, { r: v })} />
-          <LengthField label={t('props.cx')} value={sketch.cx} onCommit={(v) => editFeature(sketch.id, { cx: v })} />
-          <LengthField label={t('props.cy')} value={sketch.cy} onCommit={(v) => editFeature(sketch.id, { cy: v })} />
+          <LengthField testId="prop-r" label={t('props.r')} value={sketch.r} bind={{ featureId: sketch.id, key: 'r' }} />
+          <LengthField label={t('props.cx')} value={sketch.cx} bind={{ featureId: sketch.id, key: 'cx' }} />
+          <LengthField label={t('props.cy')} value={sketch.cy} bind={{ featureId: sketch.id, key: 'cy' }} />
         </>
       )}
       {sketch?.type === 'polyline' && (
@@ -287,6 +345,59 @@ export function PropertiesPanel() {
         </dl>
       )}
     </aside>
+  );
+}
+
+function VarInput({ value, onCommit, testId, invalid, label }: { value: string; onCommit: (v: string) => void; testId: string; invalid?: boolean; label: string }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <input
+      data-testid={testId}
+      aria-label={label}
+      aria-invalid={invalid}
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v.trim() && v !== value && onCommit(v.trim())}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') {
+          setV(value);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+function VariablesSection() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const vars = doc.variables ?? [];
+  const { values, errors } = useMemo(() => evalVariables(doc), [doc]);
+  return (
+    <section className="vars" data-testid="variables">
+      <h3>
+        {t('vars.title')}
+        <button className="icon-btn ghost" onClick={() => addVariable()} title={t('vars.add')} aria-label={t('vars.add')} data-testid="var-add">+</button>
+      </h3>
+      {!vars.length && <p className="muted small">{t('vars.empty')}</p>}
+      {vars.map((v, i) => {
+        const err = errors[v.id];
+        const val = values[v.name.toLowerCase()];
+        return (
+          <div key={v.id} className="var-row" title={err ? t(`vars.error.${err}`) : undefined}>
+            <VarInput testId={`var-name-${i}`} label={t('vars.name')} value={v.name} invalid={err === 'name' || err === 'duplicate'} onCommit={(name) => updateVariable(v.id, { name })} />
+            <VarInput testId={`var-expr-${i}`} label={t('vars.expr')} value={v.expr} invalid={err === 'expr'} onCommit={(expr) => updateVariable(v.id, { expr })} />
+            <span className="var-value" data-testid={`var-value-${i}`}>{err ? '⚠' : formatLength(val, unit, lang)}</span>
+            <button className="icon-btn ghost" onClick={() => removeVariable(v.id)} title={t('history.delete')} aria-label={t('history.delete')}><Icon.trash /></button>
+          </div>
+        );
+      })}
+      {vars.length > 0 && <p className="muted small">{t('vars.hint')}</p>}
+    </section>
   );
 }
 
@@ -318,8 +429,10 @@ export function HistoryPanel() {
                   ? fmt(polylineLength(f.points, f.closed, f.bulges))
                   : f.type === 'fillet'
                     ? `${f.mode === 'round' ? 'R' : 'F'} ${fmt(f.radius)}`
-                    : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet }[f.type];
+                    : f.type === 'boolean'
+                      ? t(`op.${f.op}`)
+                      : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -336,6 +449,7 @@ export function HistoryPanel() {
           );
         })}
       </ol>
+      <VariablesSection />
     </aside>
   );
 }
@@ -451,6 +565,10 @@ export function HelpDialog() {
         <p>{t('help.dimsText')}</p>
         <h3>{t('help.cad')}</h3>
         <p>{t('help.cadText')}</p>
+        <h3>{t('help.boolean')}</h3>
+        <p>{t('help.booleanText')}</p>
+        <h3>{t('help.vars')}</h3>
+        <p>{t('help.varsText')}</p>
         <h3>{t('help.navigation')}</h3>
         <p>{t(`nav.${nav}`)}</p>
         <div className="chips">

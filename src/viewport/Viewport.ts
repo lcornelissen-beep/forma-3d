@@ -386,9 +386,10 @@ export class Viewport {
     return mesh;
   }
 
-  private isSolidSelected(solid: SolidShape, s: AppState) {
+  private isSolidSelected(solid: SolidShape, s: AppState): boolean {
     return (
       s.selection.includes(solid.id) ||
+      solid.booleans.some((b) => s.selection.includes(b.feature.id) || this.isSolidSelected(b.tool, s)) ||
       s.selection.includes(solid.profileId) ||
       solid.fillets.some((f) => s.selection.includes(f.id)) ||
       solid.cuts.some((c) => s.selection.includes(c.id) || s.selection.includes(c.profileId))
@@ -411,6 +412,16 @@ export class Viewport {
       ghost.position.y = c.y0;
       ghost.renderOrder = 3;
       out.push(ghost);
+    }
+    for (const b of solid.booleans) {
+      const tool = this.plainSolid(b.tool, s, p);
+      if (b.feature.op !== 'union') {
+        tool.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.material = new THREE.MeshBasicMaterial({ color: 0xe5484d, transparent: true, opacity: 0.35, depthTest: false });
+        });
+        tool.renderOrder = 3;
+      }
+      out.push(tool);
     }
     return out;
   }

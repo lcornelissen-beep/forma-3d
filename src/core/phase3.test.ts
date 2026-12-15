@@ -81,4 +81,31 @@ describe('phase 3: cuts and fillets', () => {
     );
     expect(deserialize(serialize(doc)).features).toEqual(doc.features);
   });
+
+  it('combineBodies merges the second selected body into the first, one undo step', () => {
+    const doc = box();
+    doc.features.push(
+      { id: 'r2', type: 'rect', name: 'R2', x: 1, y: 1, w: 2, h: 2 },
+      { id: 'p2', type: 'pushpull', name: 'P2', target: 'r2', distance: 2 },
+    );
+    store.commit(doc, { selection: ['p', 'r2'] });
+    expect(store.combineBodies('subtract')).toBe(true);
+    const s = store.getState();
+    const b = s.doc.features.at(-1)!;
+    expect(b).toMatchObject({ type: 'boolean', op: 'subtract', target: 'p', tool: 'p2', name: 'Abzug 1' });
+    const res = rebuild(s.doc);
+    expect(res.solids.map((x) => x.id)).toEqual(['p']);
+    expect(res.solids[0].booleans[0].tool.id).toBe('p2');
+    expect(store.bodyIdOf(s.doc, 'r2')).toBe('p');
+    // deleting the tool body removes the boolean too
+    expect(removeFeatures(s.doc, ['r2']).doc.features.some((f) => f.type === 'boolean')).toBe(false);
+    expect(deserialize(serialize(s.doc)).features).toEqual(s.doc.features);
+    store.undo();
+    expect(rebuild(store.getState().doc).solids).toHaveLength(2);
+  });
+
+  it('combineBodies needs two bodies', () => {
+    store.commit(box(), { selection: ['p'] });
+    expect(store.combineBodies('union')).toBe(false);
+  });
 });

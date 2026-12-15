@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, type Feature, type FormaDocument, type Vec2 } from './model';
+import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, type Feature, type FormaDocument, type Variable, type Vec2 } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
+import { applyParams, evalVariables, usesVariables } from './variables';
 
 export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset';
 export type Theme = 'dark' | 'light';
@@ -345,7 +346,17 @@ export function escapeDraft() {
 export function editFeature(id: string, patch: Partial<Feature>) {
   const doc: FormaDocument = {
     ...state.doc,
-    features: state.doc.features.map((f) => (f.id === id ? ({ ...f, ...patch } as Feature) : f)),
+    features: state.doc.features.map((f) => {
+      if (f.id !== id) return f;
+      const next = { ...f, ...patch } as Feature;
+      // a typed number replaces a formula on the same field
+      if ('params' in next && next.params && !('params' in patch)) {
+        const params = { ...next.params };
+        for (const k of Object.keys(patch)) delete params[k];
+        (next as { params?: unknown }).params = Object.keys(params).length ? params : undefined;
+      }
+      return next;
+    }),
   };
   commit(doc, { editedParameter: true });
 }
@@ -411,18 +422,18 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
   return true;
 }
 
-/** The push/pull id of the body a feature belongs to (sketch, push/pull or fillet). */
+/** The push/pull id of the visible body a feature belongs to (sketch, push/pull, fillet, boolean). */
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'pushpull') return f.distance > 0 || !isCut(doc, f.id) ? f.id : undefined;
-  if (f.type === 'fillet') return f.target;
-  const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
-  return pp ? bodyIdOf(doc, pp.id) : undefined;
-}
-
-function isCut(doc: FormaDocument, ppId: string): boolean {
-  return rebuild(doc).solids.every((s) => s.id !== ppId);
+  if (f.type === 'fillet' || f.type === 'boolean') return bodyIdOf(doc, f.target);
+  if (f.type !== 'pushpull') {
+    const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
+    return pp ? bodyIdOf(doc, pp.id) : undefined;
+  }
+  const solids = rebuild(doc).solids;
+  const live = solids.find((s) => s.id === f.id || s.booleans.some((b) => b.tool.id === f.id));
+  return live?.id;
 }
 
 /** Rounds or chamfers the edges of the selected body. One undo step. */
@@ -437,4 +448,77 @@ export function addFillet(mode: 'round' | 'chamfer' = 'round'): boolean {
   const f: Feature = { id: newId('fillet'), type: 'fillet', name: nextName(state.doc, 'fillet', label), target, radius: 0.1, edges: 'vertical', mode };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;
+}
+
+/** Combines the selected bodies: the first one keeps living, the others are merged/removed/intersected. */
+export function combineBodies(op: 'union' | 'subtract' | 'intersect'): boolean {
+  const ids = [...new Set(state.selection.map((id) => bodyIdOf(state.doc, id)).filter((x): x is string => !!x))];
+  if (ids.length < 2) {
+    toast(t('toast.boolean.needTwo'), 'error');
+    return false;
+  }
+  const [target, ...tools] = ids;
+  const label = t(`feature.boolean.${op}`);
+  let doc = state.doc;
+  let last = '';
+  for (const tool of tools) {
+    const f: Feature = { id: newId('bool'), type: 'boolean', name: nextName(doc, 'boolean', label), op, target, tool };
+    doc = { ...doc, features: [...doc.features, f] };
+    last = f.id;
+  }
+  commit(doc, { selection: [last], tool: 'select' });
+  return true;
+}
+
+// ---------- variables & formulas ----------
+
+/** Sets a length field from text. Text that uses variables stays linked to them. Returns false if it can't be parsed. */
+export function editParam(featureId: string, key: string, text: string): boolean {
+  const { values } = evalVariables(state.doc);
+  const v = parseLength(text, state.displayUnit, values);
+  if (v === null || !Number.isFinite(v)) return false;
+  const f = state.doc.features.find((x) => x.id === featureId);
+  if (!f) return false;
+  const params = { ...('params' in f ? f.params : undefined) };
+  if (usesVariables(text, values)) params[key] = { expr: text.trim().replace(/^=/, ''), unit: state.displayUnit };
+  else delete params[key];
+  const next = { ...f, [key]: v, params: Object.keys(params).length ? params : undefined } as Feature;
+  commit({ ...state.doc, features: state.doc.features.map((x) => (x.id === featureId ? next : x)) }, { editedParameter: true });
+  return true;
+}
+
+export function addVariable() {
+  const vars = state.doc.variables ?? [];
+  const taken = new Set(vars.map((v) => v.name.toLowerCase()));
+  let n = vars.length + 1;
+  while (taken.has(`v${n}`)) n++;
+  const v: Variable = { id: newId('var'), name: `v${n}`, expr: '1', unit: state.displayUnit };
+  commit({ ...state.doc, variables: [...vars, v] });
+  return v.id;
+}
+
+export function updateVariable(id: string, patch: Partial<Pick<Variable, 'name' | 'expr'>>) {
+  const variables = (state.doc.variables ?? []).map((v) => (v.id === id ? { ...v, ...patch, unit: patch.expr !== undefined ? state.displayUnit : v.unit } : v));
+  let doc: FormaDocument = { ...state.doc, variables };
+  const old = state.doc.variables?.find((v) => v.id === id);
+  if (old && patch.name && patch.name !== old.name) doc = renameInFormulas(doc, old.name, patch.name);
+  commit(applyParams(doc));
+}
+
+export function removeVariable(id: string) {
+  commit({ ...state.doc, variables: (state.doc.variables ?? []).filter((v) => v.id !== id) });
+}
+
+function renameInFormulas(doc: FormaDocument, from: string, to: string): FormaDocument {
+  const re = new RegExp(`(^|[^a-z0-9äöüß_])${from.toLowerCase().replace(/[^a-z0-9äöüß_]/g, '')}(?![a-z0-9äöüß_])`, 'gi');
+  const fix = (e: string) => e.replace(re, (_m, pre: string) => pre + to);
+  return {
+    ...doc,
+    variables: doc.variables?.map((v) => ({ ...v, expr: fix(v.expr) })),
+    features: doc.features.map((f) => {
+      if (!('params' in f) || !f.params) return f;
+      const params = Object.fromEntries(Object.entries(f.params).map(([k, p]) => [k, { ...p, expr: fix(p.expr) }]));
+      return { ...f, params } as Feature;
+    }),
+  };
 }

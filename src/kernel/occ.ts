@@ -78,6 +78,15 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: c.id, code: 'kernel' });
     }
   }
+  for (const b of spec.booleans) {
+    try {
+      const tool = buildShape(r, b.body);
+      errors.push(...tool.errors);
+      shape = (b.op === 'union' ? shape.fuse(tool.shape) : b.op === 'subtract' ? shape.cut(tool.shape) : shape.intersect(tool.shape)) as Shape;
+    } catch {
+      errors.push({ featureId: b.id, code: 'kernel' });
+    }
+  }
   return { shape, errors };
 }
 
