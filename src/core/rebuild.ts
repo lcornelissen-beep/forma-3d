@@ -13,6 +13,8 @@ export interface CutShape {
   profile?: Chain;
   /** wall openings and inner rings: cut exactly y0..y1 (pockets stick out a bit above the face) */
   exact?: boolean;
+  /** windows get a glass pane */
+  glass?: boolean;
 }
 
 export interface SketchShape {
@@ -45,6 +47,8 @@ export interface SolidShape {
   profile?: Chain;
   /** set for walls: id of the wall feature */
   wall?: boolean;
+  /** material id */
+  material?: string;
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
 }
@@ -144,6 +148,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         outline: expandChain(g.outer),
         profile: g.outer,
         wall: true,
+        material: f.material,
         y0: e,
         y1: e + f.height,
         cuts: g.inner ? [{ id: f.id, profileId: f.id, outline: expandChain(g.inner), profile: g.inner, y0: e - 0.01, y1: e + f.height + 0.01, exact: true }] : [],
@@ -176,6 +181,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         profileType: 'polyline',
         outline: expandChain(g.outer),
         profile: g.outer,
+        material: f.material,
         y0,
         y1: y0 + f.thickness,
         cuts: [],
@@ -204,7 +210,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       // flush with the wall bottom/top → extend a bit to avoid coplanar faces
       const y0 = e + f.sill - (f.sill < 1e-6 ? 0.01 : 0);
       const y1 = e + f.sill + f.height + (f.sill + f.height > w.height - 1e-6 ? 0.01 : 0);
-      body.cuts.push({ id: f.id, profileId: f.id, outline: rect, y0, y1, exact: true });
+      body.cuts.push({ id: f.id, profileId: f.id, outline: rect, y0, y1, exact: true, ...(f.kind === 'window' ? { glass: true } : {}) });
       continue;
     }
     const target = sketches.get(f.target);
@@ -247,6 +253,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       id: f.id,
       profileId: sk.id,
       profileType: sk.type,
+      material: f.material,
       outline: target.shape.points,
       box: sk.type === 'rect' && !sk.cornerRadius ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
       y0: elevationOf(sk) + Math.min(0, f.distance),

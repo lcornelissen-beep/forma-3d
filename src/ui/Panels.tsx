@@ -8,6 +8,7 @@ import { rebuild } from '../core/rebuild';
 import { addFillet, addLayer, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
+import { MATERIALS } from '../core/materials';
 import type { MessageKey } from '../i18n';
 
 const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean }[] = [
@@ -148,6 +149,32 @@ export function MeasureBox() {
           <small>{t('segment.toggle')}</small>
         </div>
       )}
+    </div>
+  );
+}
+
+function MaterialPicker({ featureId, value }: { featureId: string; value?: string }) {
+  const t = useT();
+  return (
+    <div className="field material-field">
+      <span>{t('props.material')}</span>
+      <div className="swatches" role="radiogroup" aria-label={t('props.material')}>
+        <button className={`swatch default ${!value ? 'on' : ''}`} role="radio" aria-checked={!value} title={t('mat.default')} aria-label={t('mat.default')} data-testid="material-default" onClick={() => editFeature(featureId, { material: undefined } as Partial<Feature>)} />
+        {MATERIALS.map((m) => (
+          <button
+            key={m.id}
+            className={`swatch ${value === m.id ? 'on' : ''} ${m.pattern ? `pat-${m.pattern}` : ''} ${m.metalness > 0.5 ? 'metal' : ''} ${m.opacity ? 'glass' : ''}`}
+            style={{ ['--swatch' as string]: `#${m.color.toString(16).padStart(6, '0')}` }}
+            role="radio"
+            aria-checked={value === m.id}
+            title={t(`mat.${m.id}`)}
+            aria-label={t(`mat.${m.id}`)}
+            data-testid={`material-${m.id}`}
+            onClick={() => editFeature(featureId, { material: m.id } as Partial<Feature>)}
+          />
+        ))}
+      </div>
+      <small className="muted">{t(value ? `mat.${value}` : 'mat.default')}</small>
     </div>
   );
 }
@@ -331,6 +358,7 @@ export function PropertiesPanel() {
           <dt>{t('props.length')}</dt>
           <dd>{fmt(polylineLength(f.points, f.closed, f.bulges))}</dd>
         </dl>
+        <MaterialPicker featureId={f.id} value={f.material} />
         <div className="chips">
           <button className="chip" data-testid="wall-add-door" onClick={() => setTool('door')}><Icon.door /> {t('tool.door')}</button>
           <button className="chip" data-testid="wall-add-window" onClick={() => setTool('window')}><Icon.window /> {t('tool.window')}</button>
@@ -349,6 +377,7 @@ export function PropertiesPanel() {
         <h2>{t('props.title')}</h2>
         <NameField feature={f} />
         <LengthField testId="prop-thickness" label={t('props.slabThickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
+        <MaterialPicker featureId={f.id} value={f.material} />
         <div className="field">
           <span>{t('props.slabKind')}</span>
           <div className="chips" role="group">
@@ -451,6 +480,7 @@ export function PropertiesPanel() {
       {pp && (
         <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
       )}
+      {isBody && !fillet && <MaterialPicker featureId={pp.id} value={pp.material} />}
       {isBody && !fillet && (
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
@@ -826,6 +856,8 @@ export function HelpDialog() {
         <p>{t('help.patternText')}</p>
         <h3>{t('help.arch')}</h3>
         <p>{t('help.archText')}</p>
+        <h3>{t('help.render')}</h3>
+        <p>{t('help.renderText')}</p>
         <h3>{t('help.storeys')}</h3>
         <p>{t('help.storeysText')}</p>
         <h3>{t('help.layers')}</h3>

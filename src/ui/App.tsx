@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { registerViewport, runCommand } from '../app/commands';
 import { escapeDraft, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
@@ -78,6 +78,36 @@ function ViewButtons() {
         <button key={v.id} className="chip" onClick={() => runCommand(v.cmd)}>{v.label}</button>
       ))}
       <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`}><Icon.fit /></button>
+      <SunControl />
+    </div>
+  );
+}
+
+function SunControl() {
+  const t = useT();
+  const hour = useStore((s) => s.sunHour);
+  const [open, setOpen] = useState(false);
+  const label = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+  return (
+    <div className="sun-control">
+      <button className={`icon-btn ${hour !== null ? 'on' : ''}`} onClick={() => setOpen(!open)} title={t('sun.title')} aria-label={t('sun.title')} aria-expanded={open} data-testid="sun-toggle">
+        <Icon.sun />
+      </button>
+      {open && (
+        <div className="sun-pop floating" data-testid="sun-panel">
+          <label className="check">
+            <input type="checkbox" checked={hour !== null} onChange={(e) => setState({ sunHour: e.target.checked ? 14 : null })} data-testid="sun-enable" />
+            {t('sun.enable')}
+          </label>
+          {hour !== null && (
+            <label className="sun-slider">
+              <span>{t('sun.time')} {label(hour)}</span>
+              <input type="range" min={6} max={20} step={0.25} value={hour} onChange={(e) => setState({ sunHour: Number(e.target.value) })} data-testid="sun-hour" />
+            </label>
+          )}
+          <button className="chip" onClick={() => runCommand('exportImage')} data-testid="export-image">{t('cmd.exportImage')}</button>
+        </div>
+      )}
     </div>
   );
 }

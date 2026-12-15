@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { bodyMaterial, boxProjectUVs, glassMaterial } from './materials';
+import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
@@ -124,6 +126,7 @@ export class Viewport {
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
   private last: Partial<AppState> = {};
+  private sun!: THREE.DirectionalLight;
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
   private unsubscribe: () => void;
@@ -152,6 +155,7 @@ export class Viewport {
     const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(12, 22, 9);
+    this.sun = sun;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera as THREE.OrthographicCamera;
@@ -226,6 +230,14 @@ export class Viewport {
     const s = getState();
     if (force || s.theme !== this.last.theme) this.buildGrid(s.theme);
     if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
+    if (force || s.sunHour !== this.last.sunHour) {
+      if (s.sunHour === null) this.sun.position.set(12, 22, 9);
+      else {
+        const d = sunDirection(s.sunHour);
+        this.sun.position.set(d.x * 30, d.y * 30, d.z * 30);
+      }
+      this.sun.intensity = s.sunHour === null ? 2.2 : 2.6;
+    }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
     if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
@@ -240,7 +252,7 @@ export class Viewport {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour };
   }
 
   /**
@@ -350,26 +362,17 @@ export class Viewport {
 
   private plainSolid(solid: SolidShape, s: AppState, p: Palette) {
     const selected = this.isSolidSelected(solid, s);
-    const base = new THREE.MeshStandardMaterial({
-      color: selected ? p.accent : p.solid,
-      roughness: 0.55,
-      metalness: 0,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    });
+    const look = { base: p.solid, accent: p.accent, hover: p.hover };
+    const base = bodyMaterial(solid.material, look, selected ? 'selected' : 'normal');
     const hover = this.hover && this.hover.kind === 'solid' && this.hover.id === solid.id ? this.hover : null;
-    const hoverMat = () => {
-      const m = base.clone();
-      m.color.set(p.hover);
-      return m;
-    };
+    const hoverMat = () => bodyMaterial(solid.material, look, 'hover');
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
     let geo: THREE.BufferGeometry;
     if (solid.box) {
       const b = solid.box;
       geo = new THREE.BoxGeometry(b.w, h, b.d);
+      boxProjectUVs(geo, new THREE.Vector3(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2));
       const mats = BOX_FACES.map((face) => (hover && (s.tool === 'select' || hover.face === face) ? hoverMat() : base));
       mesh = new THREE.Mesh(geo, mats);
       mesh.position.set(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2);
@@ -407,7 +410,7 @@ export class Viewport {
     if (!needsKernel(solid)) return [this.plainSolid(solid, s, p)];
     const spec = bodySpec(doc, solid);
     const res = spec ? kernel.get(spec) : null;
-    if (res?.mesh) return [this.kernelSolid(solid, res.mesh, s, p)];
+    if (res?.mesh) return [this.kernelSolid(solid, res.mesh, s, p), ...this.glassPanes(solid)];
     // preview while the kernel computes: plain body + translucent cutters
     const out: THREE.Object3D[] = [this.plainSolid(solid, s, p)];
     for (const c of solid.cuts) {
@@ -432,20 +435,34 @@ export class Viewport {
     return out;
   }
 
+  /** Window panes: a thin glass sheet in the middle of each window opening. */
+  private glassPanes(solid: SolidShape): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    for (const c of solid.cuts) {
+      if (!c.glass || c.outline.length !== 4) continue;
+      const [a, b, cc, d] = c.outline;
+      const p0 = { x: (a.x + d.x) / 2, y: (a.y + d.y) / 2 };
+      const p1 = { x: (b.x + cc.x) / 2, y: (b.y + cc.y) / 2 };
+      const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const h = c.y1 - c.y0;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, h), glassMaterial());
+      pane.position.set((p0.x + p1.x) / 2, c.y0 + h / 2, (p0.y + p1.y) / 2);
+      pane.rotation.y = -Math.atan2(p1.y - p0.y, p1.x - p0.x);
+      pane.renderOrder = 2;
+      pane.raycast = () => {}; // never picked: clicks go to the wall behind it
+      out.push(pane);
+    }
+    return out;
+  }
+
   private kernelSolid(solid: SolidShape, m: MeshData, s: AppState, p: Palette) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
     geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
     const hovered = this.hover?.kind === 'solid' && (this.hover.id === solid.id || solid.cuts.some((c) => c.id === this.hover?.id));
-    const mat = new THREE.MeshStandardMaterial({
-      color: this.isSolidSelected(solid, s) ? p.accent : hovered ? p.hover : p.solid,
-      roughness: 0.55,
-      metalness: 0,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    });
+    if (solid.material) boxProjectUVs(geo);
+    const mat = bodyMaterial(solid.material, { base: p.solid, accent: p.accent, hover: p.hover }, this.isSolidSelected(solid, s) ? 'selected' : hovered ? 'hover' : 'normal');
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1046,6 +1063,32 @@ export class Viewport {
 
   private animateTo(pos: THREE.Vector3, target: THREE.Vector3) {
     this.anim = { from: this.camera.position.clone(), to: pos, tFrom: this.controls.target.clone(), tTo: target, start: performance.now() };
+  }
+
+  /** PNG of the current view at a multiple of the screen resolution (without grips and snap marks). */
+  exportImage(fileName: string, scale = 2): Promise<void> {
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const ratio = this.renderer.getPixelRatio();
+    const hidden = [this.gripGroup, this.snapMarker, this.guide].map((o) => [o, o.visible] as const);
+    for (const [o] of hidden) o.visible = false;
+    this.renderer.setPixelRatio(scale);
+    this.renderer.setSize(size.x, size.y, false);
+    this.renderer.render(this.scene, this.camera);
+    return new Promise((resolve) => {
+      this.renderer.domElement.toBlob((blob) => {
+        this.renderer.setPixelRatio(ratio);
+        this.renderer.setSize(size.x, size.y, false);
+        for (const [o, v] of hidden) o.visible = v;
+        if (blob) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = fileName;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }
+        resolve();
+      }, 'image/png');
+    });
   }
 
   exportGlb(fileName: string) {

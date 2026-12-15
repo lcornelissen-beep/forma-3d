@@ -33,6 +33,8 @@ export interface PushPullFeature {
   distance: number;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
+  /** material id from the library (src/core/materials.ts) */
+  material?: string;
 }
 
 /**
@@ -144,6 +146,8 @@ export interface WallFeature {
   elevation?: number;
   layer?: string;
   params?: Record<string, ParamExpr>;
+  /** material id from the library (src/core/materials.ts) */
+  material?: string;
 }
 
 /** Door or window: a rectangular opening cut through a wall. */
@@ -175,6 +179,8 @@ export interface SlabFeature {
   kind: 'floor' | 'ceiling';
   thickness: number;
   params?: Record<string, ParamExpr>;
+  /** material id from the library (src/core/materials.ts) */
+  material?: string;
 }
 
 /** Features that modify an existing body (by its push/pull id). */

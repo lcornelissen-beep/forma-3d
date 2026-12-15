@@ -35,7 +35,11 @@ test('rounded corners, layers and DXF export/import', async ({ page }) => {
   await corner.fill('50cm');
   await corner.press('Enter');
   await expect(corner).toHaveValue('0,50 m');
-  await page.keyboard.press('p');
+  await expect(history).toContainText('4,00 m × 3,00 m');
+  await page.getByTestId('tool-pushpull').click();
+  await expect(page.getByTestId('tool-pushpull')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(cx - 210, cy - 110);
+  await page.waitForTimeout(300);
   await click(cx - 200, cy - 100);
   await type('1');
   await expect(history).toContainText('Push/Pull 1');

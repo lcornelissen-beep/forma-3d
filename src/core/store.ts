@@ -60,6 +60,8 @@ export interface AppState {
   activeStorey: string;
   /** hide everything outside the active storey */
   onlyActiveStorey: boolean;
+  /** sun position as hour of day; null = neutral studio light */
+  sunHour: number | null;
   kernelPending: boolean;
 }
 
@@ -103,6 +105,7 @@ export function createInitialState(): AppState {
     wallDefaults: { thickness: 0.24, height: 2.55 },
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,
+    sunHour: null,
     kernelPending: false,
   };
 }

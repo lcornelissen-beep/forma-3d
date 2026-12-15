@@ -126,6 +126,14 @@ export const commands: Command[] = [
     },
   },
   { id: 'importDxf', title: 'cmd.importDxf', keywords: 'import dxf dwg autocad grundriss einlesen laden 2d plan', run: openFileDialog },
+  {
+    id: 'exportImage', title: 'cmd.exportImage', keywords: 'bild image png rendering foto screenshot export visualisierung',
+    run: () => {
+      const name = `${fileBase()}.png`;
+      void viewport?.exportImage(name, 2).then(() => store.toast(store.t('toast.imageExported', { name })));
+    },
+  },
+  { id: 'sun', title: 'cmd.sun', keywords: 'sonne sun licht schatten uhrzeit light shadow tageszeit', run: () => store.setState({ sunHour: store.getState().sunHour === null ? 14 : null }) },
   { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
   { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },

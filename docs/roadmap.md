@@ -16,21 +16,20 @@
 | 3d | Einzelne Kanten anklicken und verrunden | später |
 | 4a | Wand-Werkzeug (W) mit Stärke, Höhe, Lage zur Achse, geschlossene Räume; Türen (D) und Fenster (N) als Öffnungen per Klick | ✅ |
 | 4b | Geschosse (Höhe, aktives Geschoss, nur aktives zeigen, Höhenänderung verschiebt darüberliegende), Bodenplatte und Decke für Räume | ✅ |
-| 4c | Dächer, Treppen, Pläne/Schnitte, IFC | |
-| 5a | Materialien (Bibliothek, Zuweisung je Körper/Ebene), Sonnenstand, Bild-Export in hoher Auflösung | ⏭ als Nächstes |
+| 4c | Dächer, Treppen, Pläne/Schnitte, IFC | ⏭ als Nächstes |
+| 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
 | 5b | Pathtracer, Video/Kamerafahrten | |
 | 6 | Freiform: NURBS-Flächen, SubD, Analyse | |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 5a Rendering)
+## Nächste konkrete Schritte (Phase 4c Architektur)
 
-1. Materialbibliothek (Beton, Holz, Putz, Glas, Metall, Ziegel …) als PBR-Parameter, Zuweisung per Eigenschaften an Körper, Wände, Platten
-2. Fenster als Glas darstellen, Türen mit Rahmen optional
-3. Sonnenstand (Uhrzeit, Himmelsrichtung) mit Schatten
-4. Bild-Export (PNG, 2×/4× Auflösung) der aktuellen Ansicht
-5. Danach 4c (Dächer, Treppen, Pläne) und 5b (Pathtracer)
+1. Dach-Werkzeug: Flachdach, Pultdach und Satteldach über einem geschlossenen Raum (Neigung, Überstand, Stärke)
+2. Treppe: gerade Treppe mit Breite, Steigungen aus Geschosshöhe (Schrittmaßregel 2h + a ≈ 63 cm)
+3. Grundriss-Ansicht als Plan (Schnitt in 1 m Höhe, schwarze Schnittflächen) und Export als SVG
+4. Danach 5b (Pathtracer, Kamerafahrten) und IFC-Export
 
 ## Technik Phase 3a
 
@@ -65,3 +64,10 @@
 - `doc.storeys` (Name, Höhe); Höhen über `storeysOf()` abgeleitet. Aktives Geschoss und „nur aktives zeigen“ sind App-Zustand.
 - Zeichenebene ohne Treffer = Höhe des aktiven Geschosses; Wände starten immer auf dem Geschossboden.
 - `SlabFeature` (Boden/Decke) nimmt die Außenkontur eines geschlossenen Raums; Standard: Geschoss 2,75 m, Wand 2,55 m, Decke 0,20 m.
+
+## Technik Phase 5a
+
+- `src/core/materials.ts`: Bibliothek mit Farbe, Rauheit, Metall, Deckkraft und Muster je Material; `sunDirection(hour)` rechnet den Sonnenstand (Ost = +X, Süd = +Z).
+- `src/viewport/materials.ts` erzeugt Texturen prozedural im Canvas (keine Bilddateien, keine Lizenzfragen) und projiziert UVs per Box-Mapping in Metern, damit Ziegel und Fliesen maßstäblich sind.
+- `material` hängt an Push/Pull, Wand und Platte und wandert über `rebuild()` an den Körper. Fenster-Aussparungen bekommen eine Glasscheibe.
+- Bild-Export rendert die aktuelle Ansicht mit doppelter Pixeldichte, ohne Griffe und Hilfslinien.
