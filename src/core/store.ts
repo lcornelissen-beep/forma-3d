@@ -2,12 +2,14 @@ import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, type Feature, type FormaDocument, type Vec2 } from './model';
-import { dist } from './sketch';
+import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 
 export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull';
 export type Theme = 'dark' | 'light';
+export type SegmentMode = 'line' | 'arc';
+export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
 
 export interface Snap {
   label: MessageKey;
@@ -37,6 +39,10 @@ export interface AppState {
   /** set when a parameter was edited after creation (tutorial step 4) */
   editedParameter: boolean;
   toast: Toast | null;
+  /** line tool: next segment straight or tangent arc (Tab toggles) */
+  segmentMode: SegmentMode;
+  navPreset: NavPreset;
+  contextMenu: { x: number; y: number } | null;
 }
 
 const HISTORY_LIMIT = 200;
@@ -47,7 +53,8 @@ function initialPrefs() {
   const lang = (ls?.getItem('forma.lang') as Lang | null) ?? (typeof navigator !== 'undefined' && navigator.language.startsWith('en') ? 'en' : 'de');
   const unit = (ls?.getItem('forma.unit') as LengthUnit | null) ?? 'm';
   const tutorialDone = ls?.getItem('forma.tutorialDone') === '1';
-  return { theme, lang, unit, tutorialDone };
+  const nav = (ls?.getItem('forma.nav') as NavPreset | null) ?? 'forma';
+  return { theme, lang, unit, tutorialDone, nav };
 }
 
 export function createInitialState(): AppState {
@@ -69,6 +76,9 @@ export function createInitialState(): AppState {
     tutorialStep: p.tutorialDone ? null : 0,
     editedParameter: false,
     toast: null,
+    segmentMode: 'line',
+    navPreset: p.nav,
+    contextMenu: null,
   };
 }
 
@@ -135,8 +145,13 @@ export function redo() {
   autosave(next);
 }
 
-export function setTool(tool: Tool) {
-  setState({ tool, draft: null, snap: null, hint: null });
+export function setTool(tool: Tool, segmentMode: SegmentMode = 'line') {
+  setState({ tool, draft: null, snap: null, hint: null, segmentMode, contextMenu: null });
+}
+
+export function setNavPreset(navPreset: NavPreset) {
+  localStorage.setItem('forma.nav', navPreset);
+  setState({ navPreset });
 }
 
 export function select(id: string | null, additive = false) {
@@ -195,13 +210,13 @@ export function finishDraft(typed?: string): boolean {
   if (!draft) return false;
   const hasTyped = typed !== undefined && typed.trim() !== '';
   if (hasTyped) {
-    if (draft.kind === 'rect') {
+    if (draft.kind === 'rect' || draft.kind === 'grip') {
       const dims = parseDims(typed!, state.displayUnit);
-      if (!dims || dims.some((d) => d <= 0)) {
+      if (!dims || (draft.kind === 'rect' && dims.some((d) => d <= 0)) || (draft.kind === 'grip' && dims.length !== 2)) {
         toast(t('props.invalid'), 'error');
         return false;
       }
-      draft = rectWithTypedSize(draft, dims);
+      draft = draft.kind === 'rect' ? rectWithTypedSize(draft, dims) : { ...draft, pos: { x: dims[0], y: dims[1] } };
     } else {
       const v = parseLength(typed!, state.displayUnit);
       if (v === null || (draft.kind !== 'pushpull' && v <= 0)) {
@@ -210,8 +225,7 @@ export function finishDraft(typed?: string): boolean {
       }
       if (draft.kind === 'polyline') {
         const last = draft.points[draft.points.length - 1];
-        const p = pointAtDistance(last, draft.cursor, v);
-        setState({ draft: { ...draft, points: [...draft.points, p], cursor: p } });
+        addPolylinePoint(pointAtDistance(last, draft.cursor, v));
         return true;
       }
       if (draft.kind === 'circle') draft = { ...draft, edge: pointAtDistance(draft.center, draft.edge, v) };
@@ -220,31 +234,63 @@ export function finishDraft(typed?: string): boolean {
   } else if (draft.kind === 'polyline') {
     draft = { ...draft, cursor: null };
   }
+  if (draft.kind === 'grip' && dist(draft.pos, draft.origin) < MIN_SIZE) {
+    cancelDraft();
+    return true;
+  }
   const result = applyDraft(state.doc, draft, draftContext());
   if (!result) {
-    if (draft.kind === 'polyline') {
+    if (draft.kind === 'polyline' || draft.kind === 'grip') {
       cancelDraft();
-      return true;
+      return draft.kind === 'polyline';
     }
     toast(t('toast.invalidSize'), 'error');
     return false;
   }
   const added = result.features.length > state.doc.features.length ? result.features[result.features.length - 1] : null;
-  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind;
+  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' ? 'select' : draft.kind;
   commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection });
   return true;
+}
+
+/** Direction in which the polyline being drawn currently ends (for tangent arcs). */
+function polylineEndDir(d: Extract<Draft, { kind: 'polyline' }>) {
+  const n = d.points.length;
+  if (n < 2) return null;
+  return endTangent(d.points[n - 2], d.points[n - 1], d.bulges[n - 2] ?? 0);
+}
+
+/** Bulge for a segment from the current end to `q`, depending on line/arc mode. */
+export function bulgeTo(d: Extract<Draft, { kind: 'polyline' }>, q: Vec2): number {
+  if (state.segmentMode !== 'arc') return 0;
+  return tangentBulge(polylineEndDir(d), d.points[d.points.length - 1], q);
+}
+
+/** Mouse move with the line tool. */
+export function setPolylineCursor(p: Vec2) {
+  const d = state.draft;
+  if (d?.kind !== 'polyline') return;
+  setState({ draft: { ...d, cursor: p, cursorBulge: bulgeTo(d, p) } });
+}
+
+/** Tab: switch the next segment between straight line and tangent arc. */
+export function toggleSegmentMode() {
+  const segmentMode: SegmentMode = state.segmentMode === 'line' ? 'arc' : 'line';
+  setState({ segmentMode });
+  const d = state.draft;
+  if (d?.kind === 'polyline' && d.cursor) setState({ draft: { ...d, cursorBulge: bulgeTo(d, d.cursor) } });
 }
 
 /** Click with the line tool: start, add a point, close on the start point, or finish on a double click. */
 export function addPolylinePoint(p: Vec2) {
   const d = state.draft;
   if (!d || d.kind !== 'polyline') {
-    setState({ draft: { kind: 'polyline', points: [p], cursor: p }, hint: 'hint.line.next' });
+    setState({ draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0 }, hint: 'hint.line.next' });
     return;
   }
   const last = d.points[d.points.length - 1];
   if (d.points.length >= 3 && dist(p, d.points[0]) < MIN_SIZE) {
-    setState({ draft: { ...d, closed: true, cursor: null } });
+    setState({ draft: { ...d, closed: true, cursor: null, cursorBulge: bulgeTo(d, p) } });
     finishDraft();
     return;
   }
@@ -253,7 +299,31 @@ export function addPolylinePoint(p: Vec2) {
     if (d.points.length >= 2) finishDraft();
     return;
   }
-  setState({ draft: { ...d, points: [...d.points, p], cursor: p } });
+  setState({ draft: { ...d, points: [...d.points, p], bulges: [...d.bulges, bulgeTo(d, p)], cursor: p, cursorBulge: 0 } });
+}
+
+/** Start dragging a handle of a sketch (select tool). */
+export function startGrip(featureId: string, index: number, origin: Vec2) {
+  setState({ draft: { kind: 'grip', featureId, index, pos: origin, origin }, hint: 'hint.grip' });
+}
+
+export function moveGripTo(pos: Vec2) {
+  const d = state.draft;
+  if (d?.kind === 'grip') setState({ draft: { ...d, pos } });
+}
+
+/** Runs a command from the quick menu (registered by the app layer to avoid a cyclic import). */
+let commandRunner: (id: string) => void = () => undefined;
+export function setCommandRunner(fn: (id: string) => void) {
+  commandRunner = fn;
+}
+export function runContextItem(id: string) {
+  setState({ contextMenu: null });
+  commandRunner(id);
+}
+
+export function openContextMenu(x: number, y: number) {
+  setState({ contextMenu: { x, y } });
 }
 
 /** Escape: keep what was drawn with the line tool, cancel everything else. */

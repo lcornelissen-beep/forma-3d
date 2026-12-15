@@ -121,3 +121,19 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .readonly { display: grid; grid-template-columns: 92px 1fr; gap: var(--space-2); margin: 0; font-size: var(--text-s); }
 .readonly dt { color: var(--text-muted); }
 .readonly dd { margin: 0; font-family: var(--font-mono); }
+
+.segment-mode { display: flex; gap: var(--space-1); align-items: center; margin-top: var(--space-1); }
+.segment-mode span { font-size: var(--text-xs); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); }
+.segment-mode span.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.segment-mode small { margin-left: auto; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+
+.ctx-overlay { position: fixed; inset: 0; z-index: 25; }
+.ctx { position: absolute; width: 0; height: 0; }
+.ctx-center, .ctx-item { position: absolute; left: 0; top: 0; translate: -50% -50%; border: 1px solid var(--border); background: var(--surface-solid); box-shadow: var(--shadow); color: var(--text); cursor: pointer; animation: ring-in var(--motion-base) var(--ease) both; }
+.ctx-center { width: 40px; height: 40px; border-radius: 50%; font-size: var(--text-xl); color: var(--text-muted); }
+.ctx-item { display: flex; align-items: center; gap: var(--space-2); white-space: nowrap; height: 32px; padding: 0 var(--space-3); border-radius: 999px; font-size: var(--text-s); }
+.ctx-item:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.ctx-item:hover kbd { color: var(--accent-contrast); }
+@keyframes ring-in { from { opacity: 0; scale: 0.6; } }

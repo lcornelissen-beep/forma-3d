@@ -23,14 +23,14 @@ describe('polygon helpers', () => {
 
 describe('polyline draft', () => {
   it('creates an open polyline including the cursor (preview)', () => {
-    const doc = applyDraft(emptyDocument(), { kind: 'polyline', points: [L], cursor: { x: 3, y: 0 } }, ctx)!;
+    const doc = applyDraft(emptyDocument(), { kind: 'polyline', points: [L], bulges: [], cursor: { x: 3, y: 0 }, cursorBulge: 0 }, ctx)!;
     expect(doc.features[0]).toMatchObject({ type: 'polyline', closed: false, points: [L, { x: 3, y: 0 }] });
   });
-  it('drops duplicate points and needs two points', () => {
-    expect(applyDraft(emptyDocument(), { kind: 'polyline', points: [L, L], cursor: null }, ctx)).toBeNull();
+  it('needs two distinct points', () => {
+    expect(applyDraft(emptyDocument(), { kind: 'polyline', points: [L], bulges: [], cursor: L, cursorBulge: 0 }, ctx)).toBeNull();
   });
   it('closes a triangle that can be extruded', () => {
-    const tri = applyDraft(emptyDocument(), { kind: 'polyline', points: [L, { x: 4, y: 0 }, { x: 0, y: 3 }], cursor: null, closed: true }, ctx)!;
+    const tri = applyDraft(emptyDocument(), { kind: 'polyline', points: [L, { x: 4, y: 0 }, { x: 0, y: 3 }], bulges: [0, 0], cursor: null, cursorBulge: 0, closed: true }, ctx)!;
     const id = tri.features[0].id;
     const out = applyDraft(tri, { kind: 'pushpull', targetId: id, face: 'sketch', delta: 2 }, ctx)!;
     const res = rebuild(out);
@@ -38,7 +38,7 @@ describe('polyline draft', () => {
     expect(res.solids[0].box).toBeUndefined();
   });
   it('refuses to extrude an open polyline', () => {
-    const doc = applyDraft(emptyDocument(), { kind: 'polyline', points: [L, { x: 4, y: 0 }, { x: 0, y: 3 }], cursor: null }, ctx)!;
+    const doc = applyDraft(emptyDocument(), { kind: 'polyline', points: [L, { x: 4, y: 0 }, { x: 0, y: 3 }], bulges: [0, 0], cursor: null, cursorBulge: 0 }, ctx)!;
     expect(applyDraft(doc, { kind: 'pushpull', targetId: doc.features[0].id, face: 'sketch', delta: 2 }, ctx)).toBeNull();
   });
 });

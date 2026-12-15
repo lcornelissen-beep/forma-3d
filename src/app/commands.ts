@@ -45,6 +45,7 @@ const view = (v: ViewName) => () => viewport?.setView(v);
 export const commands: Command[] = [
   { id: 'tool.select', title: 'tool.select', keywords: 'select auswahl pointer zeiger', shortcut: 'V', run: () => store.setTool('select') },
   { id: 'tool.line', title: 'tool.line', keywords: 'line linie polylinie polyline linienzug strecke zeichnen pline', shortcut: 'L', run: () => store.setTool('line') },
+  { id: 'tool.arc', title: 'tool.arc', keywords: 'arc bogen kreisbogen tangential rundung curve', shortcut: 'A', run: () => store.setTool('line', 'arc') },
   { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
   { id: 'tool.circle', title: 'tool.circle', keywords: 'circle kreis rund radius', shortcut: 'C', run: () => store.setTool('circle') },
   { id: 'tool.pushpull', title: 'tool.pushpull', keywords: 'extrude extrudieren austragung linear aushebung push pull ziehen pad boss höhe', shortcut: 'P', run: () => store.setTool('pushpull') },
@@ -77,6 +78,15 @@ export const commands: Command[] = [
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
   { id: 'lang', title: 'cmd.lang', keywords: 'language sprache english deutsch', run: () => store.setLang(store.getState().lang === 'de' ? 'en' : 'de') },
   { id: 'units', title: 'cmd.units', keywords: 'units einheit meter millimeter zentimeter', run: store.cycleUnit },
+  ...(['forma', 'solidworks', 'fusion', 'autocad', 'blender', 'sketchup'] as const).map((preset) => ({
+    id: `nav.${preset}`,
+    title: `cmd.nav.${preset}` as MessageKey,
+    keywords: `navigation maus mouse steuerung orbit ${preset}`,
+    run: () => {
+      store.setNavPreset(preset);
+      store.toast(store.t(`nav.${preset}`));
+    },
+  })),
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
   { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
 ];
@@ -84,6 +94,7 @@ export const commands: Command[] = [
 export function runCommand(id: string) {
   commands.find((c) => c.id === id)?.run();
 }
+store.setCommandRunner(runCommand);
 
 /** Simple ranked search over title + synonyms. */
 export function searchCommands(query: string, translate: (k: MessageKey) => string): Command[] {

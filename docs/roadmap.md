@@ -6,7 +6,8 @@
 | 1 | Fundament: Viewport, Navigation, Raster, Auswahl, Undo/Redo, Befehlspalette, Speichern/Laden, Hell/Dunkel, DE/EN | ✅ |
 | 1 | Erstes Werkzeug komplett: Rechteck → Push/Pull → Maß tippen → History ändern, mit Tutorial | ✅ |
 | 2a | Linie/Linienzug (L), Kreis (C), Einrasten an End-/Mittelpunkten, Zentren, Achsen; Form schließen; Push/Pull für jede geschlossene Form | ✅ |
-| 2b | Bogen, Spline, Trimmen/Versetzen, Constraints (Solver), Bemaßung, Layer, DXF | ⏭ als Nächstes |
+| 2b | Tangentiale Bögen im Linienzug (Tab) und Bogen-Werkzeug (A), Griffe zum Nachbearbeiten, Schnellmenü per Rechtsklick, Navigations-Voreinstellungen | ✅ |
+| 2c | Spline, Trimmen/Versetzen, Constraints (Solver), Bemaßung, Skizzieren auf Körperflächen, Layer, DXF | ⏭ als Nächstes |
 | 3 | 3D-Volumen mit OpenCascade-WASM: beliebige Profile, Booleans, Fillets, Variablen, STEP/STL | |
 | 4 | Architektur: Geschosse, Wände, Türen, Fenster, Dächer, Treppen, Pläne, IFC | |
 | 5 | Rendering: Materialien, Licht, Echtzeit-PBR, Pathtracer, Bild/Video | |
@@ -15,12 +16,11 @@
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 2b)
+## Nächste konkrete Schritte (Phase 2c)
 
-1. Bogen-Werkzeug (3-Punkt und tangential) und Splines
-2. Punkte von Linienzügen nachträglich ziehen (Griffe), Trimmen, Versetzen
+1. Splines und 3-Punkt-Bogen
+2. Trimmen, Versetzen (Offset), Verrunden von Skizzenecken
 3. Constraint-Solver (PlaneGCS-WASM) evaluieren: parallel, lotrecht, tangential, gleich, Maß
 4. Skizzieren auf beliebigen Körperflächen (nicht nur Boden)
-5. Kontext-Ring (Rechtsklick) einführen
-6. Navigations-Presets (SolidWorks, AutoCAD, Blender, SketchUp)
-7. Layer und DXF-Import/-Export
+5. Bemaßungen im Viewport (anklickbar, editierbar)
+6. Layer und DXF-Import/-Export

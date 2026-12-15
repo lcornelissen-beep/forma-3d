@@ -100,3 +100,52 @@ describe('store: line tool', () => {
     expect(store.getState().doc.features[0]).toMatchObject({ type: 'circle', r: 1.5 });
   });
 });
+
+describe('store: arcs, grips, presets', () => {
+  it('Tab switches the next segment to a tangent arc', () => {
+    store.setTool('line');
+    store.addPolylinePoint({ x: 0, y: 0 });
+    store.addPolylinePoint({ x: 2, y: 0 });
+    store.toggleSegmentMode();
+    expect(store.getState().segmentMode).toBe('arc');
+    store.setPolylineCursor({ x: 3, y: 1 });
+    const d = store.getState().draft;
+    expect(d?.kind === 'polyline' && d.cursorBulge).toBeCloseTo(Math.tan(Math.PI / 8), 9);
+    store.addPolylinePoint({ x: 3, y: 1 });
+    store.escapeDraft();
+    const f = store.getState().doc.features[0];
+    expect(f.type === 'polyline' && f.bulges?.[1]).toBeCloseTo(Math.tan(Math.PI / 8), 9);
+    expect(f.type === 'polyline' && f.bulges?.[0]).toBe(0);
+  });
+
+  it('dragging a grip is one undo step; a click without moving changes nothing', () => {
+    store.setState({ draft: { kind: 'rect', start: { x: 0, y: 0 }, end: { x: 2, y: 2 } } });
+    store.finishDraft();
+    const id = store.getState().doc.features[0].id;
+    const before = store.getState().past.length;
+    store.startGrip(id, 2, { x: 2, y: 2 });
+    store.finishDraft();
+    expect(store.getState().past.length).toBe(before);
+    store.startGrip(id, 2, { x: 2, y: 2 });
+    store.moveGripTo({ x: 3, y: 4 });
+    store.finishDraft();
+    expect(store.getState().doc.features[0]).toMatchObject({ w: 3, h: 4 });
+    store.undo();
+    expect(store.getState().doc.features[0]).toMatchObject({ w: 2, h: 2 });
+  });
+
+  it('typed X;Y moves a grip exactly', () => {
+    store.setState({ draft: { kind: 'circle', center: { x: 0, y: 0 }, edge: { x: 1, y: 0 } } });
+    store.finishDraft();
+    const id = store.getState().doc.features[0].id;
+    store.startGrip(id, 0, { x: 0, y: 0 });
+    expect(store.finishDraft('5;-2')).toBe(true);
+    expect(store.getState().doc.features[0]).toMatchObject({ cx: 5, cy: -2 });
+  });
+
+  it('remembers the navigation preset', () => {
+    store.setNavPreset('solidworks');
+    expect(store.getState().navPreset).toBe('solidworks');
+    expect(mem.get('forma.nav')).toBe('solidworks');
+  });
+});

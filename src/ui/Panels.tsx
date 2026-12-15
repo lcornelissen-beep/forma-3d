@@ -5,13 +5,14 @@ import { commands, runCommand, searchCommands } from '../app/commands';
 import { findFeature, isSketch, pushPullFor, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { deleteFeature, editFeature, finishDraft, select, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import type { MessageKey } from '../i18n';
 
-const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey }[] = [
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean }[] = [
   { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
   { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
+  { id: 'line', icon: Icon.arc, key: 'A', label: 'tool.arc', arc: true },
   { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
   { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
@@ -20,22 +21,26 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
 export function Toolbar() {
   const t = useT();
   const tool = useStore((s) => s.tool);
+  const mode = useStore((s) => s.segmentMode);
   return (
     <nav className="toolbar floating" aria-label="Werkzeuge">
-      {TOOLS.map((x) => (
+      {TOOLS.map((x) => {
+        const active = tool === x.id && (x.id !== 'line' || (mode === 'arc') === !!x.arc);
+        return (
         <button
-          key={x.id}
-          className={`tool ${tool === x.id ? 'active' : ''}`}
-          onClick={() => setTool(x.id)}
+          key={x.label}
+          className={`tool ${active ? 'active' : ''}`}
+          onClick={() => (x.id === 'line' && tool === 'line' && getState().draft ? (mode === 'arc') !== !!x.arc && toggleSegmentMode() : setTool(x.id, x.arc ? 'arc' : 'line'))}
           title={`${t(x.label)} (${x.key})`}
-          aria-pressed={tool === x.id}
-          data-testid={`tool-${x.id}`}
+          aria-pressed={active}
+          data-testid={`tool-${x.arc ? 'arc' : x.id}`}
         >
           <x.icon />
           <span className="tool-label">{t(x.label)}</span>
           <kbd>{x.key}</kbd>
         </button>
-      ))}
+        );
+      })}
     </nav>
   );
 }
@@ -50,9 +55,10 @@ export function HintBar() {
     circle: ['hint.circle.center', 'hint.circle.edge'],
     pushpull: ['hint.pushpull.start', 'hint.pushpull.drag'],
   };
-  const fallback = defaults[tool][draft ? 1 : 0];
+  const segmentMode = useStore((s) => s.segmentMode);
+  const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : defaults[tool][draft ? 1 : 0];
   // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
-  const transient = hint && !Object.values(defaults).some(([a, b]) => a === hint || b === hint);
+  const transient = hint && hint !== 'hint.grip' && !Object.values(defaults).some(([a, b]) => a === hint || b === hint);
   const key: MessageKey = transient && !draft ? hint! : fallback;
   return (
     <div className="hintbar" role="status">
@@ -68,6 +74,7 @@ export function MeasureBox() {
   const draft = useStore((s) => s.draft);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
+  const segmentMode = useStore((s) => s.segmentMode);
   const [text, setText] = useState('');
 
   useEffect(() => setText(''), [draft === null]);
@@ -100,8 +107,11 @@ export function MeasureBox() {
   if (draft.kind === 'rect') {
     label = 'measure.rect';
     live = `${fmt(Math.abs(draft.end.x - draft.start.x))}; ${fmt(Math.abs(draft.end.y - draft.start.y))}`;
+  } else if (draft.kind === 'grip') {
+    label = 'measure.position';
+    live = `${fmt(draft.pos.x)}; ${fmt(draft.pos.y)}`;
   } else if (draft.kind === 'polyline') {
-    label = 'measure.length';
+    label = segmentMode === 'arc' ? 'measure.arc' : 'measure.length';
     const last = draft.points[draft.points.length - 1];
     live = fmt(draft.cursor ? dist(last, draft.cursor) : 0);
   } else if (draft.kind === 'circle') {
@@ -113,6 +123,13 @@ export function MeasureBox() {
       <label>{t(label)}</label>
       <div className={`measure-value ${text ? 'typing' : ''}`}>{text || live}</div>
       {!text && <small>{t('measure.placeholder')}</small>}
+      {draft.kind === 'polyline' && (
+        <div className="segment-mode">
+          <span className={segmentMode === 'line' ? 'on' : ''}>{t('segment.line')}</span>
+          <span className={segmentMode === 'arc' ? 'on' : ''}>{t('segment.arc')}</span>
+          <small>{t('segment.toggle')}</small>
+        </div>
+      )}
     </div>
   );
 }
@@ -226,7 +243,7 @@ export function PropertiesPanel() {
           <dt>{t('props.points')}</dt>
           <dd>{sketch.points.length}</dd>
           <dt>{t('props.length')}</dt>
-          <dd>{fmt(polylineLength(sketch.points, sketch.closed))}</dd>
+          <dd>{fmt(polylineLength(sketch.points, sketch.closed, sketch.bulges))}</dd>
           <dt>{t('props.closed')}</dt>
           <dd>{t(sketch.closed ? 'props.closed' : 'props.open')}</dd>
         </dl>
@@ -256,7 +273,7 @@ export function HistoryPanel() {
               : f.type === 'circle'
                 ? `r ${fmt(f.r)}`
                 : f.type === 'polyline'
-                  ? fmt(polylineLength(f.points, f.closed))
+                  ? fmt(polylineLength(f.points, f.closed, f.bulges))
                   : fmt(f.distance);
           const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull }[f.type];
           return (
@@ -375,6 +392,7 @@ export function Tutorial() {
 export function HelpDialog() {
   const t = useT();
   const open = useStore((s) => s.helpOpen);
+  const nav = useStore((s) => s.navPreset);
   if (!open) return null;
   const close = () => setState({ helpOpen: false });
   return (
@@ -384,7 +402,14 @@ export function HelpDialog() {
         <h3>{t('help.input')}</h3>
         <p>{t('help.inputText')}</p>
         <h3>{t('help.navigation')}</h3>
-        <p>{t('hint.nav')}</p>
+        <p>{t(`nav.${nav}`)}</p>
+        <div className="chips">
+          {(['forma', 'solidworks', 'fusion', 'autocad', 'blender', 'sketchup'] as const).map((p) => (
+            <button key={p} className={`chip ${nav === p ? 'on' : ''}`} onClick={() => runCommand(`nav.${p}`)}>
+              {p === 'forma' ? 'FORMA' : p === 'solidworks' ? 'SolidWorks' : p === 'autocad' ? 'AutoCAD' : p[0].toUpperCase() + p.slice(1)}
+            </button>
+          ))}
+        </div>
         <h3>{t('help.shortcuts')}</h3>
         <ul className="shortcut-list">
           {[...commands.filter((c) => c.shortcut), { id: 'palette', title: 'top.commands' as MessageKey, shortcut: 'Ctrl+K' }].map((c) => (
@@ -420,3 +445,48 @@ export function ToastView() {
   );
 }
 
+
+/** Radial quick menu (right-click). Items depend on the selection. */
+export function ContextMenu() {
+  const t = useT();
+  const menu = useStore((s) => s.contextMenu);
+  const hasSelection = useStore((s) => s.selection.length > 0);
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setState({ contextMenu: null });
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu]);
+  if (!menu) return null;
+  const ids = hasSelection
+    ? ['tool.pushpull', 'delete', 'zoomFit', 'view.top', 'undo', 'tool.select']
+    : ['tool.line', 'tool.arc', 'tool.rect', 'tool.circle', 'tool.pushpull', 'zoomFit', 'view.iso', 'undo'];
+  const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
+  const RX = items.length > 6 ? 140 : 120;
+  const RY = items.length > 6 ? 105 : 90;
+  return (
+    <div className="ctx-overlay" onMouseDown={() => setState({ contextMenu: null })} onContextMenu={(e) => e.preventDefault()}>
+      <div className="ctx" style={{ left: menu.x, top: menu.y }} role="menu" aria-label={t('ctx.title')} data-testid="context-menu">
+        <button className="ctx-center" onMouseDown={(e) => e.stopPropagation()} onClick={() => setState({ contextMenu: null })} aria-label={t('ctx.close')}>
+          ×
+        </button>
+        {items.map((c, i) => {
+          const a = (i / items.length) * Math.PI * 2 - Math.PI / 2;
+          return (
+            <button
+              key={c.id}
+              role="menuitem"
+              className="ctx-item"
+              style={{ transform: `translate(${Math.cos(a) * RX}px, ${Math.sin(a) * RY}px)` }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => runContextItem(c.id)}
+            >
+              {t(c.title)}
+              {c.shortcut && <kbd>{c.shortcut}</kbd>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { registerViewport, runCommand } from '../app/commands';
-import { escapeDraft, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { escapeDraft, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { Icon } from './icons';
-import { CommandPalette, HelpDialog, HintBar, HistoryPanel, MeasureBox, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
+import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, MeasureBox, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 
 function ViewportHost() {
@@ -100,6 +100,10 @@ function useShortcuts() {
         return setState({ selection: [] });
       }
       if (inField || s.paletteOpen) return;
+      if (e.key === 'Tab' && s.tool === 'line') {
+        e.preventDefault();
+        return toggleSegmentMode();
+      }
       if (mod && k === 'z') {
         e.preventDefault();
         return e.shiftKey ? redo() : undo();
@@ -124,6 +128,7 @@ function useShortcuts() {
       if (k === 'v') setTool('select');
       else if (k === 'r') setTool('rect');
       else if (k === 'l') setTool('line');
+      else if (k === 'a') setTool('line', 'arc');
       else if (k === 'c') setTool('circle');
       else if (k === 'p') setTool('pushpull');
       else if (k === 'f') runCommand('zoomFit');
@@ -159,6 +164,7 @@ export function App() {
       </div>
       <CommandPalette />
       <HelpDialog />
+      <ContextMenu />
       <ToastView />
     </div>
   );

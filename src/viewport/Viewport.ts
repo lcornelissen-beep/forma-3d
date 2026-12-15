@@ -5,14 +5,20 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
-import { isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, findFeature, pushPullFor, type Vec2 } from '../core/model';
+import { gripsOf, isFarCap, type Face } from '../core/draft';
+import { MIN_SIZE, findFeature, isSketch, pushPullFor, type Vec2 } from '../core/model';
 import { rebuild, type SolidShape } from '../core/rebuild';
 import { dist, snapPoints } from '../core/sketch';
 import {
   type AppState,
   addPolylinePoint,
+  cancelDraft,
+  escapeDraft,
   finishDraft,
+  moveGripTo,
+  openContextMenu,
+  setPolylineCursor,
+  startGrip,
   getState,
   previewDoc,
   select,
@@ -100,6 +106,9 @@ export class Viewport {
   private lastSnap: PlanSnap | null = null;
   private lineMaterials: LineMaterial[] = [];
   private guide: THREE.Line;
+  private gripGroup = new THREE.Group();
+  private grips: { featureId: string; index: number; p: Vec2 }[] = [];
+  private hoverGrip = -1;
   private last: Partial<AppState> = {};
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
@@ -138,7 +147,7 @@ export class Viewport {
     shadowCatcher.rotation.x = -Math.PI / 2;
     shadowCatcher.receiveShadow = true;
     shadowCatcher.position.y = -0.001;
-    this.scene.add(hemi, sun, shadowCatcher, this.grid, this.model);
+    this.scene.add(hemi, sun, shadowCatcher, this.grid, this.model, this.gripGroup);
 
     this.snapMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.6, 1, 24),
@@ -190,21 +199,28 @@ export class Viewport {
   private sync(force = false) {
     const s = getState();
     if (force || s.theme !== this.last.theme) this.buildGrid(s.theme);
-    if (force || s.tool !== this.last.tool) this.applyToolControls(s);
+    if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
       this.buildModel(s);
     }
-    if (!this.isDrawingTool(s.tool)) {
+    if (s.draft?.kind !== 'grip') this.controls.enabled = true;
+    if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset };
   }
 
+  /**
+   * Mouse mapping per navigation preset. OrbitControls swaps rotate/pan when Shift/Ctrl is held,
+   * which gives the Shift/Ctrl + middle mouse behaviour of the other programs for free.
+   */
   private applyToolControls(s: AppState) {
+    const none = null as unknown as THREE.MOUSE;
+    const middlePans = s.navPreset === 'fusion' || s.navPreset === 'autocad';
     this.controls.mouseButtons = {
-      LEFT: s.tool === 'select' ? THREE.MOUSE.ROTATE : (null as unknown as THREE.MOUSE),
-      MIDDLE: THREE.MOUSE.ROTATE,
+      LEFT: s.tool === 'select' && s.navPreset === 'forma' ? THREE.MOUSE.ROTATE : none,
+      MIDDLE: middlePans ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
       RIGHT: THREE.MOUSE.PAN,
     };
     this.renderer.domElement.style.cursor = s.tool === 'select' ? 'default' : 'crosshair';
@@ -373,6 +389,8 @@ export class Viewport {
       this.model.add(line);
     }
 
+    this.buildGrips(s, p);
+
     // vertices of the polyline being drawn
     if (s.draft?.kind === 'polyline') {
       for (const v of s.draft.points) {
@@ -383,6 +401,41 @@ export class Viewport {
         this.model.add(dot);
       }
     }
+  }
+
+  private buildGrips(s: AppState, p: Palette) {
+    this.clearGroup(this.gripGroup);
+    this.grips = [];
+    if (s.tool !== 'select' || s.selection.length !== 1 || (s.draft && s.draft.kind !== 'grip')) return;
+    const doc = previewDoc(s);
+    const f = findFeature(doc, s.selection[0]);
+    const sketch = isSketch(f) ? f : f ? findFeature(doc, f.target) : undefined;
+    if (!isSketch(sketch)) return;
+    gripsOf(sketch).forEach((q, index) => {
+      this.grips.push({ featureId: sketch.id, index, p: q });
+      const active = index === this.hoverGrip || (s.draft?.kind === 'grip' && s.draft.index === index);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : p.accent, depthTest: false, sizeAttenuation: false }));
+      sprite.scale.setScalar(active ? 0.018 : 0.013);
+      sprite.position.set(q.x, 0.01, q.y);
+      sprite.renderOrder = 20;
+      this.gripGroup.add(sprite);
+    });
+  }
+
+  /** Index into this.grips of the handle under the mouse (screen distance), or -1. */
+  private gripAt(e: PointerEvent): number {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let best = -1;
+    let bestD = 10;
+    this.grips.forEach((g, i) => {
+      const sp = this.toScreen(new THREE.Vector3(g.p.x, 0, g.p.y));
+      const d = Math.hypot(sp.x - (e.clientX - r.left), sp.y - (e.clientY - r.top));
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
   }
 
   // ---------- picking & snapping ----------
@@ -495,7 +548,10 @@ export class Viewport {
       const d = s.draft;
       const pt = { x: p.x, y: p.y };
       if (d?.kind === 'rect') setState({ draft: { ...d, end: pt }, snap });
-      else if (d?.kind === 'polyline') setState({ draft: { ...d, cursor: pt }, snap });
+      else if (d?.kind === 'polyline') {
+        setPolylineCursor(pt);
+        setState({ snap });
+      }
       else if (d?.kind === 'circle') setState({ draft: { ...d, edge: pt }, snap });
       else if (s.snap?.label !== p.label) setState({ snap });
       return;
@@ -530,7 +586,27 @@ export class Viewport {
       return;
     }
 
+    if (s.draft?.kind === 'grip') {
+      const p = this.snapPlan(e, s.draft.origin);
+      if (!p) return;
+      this.showSnap(p, s.draft.origin);
+      moveGripTo({ x: p.x, y: p.y });
+      setState({ snap: { label: p.label } });
+      return;
+    }
+
     if (s.draft) return;
+    if (s.tool === 'select') {
+      const g = this.gripAt(e);
+      if (g !== this.hoverGrip) {
+        this.hoverGrip = g;
+        this.buildModel(s);
+      }
+      if (g >= 0) {
+        this.renderer.domElement.style.cursor = 'move';
+        return;
+      }
+    }
     const hit = this.pick();
     const changed = hit?.id !== this.hover?.id || hit?.face !== this.hover?.face;
     this.hover = hit;
@@ -552,6 +628,17 @@ export class Viewport {
     if (e.button !== 0) return;
     this.setMouse(e);
     const s = getState();
+
+    if (s.tool === 'select' && !s.draft) {
+      const g = this.gripAt(e);
+      if (g >= 0) {
+        const grip = this.grips[g];
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+        startGrip(grip.featureId, grip.index, grip.p);
+        return;
+      }
+    }
 
     if (this.isDrawingTool(s.tool)) {
       const p = this.snapPlan(e, this.drawFrom(s)) ?? this.lastSnap;
@@ -610,6 +697,26 @@ export class Viewport {
 
   private onPointerUp = (e: PointerEvent) => {
     const s = getState();
+    if (s.draft?.kind === 'grip' && e.button === 0) {
+      finishDraft();
+      this.controls.enabled = true;
+      this.guide.visible = false;
+      this.snapMarker.visible = false;
+      this.downAt = null;
+      return;
+    }
+    if (e.button === 2 && this.downAt) {
+      const moved = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y);
+      this.downAt = null;
+      if (moved > 4) return; // that was a pan
+      if (s.draft?.kind === 'polyline') return escapeDraft();
+      if (s.draft) return cancelDraft();
+      this.setMouse(e);
+      const hit = this.pick();
+      if (hit && !s.selection.includes(hit.id)) select(hit.id);
+      openContextMenu(e.clientX, e.clientY);
+      return;
+    }
     if (e.button !== 0 || s.tool !== 'select' || !this.downAt) return;
     const moved = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y);
     this.downAt = null;

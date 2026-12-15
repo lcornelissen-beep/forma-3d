@@ -25,13 +25,18 @@ export interface PushPullFeature {
   distance: number;
 }
 
-/** Open or closed chain of straight segments on the ground plane. */
+/**
+ * Open or closed chain of segments on the ground plane. Each segment can be straight or an arc:
+ * `bulges[i]` = tan(sweep/4) of the segment from points[i] to points[i+1] (0 or missing = straight,
+ * positive = counter-clockwise). Same convention as DXF LWPOLYLINE.
+ */
 export interface PolylineFeature {
   id: string;
   type: 'polyline';
   name: string;
   points: Vec2[];
   closed: boolean;
+  bulges?: number[];
 }
 
 /** Circle on the ground plane (center in plan coordinates). */

@@ -9,13 +9,24 @@ import {
   updateFeature,
 } from './model';
 import { dist } from './sketch';
+import type { SketchFeature } from './model';
 
 /** Which face of a shape the push/pull tool grabbed. `sketch` = a flat profile, `side` = curved/free side wall. */
 export type Face = 'sketch' | 'y+' | 'y-' | 'x+' | 'x-' | 'z+' | 'z-' | 'side';
 
 export type Draft =
   | { kind: 'rect'; start: Vec2; end: Vec2 }
-  | { kind: 'polyline'; points: Vec2[]; cursor: Vec2 | null; closed?: boolean }
+  | {
+      kind: 'polyline';
+      points: Vec2[];
+      /** bulge per committed segment (0 = straight) */
+      bulges: number[];
+      cursor: Vec2 | null;
+      /** bulge of the segment from the last point to the cursor (or of the closing segment) */
+      cursorBulge: number;
+      closed?: boolean;
+    }
+  | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
   | { kind: 'circle'; center: Vec2; edge: Vec2 }
   | { kind: 'pushpull'; targetId: string; face: Face; delta: number };
 
@@ -44,13 +55,22 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
       return { ...doc, features: [...doc.features, { id: ctx.newId('rect'), type: 'rect', name: ctx.rectName, ...r }] };
     }
     case 'polyline': {
-      const points = draft.cursor ? [...draft.points, draft.cursor] : [...draft.points];
-      const clean = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) >= MIN_SIZE);
-      const closed = !!draft.closed && clean.length >= 3;
-      if (clean.length < 2) return null;
+      const points = [...draft.points];
+      const bulges = [...draft.bulges];
+      if (draft.cursor && dist(draft.cursor, points[points.length - 1]) >= MIN_SIZE) {
+        points.push(draft.cursor);
+        bulges.push(draft.cursorBulge);
+      }
+      if (points.length < 2) return null;
+      const closed = !!draft.closed && points.length >= 3;
+      if (closed) bulges.push(draft.cursor ? 0 : draft.cursorBulge);
+      const hasArc = bulges.some((b) => Math.abs(b) > 1e-9);
       return {
         ...doc,
-        features: [...doc.features, { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points: clean, closed }],
+        features: [
+          ...doc.features,
+          { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}) },
+        ],
       };
     }
     case 'circle': {
@@ -63,6 +83,54 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
     }
     case 'pushpull':
       return applyPushPull(doc, draft, ctx);
+    case 'grip': {
+      const f = findFeature(doc, draft.featureId);
+      if (!isSketch(f)) return null;
+      const moved = moveGrip(f, draft.index, draft.pos);
+      return moved ? updateFeature(doc, f.id, moved) : null;
+    }
+  }
+}
+
+/** Draggable handles of a sketch: rectangle corners, polyline points, circle center (0) and radius (1). */
+export function gripsOf(f: SketchFeature): Vec2[] {
+  switch (f.type) {
+    case 'rect':
+      return [
+        { x: f.x, y: f.y },
+        { x: f.x + f.w, y: f.y },
+        { x: f.x + f.w, y: f.y + f.h },
+        { x: f.x, y: f.y + f.h },
+      ];
+    case 'polyline':
+      return f.points;
+    case 'circle':
+      return [
+        { x: f.cx, y: f.cy },
+        { x: f.cx + f.r, y: f.cy },
+      ];
+  }
+}
+
+function moveGrip(f: SketchFeature, index: number, p: Vec2): Partial<SketchFeature> | null {
+  switch (f.type) {
+    case 'rect': {
+      const corners = gripsOf(f);
+      const r = normalizeRect(corners[(index + 2) % 4], p);
+      return r.w < MIN_SIZE || r.h < MIN_SIZE ? null : r;
+    }
+    case 'polyline': {
+      const points = f.points.map((q, i) => (i === index ? p : q));
+      const n = points.length;
+      const prev = points[(index - 1 + n) % n];
+      const next = points[(index + 1) % n];
+      if ((index > 0 || f.closed) && dist(prev, p) < MIN_SIZE) return null;
+      if ((index < n - 1 || f.closed) && dist(next, p) < MIN_SIZE) return null;
+      return { points };
+    }
+    case 'circle':
+      if (index === 0) return { cx: p.x, cy: p.y };
+      return dist({ x: f.cx, y: f.cy }, p) < MIN_SIZE ? null : { r: dist({ x: f.cx, y: f.cy }, p) };
   }
 }
 
