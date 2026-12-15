@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, pushPullFor } from '../core/model';
-import { rebuild } from '../core/rebuild';
+import { MIN_SIZE, findFeature, pushPullFor, type Vec2 } from '../core/model';
+import { rebuild, type SolidShape } from '../core/rebuild';
+import { dist, snapPoints } from '../core/sketch';
 import {
   type AppState,
+  addPolylinePoint,
   finishDraft,
   getState,
   previewDoc,
@@ -25,17 +30,33 @@ const FACE_NORMAL: Record<Face, THREE.Vector3> = {
   'x-': new THREE.Vector3(-1, 0, 0),
   'z+': new THREE.Vector3(0, 0, 1),
   'z-': new THREE.Vector3(0, 0, -1),
+  side: new THREE.Vector3(1, 0, 0),
+};
+
+const SNAP_LABEL: Record<string, MessageKey> = {
+  end: 'snap.corner',
+  mid: 'snap.mid',
+  center: 'snap.center',
+  start: 'snap.close',
+  origin: 'snap.origin',
 };
 
 export type ViewName = 'top' | 'front' | 'right' | 'iso';
 
 interface Hit {
   kind: 'sketch' | 'solid';
-  /** feature id to select (rect for sketches, push/pull for solids) */
+  /** feature id to select (the sketch for sketches, the push/pull for solids) */
   id: string;
-  rectId: string;
+  profileId: string;
   face: Face;
   point: THREE.Vector3;
+  normal: THREE.Vector3;
+  fillable: boolean;
+}
+
+interface PlanSnap extends Vec2 {
+  label: MessageKey;
+  axis?: 'x' | 'z';
 }
 
 interface Palette {
@@ -76,6 +97,9 @@ export class Viewport {
   private hover: Hit | null = null;
   private downAt: { x: number; y: number } | null = null;
   private pp: { anchor: THREE.Vector3; axis: THREE.Vector3; baseTop: number } | null = null;
+  private lastSnap: PlanSnap | null = null;
+  private lineMaterials: LineMaterial[] = [];
+  private guide: THREE.Line;
   private last: Partial<AppState> = {};
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
@@ -125,6 +149,15 @@ export class Viewport {
     this.snapMarker.visible = false;
     this.scene.add(this.snapMarker);
 
+    this.guide = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0xe5484d, dashSize: 0.15, gapSize: 0.1, depthTest: false }),
+    );
+    this.guide.renderOrder = 9;
+    this.guide.visible = false;
+    this.scene.add(this.guide);
+    this.raycaster.params.Line2 = { threshold: 6 };
+
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.onPointerMove);
     el.addEventListener('pointerdown', this.onPointerDown);
@@ -161,7 +194,10 @@ export class Viewport {
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
       this.buildModel(s);
     }
-    if (s.tool !== 'rect') this.snapMarker.visible = false;
+    if (!this.isDrawingTool(s.tool)) {
+      this.snapMarker.visible = false;
+      this.guide.visible = false;
+    }
     this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection };
   }
 
@@ -173,6 +209,7 @@ export class Viewport {
     };
     this.renderer.domElement.style.cursor = s.tool === 'select' ? 'default' : 'crosshair';
     if (!s.draft) this.pp = null;
+    this.lastSnap = null;
     this.hover = null;
   }
 
@@ -245,62 +282,106 @@ export class Viewport {
     this.grid.add(plane, yAxis);
   }
 
+  private isDrawingTool(tool: AppState['tool']) {
+    return tool === 'rect' || tool === 'line' || tool === 'circle';
+  }
+
+  private fatLine(points: Vec2[], closed: boolean, color: number, width: number, y = 0.003) {
+    const pts = closed ? [...points, points[0]] : points;
+    const geo = new LineGeometry();
+    geo.setPositions(pts.flatMap((p) => [p.x, y, p.y]));
+    const mat = new LineMaterial({ color, linewidth: width, worldUnits: false });
+    const size = this.renderer.getSize(new THREE.Vector2());
+    mat.resolution.set(size.x, size.y);
+    this.lineMaterials.push(mat);
+    const line = new Line2(geo, mat);
+    line.computeLineDistances();
+    line.renderOrder = 2;
+    return line;
+  }
+
+  private solidMesh(solid: SolidShape, s: AppState, p: Palette) {
+    const selected = s.selection.includes(solid.id) || s.selection.includes(solid.profileId);
+    const base = new THREE.MeshStandardMaterial({
+      color: selected ? p.accent : p.solid,
+      roughness: 0.55,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+    const hover = this.hover && this.hover.kind === 'solid' && this.hover.id === solid.id ? this.hover : null;
+    const hoverMat = () => {
+      const m = base.clone();
+      m.color.set(p.hover);
+      return m;
+    };
+    const h = solid.y1 - solid.y0;
+    let mesh: THREE.Mesh;
+    let geo: THREE.BufferGeometry;
+    if (solid.box) {
+      const b = solid.box;
+      geo = new THREE.BoxGeometry(b.w, h, b.d);
+      const mats = BOX_FACES.map((face) => (hover && (s.tool === 'select' || hover.face === face) ? hoverMat() : base));
+      mesh = new THREE.Mesh(geo, mats);
+      mesh.position.set(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2);
+    } else {
+      const shape = new THREE.Shape(solid.outline.map((q) => new THREE.Vector2(q.x, -q.y)));
+      geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+      // ExtrudeGeometry groups: 0 = caps, 1 = side walls
+      const capHover = hover && (s.tool === 'select' || hover.face === 'y+' || hover.face === 'y-');
+      const sideHover = hover && (s.tool === 'select' || hover.face === 'side');
+      mesh = new THREE.Mesh(geo, [capHover ? hoverMat() : base, sideHover ? hoverMat() : base]);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = solid.y0;
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { kind: 'solid', id: solid.id, profileId: solid.profileId, box: !!solid.box, fillable: true };
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: p.edge })));
+    return mesh;
+  }
+
   private buildModel(s: AppState) {
     const p = PALETTES[s.theme];
     this.clearGroup(this.model);
-    const doc = previewDoc(s);
-    const res = rebuild(doc);
+    this.lineMaterials = [];
+    const res = rebuild(previewDoc(s));
     const selected = new Set(s.selection);
     const hover = this.hover;
 
-    for (const solid of res.solids) {
-      const isSel = selected.has(solid.id) || selected.has(solid.rectId);
-      const base = new THREE.MeshStandardMaterial({
-        color: isSel ? p.accent : p.solid,
-        roughness: 0.55,
-        metalness: 0.0,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
-      });
-      const materials = BOX_FACES.map((face) => {
-        if (hover && hover.kind === 'solid' && hover.id === solid.id && (s.tool === 'select' || hover.face === face)) {
-          const m = base.clone();
-          m.color.set(p.hover);
-          return m;
-        }
-        return base;
-      });
-      const h = solid.y1 - solid.y0;
-      const geo = new THREE.BoxGeometry(solid.w, h, solid.d);
-      const mesh = new THREE.Mesh(geo, materials);
-      mesh.position.set(solid.x + solid.w / 2, solid.y0 + h / 2, solid.z + solid.d / 2);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.userData = { kind: 'solid', id: solid.id, rectId: solid.rectId, y1: solid.y1 };
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: p.edge }));
-      mesh.add(edges);
-      this.model.add(mesh);
-    }
+    for (const solid of res.solids) this.model.add(this.solidMesh(solid, s, p));
 
     for (const sk of res.sketches) {
       const isSel = selected.has(sk.id);
       const isHover = hover?.kind === 'sketch' && hover.id === sk.id;
-      const geo = new THREE.PlaneGeometry(sk.w, sk.d);
-      const mat = new THREE.MeshBasicMaterial({
-        color: isHover ? p.hover : p.sketch,
-        transparent: true,
-        opacity: isSel ? 0.55 : isHover ? 0.45 : 0.22,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(sk.x + sk.w / 2, 0.002, sk.z + sk.d / 2);
-      mesh.userData = { kind: 'sketch', id: sk.id, rectId: sk.id };
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: isSel ? p.accent : p.sketch }));
-      mesh.add(edges);
-      this.model.add(mesh);
+      const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
+      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable };
+      if (sk.fillable) {
+        const shape = new THREE.Shape(sk.points.map((q) => new THREE.Vector2(q.x, -q.y)));
+        const fill = new THREE.Mesh(
+          new THREE.ShapeGeometry(shape, 24),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isSel ? 0.4 : isHover ? 0.32 : 0.14, side: THREE.DoubleSide, depthWrite: false }),
+        );
+        fill.rotation.x = -Math.PI / 2;
+        fill.position.y = 0.002;
+        fill.userData = ud;
+        this.model.add(fill);
+      }
+      const line = this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2);
+      line.userData = ud;
+      this.model.add(line);
+    }
+
+    // vertices of the polyline being drawn
+    if (s.draft?.kind === 'polyline') {
+      for (const v of s.draft.points) {
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: p.accent, depthTest: false }));
+        dot.rotation.x = -Math.PI / 2;
+        dot.position.set(v.x, 0.004, v.y);
+        dot.renderOrder = 5;
+        this.model.add(dot);
+      }
     }
   }
 
@@ -314,11 +395,17 @@ export class Viewport {
 
   private pick(): Hit | null {
     const hits = this.raycaster.intersectObjects(this.model.children, false);
+    // Prefer solids and filled sketches over thin lines when both are hit at similar depth
     for (const h of hits) {
-      const ud = h.object.userData as { kind?: 'sketch' | 'solid'; id: string; rectId: string };
+      const ud = h.object.userData as { kind?: 'sketch' | 'solid'; id: string; profileId: string; box?: boolean; fillable?: boolean };
       if (!ud.kind) continue;
-      const face = ud.kind === 'sketch' ? 'sketch' : BOX_FACES[h.face?.materialIndex ?? 2];
-      return { kind: ud.kind, id: ud.id, rectId: ud.rectId, face, point: h.point.clone() };
+      const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+      let face: Face = 'sketch';
+      if (ud.kind === 'solid') {
+        if (ud.box) face = BOX_FACES[h.face?.materialIndex ?? 2];
+        else face = normal.y > 0.5 ? 'y+' : normal.y < -0.5 ? 'y-' : 'side';
+      }
+      return { kind: ud.kind, id: ud.id, profileId: ud.profileId, face, point: h.point.clone(), normal, fillable: !!ud.fillable };
     }
     return null;
   }
@@ -333,43 +420,83 @@ export class Viewport {
     return this.camera.position.distanceTo(this.controls.target);
   }
 
-  /** Snapped point on the ground plane: corners > origin > grid. */
-  private snapGround(e: PointerEvent): { x: number; y: number; label: MessageKey } | null {
+  /**
+   * Snapped point on the ground plane. Priority: start point (close) > endpoints/midpoints/centers >
+   * origin > axis inference from `from` > grid. Shift disables snapping.
+   */
+  private snapPlan(e: PointerEvent, from: Vec2 | null): PlanSnap | null {
     const pt = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(this.ground, pt)) return null;
+    if (e.shiftKey) return { x: pt.x, y: pt.z, label: 'snap.free' };
     const r = this.renderer.domElement.getBoundingClientRect();
     const mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
-    const near = (v: THREE.Vector3) => {
-      const s = this.toScreen(v);
-      return Math.hypot(s.x - mouse.x, s.y - mouse.y) < 12;
+    const pxDist = (q: Vec2) => {
+      const sp = this.toScreen(new THREE.Vector3(q.x, 0, q.y));
+      return Math.hypot(sp.x - mouse.x, sp.y - mouse.y);
     };
-    if (!e.shiftKey) {
-      for (const f of getState().doc.features) {
-        if (f.type !== 'rect') continue;
-        for (const [cx, cz] of [[f.x, f.y], [f.x + f.w, f.y], [f.x, f.y + f.h], [f.x + f.w, f.y + f.h]]) {
-          if (near(new THREE.Vector3(cx, 0, cz))) return { x: cx, y: cz, label: 'snap.corner' };
-        }
-      }
-      if (near(new THREE.Vector3(0, 0, 0))) return { x: 0, y: 0, label: 'snap.origin' };
-      const step = snapStepFor(this.camDistance());
-      return { x: snapTo(pt.x, step), y: snapTo(pt.z, step), label: 'snap.grid' };
+    const s = getState();
+    const candidates: { p: Vec2; kind: string }[] = [];
+    if (s.draft?.kind === 'polyline' && s.draft.points.length >= 3) candidates.push({ p: s.draft.points[0], kind: 'start' });
+    candidates.push(...snapPoints(s.doc), { p: { x: 0, y: 0 }, kind: 'origin' });
+    let best: { p: Vec2; kind: string; d: number } | null = null;
+    for (const c of candidates) {
+      const d = pxDist(c.p);
+      if (d < 12 && (!best || d < best.d - 2)) best = { ...c, d };
     }
-    return { x: pt.x, y: pt.z, label: 'snap.grid' };
+    if (best) return { ...best.p, label: SNAP_LABEL[best.kind] };
+
+    const step = snapStepFor(this.camDistance());
+    const g = { x: snapTo(pt.x, step), y: snapTo(pt.z, step) };
+    if (from) {
+      const onX = { x: g.x, y: from.y };
+      const onZ = { x: from.x, y: g.y };
+      if (pxDist(onX) < 10 && dist(onX, from) > MIN_SIZE) return { ...onX, label: 'snap.axisX', axis: 'x' };
+      if (pxDist(onZ) < 10 && dist(onZ, from) > MIN_SIZE) return { ...onZ, label: 'snap.axisZ', axis: 'z' };
+    }
+    return { ...g, label: 'snap.grid' };
+  }
+
+  private showSnap(p: PlanSnap, from: Vec2 | null) {
+    this.snapMarker.visible = true;
+    this.snapMarker.position.set(p.x, 0.003, p.y);
+    if (from && p.axis) {
+      const pos = this.guide.geometry.attributes.position as THREE.BufferAttribute;
+      pos.setXYZ(0, from.x, 0.004, from.y);
+      pos.setXYZ(1, p.x, 0.004, p.y);
+      pos.needsUpdate = true;
+      this.guide.computeLineDistances();
+      (this.guide.material as THREE.LineDashedMaterial).color.set(p.axis === 'x' ? 0xe5484d : 0x3e9bff);
+      this.guide.visible = true;
+    } else this.guide.visible = false;
   }
 
   // ---------- pointer handlers ----------
+
+  private drawFrom(s: AppState): Vec2 | null {
+    const d = s.draft;
+    if (!d) return null;
+    if (d.kind === 'polyline') return d.points[d.points.length - 1];
+    if (d.kind === 'rect') return d.start;
+    if (d.kind === 'circle') return d.center;
+    return null;
+  }
 
   private onPointerMove = (e: PointerEvent) => {
     this.setMouse(e);
     const s = getState();
 
-    if (s.tool === 'rect') {
-      const p = this.snapGround(e);
+    if (this.isDrawingTool(s.tool)) {
+      const from = this.drawFrom(s);
+      const p = this.snapPlan(e, from);
       if (!p) return;
-      this.snapMarker.visible = true;
-      this.snapMarker.position.set(p.x, 0.003, p.y);
+      this.lastSnap = p;
+      this.showSnap(p, from);
       const snap = { label: p.label };
-      if (s.draft?.kind === 'rect') setState({ draft: { ...s.draft, end: { x: p.x, y: p.y } }, snap });
+      const d = s.draft;
+      const pt = { x: p.x, y: p.y };
+      if (d?.kind === 'rect') setState({ draft: { ...d, end: pt }, snap });
+      else if (d?.kind === 'polyline') setState({ draft: { ...d, cursor: pt }, snap });
+      else if (d?.kind === 'circle') setState({ draft: { ...d, edge: pt }, snap });
       else if (s.snap?.label !== p.label) setState({ snap });
       return;
     }
@@ -381,17 +508,17 @@ export class Viewport {
       let delta = t;
       let label: MessageKey | null = null;
       if (!e.shiftKey) {
-        delta = snapTo(t, snapStepFor(this.camDistance()));
+        const step = snapStepFor(this.camDistance());
+        delta = snapTo(t, step);
         label = 'snap.grid';
         const face = s.draft.face;
         if (face === 'sketch' || face === 'y+' || face === 'y-') {
           // Match the height of other solids (inference like in SketchUp)
           const sign = face === 'y-' ? -1 : 1;
           const newTop = this.pp.baseTop + sign * t;
-          const tol = snapStepFor(this.camDistance()) * 1.5;
           for (const o of rebuild(s.doc).solids) {
-            if (o.rectId === s.draft.rectId) continue;
-            if (Math.abs(o.y1 - newTop) < tol) {
+            if (o.profileId === s.draft.targetId) continue;
+            if (Math.abs(o.y1 - newTop) < step * 1.5) {
               delta = sign * (o.y1 - this.pp.baseTop);
               label = 'snap.height';
               break;
@@ -417,6 +544,7 @@ export class Viewport {
       this.buildModel(getState());
     }
     this.snapMarker.visible = false;
+    this.guide.visible = false;
   };
 
   private onPointerDown = (e: PointerEvent) => {
@@ -425,16 +553,28 @@ export class Viewport {
     this.setMouse(e);
     const s = getState();
 
-    if (s.tool === 'rect') {
-      if (s.draft?.kind === 'rect') {
-        const { start, end } = s.draft;
-        if (Math.abs(end.x - start.x) < MIN_SIZE || Math.abs(end.y - start.y) < MIN_SIZE) return;
-        finishDraft();
-        return;
-      }
-      const p = this.snapGround(e);
+    if (this.isDrawingTool(s.tool)) {
+      const p = this.snapPlan(e, this.drawFrom(s)) ?? this.lastSnap;
       if (!p) return;
-      setState({ draft: { kind: 'rect', start: { x: p.x, y: p.y }, end: { x: p.x, y: p.y } }, hint: 'hint.rect.end' });
+      const pt = { x: p.x, y: p.y };
+      const d = s.draft;
+      if (s.tool === 'line') {
+        addPolylinePoint(pt);
+      } else if (s.tool === 'rect') {
+        if (d?.kind === 'rect') {
+          if (Math.abs(pt.x - d.start.x) >= MIN_SIZE && Math.abs(pt.y - d.start.y) >= MIN_SIZE) {
+            setState({ draft: { ...d, end: pt } });
+            finishDraft();
+          }
+        } else setState({ draft: { kind: 'rect', start: pt, end: pt }, hint: 'hint.rect.end' });
+      } else if (s.tool === 'circle') {
+        if (d?.kind === 'circle') {
+          if (dist(d.center, pt) >= MIN_SIZE) {
+            setState({ draft: { ...d, edge: pt } });
+            finishDraft();
+          }
+        } else setState({ draft: { kind: 'circle', center: pt, edge: pt }, hint: 'hint.circle.edge' });
+      }
       return;
     }
 
@@ -447,18 +587,24 @@ export class Viewport {
       }
       const hit = this.pick();
       if (!hit) return;
-      if (hit.kind === 'solid' && (hit.face === 'y+' || hit.face === 'y-')) {
-        const pp = pushPullFor(s.doc, hit.rectId);
-        if (pp && !isFarCap(hit.face, pp.distance)) {
-          setState({ hint: 'hint.pushpull.baseFace' });
-          return;
-        }
+      if (hit.kind === 'sketch' && !hit.fillable) {
+        const f = findFeature(s.doc, hit.profileId);
+        setState({ hint: f?.type === 'polyline' && !f.closed ? 'hint.pushpull.open' : 'hint.pushpull.selfIntersecting' });
+        return;
       }
-      const pp = pushPullFor(s.doc, hit.rectId);
-      const baseTop = pp ? pp.distance : 0;
-      this.pp = { anchor: hit.point, axis: FACE_NORMAL[hit.face].clone(), baseTop };
+      const pp = pushPullFor(s.doc, hit.profileId);
+      if (hit.kind === 'solid' && (hit.face === 'y+' || hit.face === 'y-') && pp && !isFarCap(hit.face, pp.distance)) {
+        setState({ hint: 'hint.pushpull.baseFace' });
+        return;
+      }
+      if (hit.face === 'side' && findFeature(s.doc, hit.profileId)?.type !== 'circle') {
+        setState({ hint: 'hint.pushpull.side' });
+        return;
+      }
+      const axis = hit.face === 'side' ? new THREE.Vector3(hit.normal.x, 0, hit.normal.z).normalize() : FACE_NORMAL[hit.face].clone();
+      this.pp = { anchor: hit.point, axis, baseTop: pp ? pp.distance : 0 };
       this.hover = null;
-      setState({ draft: { kind: 'pushpull', rectId: hit.rectId, face: hit.face, delta: 0 }, hint: 'hint.pushpull.drag', selection: [] });
+      setState({ draft: { kind: 'pushpull', targetId: hit.profileId, face: hit.face, delta: 0 }, hint: 'hint.pushpull.drag', selection: [] });
     }
   };
 
@@ -536,6 +682,7 @@ export class Viewport {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.lineMaterials.forEach((m) => m.resolution.set(w, h));
   }
 
   private loop = () => {

@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
-import { applyDraft, rectWithTypedSize, type Draft } from './draft';
-import { emptyDocument, newId, nextName, removeFeatures, type Feature, type FormaDocument } from './model';
+import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
+import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, type Feature, type FormaDocument, type Vec2 } from './model';
+import { dist } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 
-export type Tool = 'select' | 'rect' | 'pushpull';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull';
 export type Theme = 'dark' | 'light';
 
 export interface Snap {
@@ -169,13 +170,15 @@ export function draftContext() {
     newId,
     rectName: nextName(state.doc, 'rect', t('feature.rect')),
     pushPullName: nextName(state.doc, 'pushpull', t('feature.pushpull')),
+    polylineName: nextName(state.doc, 'polyline', t('feature.polyline')),
+    circleName: nextName(state.doc, 'circle', t('feature.circle')),
   };
 }
 
 /** Preview document while dragging; same function that is used for commit. */
 export function previewDoc(s: AppState = state): FormaDocument {
   if (!s.draft) return s.doc;
-  return applyDraft(s.doc, s.draft, { newId: () => 'preview', rectName: '', pushPullName: '' }) ?? s.doc;
+  return applyDraft(s.doc, s.draft, { newId: () => 'preview', rectName: '', pushPullName: '', polylineName: '', circleName: '' }) ?? s.doc;
 }
 
 export function cancelDraft() {
@@ -183,38 +186,81 @@ export function cancelDraft() {
 }
 
 /**
- * Finishes the current drag. `typed` is optional keyboard input such as "4;3" or "2,5".
+ * Finishes the current interaction. `typed` is optional keyboard input such as "4;3" or "2,5".
+ * For polylines, typed input adds a segment of that length and keeps drawing.
  * Returns false if the input was invalid.
  */
 export function finishDraft(typed?: string): boolean {
   let draft = state.draft;
   if (!draft) return false;
-  if (typed !== undefined && typed.trim() !== '') {
+  const hasTyped = typed !== undefined && typed.trim() !== '';
+  if (hasTyped) {
     if (draft.kind === 'rect') {
-      const dims = parseDims(typed, state.displayUnit);
+      const dims = parseDims(typed!, state.displayUnit);
       if (!dims || dims.some((d) => d <= 0)) {
         toast(t('props.invalid'), 'error');
         return false;
       }
       draft = rectWithTypedSize(draft, dims);
     } else {
-      const v = parseLength(typed, state.displayUnit);
-      if (v === null) {
+      const v = parseLength(typed!, state.displayUnit);
+      if (v === null || (draft.kind !== 'pushpull' && v <= 0)) {
         toast(t('props.invalid'), 'error');
         return false;
       }
-      draft = { ...draft, delta: v };
+      if (draft.kind === 'polyline') {
+        const last = draft.points[draft.points.length - 1];
+        const p = pointAtDistance(last, draft.cursor, v);
+        setState({ draft: { ...draft, points: [...draft.points, p], cursor: p } });
+        return true;
+      }
+      if (draft.kind === 'circle') draft = { ...draft, edge: pointAtDistance(draft.center, draft.edge, v) };
+      else draft = { ...draft, delta: v };
     }
+  } else if (draft.kind === 'polyline') {
+    draft = { ...draft, cursor: null };
   }
   const result = applyDraft(state.doc, draft, draftContext());
   if (!result) {
+    if (draft.kind === 'polyline') {
+      cancelDraft();
+      return true;
+    }
     toast(t('toast.invalidSize'), 'error');
     return false;
   }
   const added = result.features.length > state.doc.features.length ? result.features[result.features.length - 1] : null;
-  const keepTool = draft.kind === 'rect' ? 'rect' : 'pushpull';
+  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind;
   commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection });
   return true;
+}
+
+/** Click with the line tool: start, add a point, close on the start point, or finish on a double click. */
+export function addPolylinePoint(p: Vec2) {
+  const d = state.draft;
+  if (!d || d.kind !== 'polyline') {
+    setState({ draft: { kind: 'polyline', points: [p], cursor: p }, hint: 'hint.line.next' });
+    return;
+  }
+  const last = d.points[d.points.length - 1];
+  if (d.points.length >= 3 && dist(p, d.points[0]) < MIN_SIZE) {
+    setState({ draft: { ...d, closed: true, cursor: null } });
+    finishDraft();
+    return;
+  }
+  if (dist(p, last) < MIN_SIZE) {
+    // same point twice = double click → finish open polyline
+    if (d.points.length >= 2) finishDraft();
+    return;
+  }
+  setState({ draft: { ...d, points: [...d.points, p], cursor: p } });
+}
+
+/** Escape: keep what was drawn with the line tool, cancel everything else. */
+export function escapeDraft() {
+  const d = state.draft;
+  if (d?.kind === 'polyline' && d.points.length >= 2) finishDraft();
+  else cancelDraft();
 }
 
 /** Edit a parameter from the properties panel or the timeline. */

@@ -44,7 +44,9 @@ const view = (v: ViewName) => () => viewport?.setView(v);
 
 export const commands: Command[] = [
   { id: 'tool.select', title: 'tool.select', keywords: 'select auswahl pointer zeiger', shortcut: 'V', run: () => store.setTool('select') },
+  { id: 'tool.line', title: 'tool.line', keywords: 'line linie polylinie polyline linienzug strecke zeichnen pline', shortcut: 'L', run: () => store.setTool('line') },
   { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
+  { id: 'tool.circle', title: 'tool.circle', keywords: 'circle kreis rund radius', shortcut: 'C', run: () => store.setTool('circle') },
   { id: 'tool.pushpull', title: 'tool.pushpull', keywords: 'extrude extrudieren austragung linear aushebung push pull ziehen pad boss höhe', shortcut: 'P', run: () => store.setTool('pushpull') },
   { id: 'undo', title: 'cmd.undo', keywords: 'undo rückgängig zurück', shortcut: 'Ctrl+Z', run: store.undo },
   { id: 'redo', title: 'cmd.redo', keywords: 'redo wiederherstellen vor', shortcut: 'Ctrl+Shift+Z', run: store.redo },

@@ -25,7 +25,7 @@ describe('store: rectangle → push/pull → edit → undo/redo', () => {
     expect(s.selection).toEqual([rect.id]);
 
     store.setTool('pushpull');
-    store.setState({ draft: { kind: 'pushpull', rectId: rect.id, face: 'sketch', delta: 0 } });
+    store.setState({ draft: { kind: 'pushpull', targetId: rect.id, face: 'sketch', delta: 0 } });
     expect(store.finishDraft('2,5')).toBe(true);
     s = store.getState();
     const pp = s.doc.features[1];
@@ -54,7 +54,7 @@ describe('store: rectangle → push/pull → edit → undo/redo', () => {
     store.setState({ draft: { kind: 'rect', start: { x: 0, y: 0 }, end: { x: 2, y: 2 } } });
     store.finishDraft();
     const rectId = store.getState().doc.features[0].id;
-    store.setState({ draft: { kind: 'pushpull', rectId, face: 'sketch', delta: 1 } });
+    store.setState({ draft: { kind: 'pushpull', targetId: rectId, face: 'sketch', delta: 1 } });
     store.finishDraft();
     store.select(rectId);
     store.deleteSelection();
@@ -67,5 +67,36 @@ describe('store: rectangle → push/pull → edit → undo/redo', () => {
     store.setState({ draft: { kind: 'rect', start: { x: 0, y: 0 }, end: { x: 2, y: 2 } } });
     expect(store.previewDoc().features).toHaveLength(1);
     expect(store.getState().doc.features).toHaveLength(0);
+  });
+});
+
+describe('store: line tool', () => {
+  it('adds points, takes typed lengths and closes on the start point', () => {
+    store.setTool('line');
+    store.addPolylinePoint({ x: 0, y: 0 });
+    const d0 = store.getState().draft!;
+    if (d0.kind === 'polyline') store.setState({ draft: { ...d0, cursor: { x: 1, y: 0 } } });
+    expect(store.finishDraft('4')).toBe(true); // typed length adds a point, keeps drawing
+    const d = store.getState().draft;
+    expect(d?.kind).toBe('polyline');
+    store.addPolylinePoint({ x: 4, y: 3 });
+    store.addPolylinePoint({ x: 0, y: 0 }); // start point → close
+    const f = store.getState().doc.features[0];
+    expect(f).toMatchObject({ type: 'polyline', closed: true, name: 'Linienzug 1' });
+    expect(f.type === 'polyline' && f.points).toEqual([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }]);
+    expect(store.getState().draft).toBeNull();
+  });
+
+  it('Escape keeps an open polyline with at least two points', () => {
+    store.addPolylinePoint({ x: 0, y: 0 });
+    store.addPolylinePoint({ x: 2, y: 0 });
+    store.escapeDraft();
+    expect(store.getState().doc.features[0]).toMatchObject({ type: 'polyline', closed: false });
+  });
+
+  it('circle with typed radius', () => {
+    store.setState({ draft: { kind: 'circle', center: { x: 0, y: 0 }, edge: { x: 0.2, y: 0 } } });
+    expect(store.finishDraft('1,5')).toBe(true);
+    expect(store.getState().doc.features[0]).toMatchObject({ type: 'circle', r: 1.5 });
   });
 });

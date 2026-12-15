@@ -8,6 +8,8 @@ const Svg = ({ children }: { children: ReactNode }) => (
 
 export const Icon = {
   select: () => <Svg><path d="M5 3l14 8-6 1.6L10 19z" /></Svg>,
+  line: () => <Svg><path d="M4 18L10 8l5 6 5-9" /><circle cx="4" cy="18" r="1.2" /><circle cx="20" cy="5" r="1.2" /></Svg>,
+  circle: () => <Svg><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="0.8" /></Svg>,
   rect: () => <Svg><rect x="4" y="6" width="16" height="12" rx="1" /></Svg>,
   pushpull: () => <Svg><path d="M4 14l8 4 8-4M4 14l8-4 8 4" /><path d="M12 10V3M9 6l3-3 3 3" /></Svg>,
   undo: () => <Svg><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></Svg>,

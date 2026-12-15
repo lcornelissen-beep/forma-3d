@@ -5,7 +5,7 @@ import { deserialize, serialize } from './persistence';
 import { rebuild } from './rebuild';
 
 let n = 0;
-const ctx = { newId: (p: string) => `${p}${++n}`, rectName: 'Rechteck', pushPullName: 'Push/Pull' };
+const ctx = { newId: (p: string) => `${p}${++n}`, rectName: 'Rechteck', pushPullName: 'Push/Pull', polylineName: 'Linienzug', circleName: 'Kreis' };
 
 function docWithBox(height = 2): FormaDocument {
   const doc = emptyDocument();
@@ -34,28 +34,28 @@ describe('push/pull draft', () => {
   it('extrudes a sketch into a solid', () => {
     const doc = emptyDocument();
     doc.features = [{ id: 'r1', type: 'rect', name: 'R', x: 0, y: 0, w: 4, h: 3 }];
-    const out = applyDraft(doc, { kind: 'pushpull', rectId: 'r1', face: 'sketch', delta: 2.5 }, ctx)!;
+    const out = applyDraft(doc, { kind: 'pushpull', targetId: 'r1', face: 'sketch', delta: 2.5 }, ctx)!;
     const res = rebuild(out);
     expect(res.solids).toHaveLength(1);
-    expect(res.solids[0]).toMatchObject({ y0: 0, y1: 2.5, w: 4, d: 3 });
+    expect(res.solids[0]).toMatchObject({ y0: 0, y1: 2.5, box: { x: 0, z: 0, w: 4, d: 3 } });
     expect(res.sketches).toHaveLength(0);
   });
 
   it('moves the top face to change the height', () => {
-    const out = applyDraft(docWithBox(2), { kind: 'pushpull', rectId: 'r1', face: 'y+', delta: 1 }, ctx)!;
+    const out = applyDraft(docWithBox(2), { kind: 'pushpull', targetId: 'r1', face: 'y+', delta: 1 }, ctx)!;
     expect(rebuild(out).solids[0].y1).toBe(3);
   });
 
   it('moves side faces by changing the sketch', () => {
-    const plusX = applyDraft(docWithBox(), { kind: 'pushpull', rectId: 'r1', face: 'x+', delta: 1 }, ctx)!;
+    const plusX = applyDraft(docWithBox(), { kind: 'pushpull', targetId: 'r1', face: 'x+', delta: 1 }, ctx)!;
     expect(plusX.features[0]).toMatchObject({ x: 0, w: 5 });
-    const minusZ = applyDraft(docWithBox(), { kind: 'pushpull', rectId: 'r1', face: 'z-', delta: 0.5 }, ctx)!;
+    const minusZ = applyDraft(docWithBox(), { kind: 'pushpull', targetId: 'r1', face: 'z-', delta: 0.5 }, ctx)!;
     expect(minusZ.features[0]).toMatchObject({ y: -0.5, h: 3.5 });
   });
 
   it('refuses pushing a face through the body', () => {
-    expect(applyDraft(docWithBox(2), { kind: 'pushpull', rectId: 'r1', face: 'y+', delta: -3 }, ctx)).toBeNull();
-    expect(applyDraft(docWithBox(), { kind: 'pushpull', rectId: 'r1', face: 'x+', delta: -5 }, ctx)).toBeNull();
+    expect(applyDraft(docWithBox(2), { kind: 'pushpull', targetId: 'r1', face: 'y+', delta: -3 }, ctx)).toBeNull();
+    expect(applyDraft(docWithBox(), { kind: 'pushpull', targetId: 'r1', face: 'x+', delta: -5 }, ctx)).toBeNull();
   });
 
   it('knows which cap is movable', () => {

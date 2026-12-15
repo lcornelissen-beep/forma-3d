@@ -16,7 +16,7 @@ export interface RectFeature {
   h: number;
 }
 
-/** Extrudes a rectangle along world Y. Negative distance extrudes downwards. */
+/** Extrudes a closed sketch (rectangle, closed polyline, circle) along world Y. Negative distance extrudes downwards. */
 export interface PushPullFeature {
   id: string;
   type: 'pushpull';
@@ -25,7 +25,31 @@ export interface PushPullFeature {
   distance: number;
 }
 
-export type Feature = RectFeature | PushPullFeature;
+/** Open or closed chain of straight segments on the ground plane. */
+export interface PolylineFeature {
+  id: string;
+  type: 'polyline';
+  name: string;
+  points: Vec2[];
+  closed: boolean;
+}
+
+/** Circle on the ground plane (center in plan coordinates). */
+export interface CircleFeature {
+  id: string;
+  type: 'circle';
+  name: string;
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
+export type Feature = SketchFeature | PushPullFeature;
+
+export function isSketch(f: Feature | undefined): f is SketchFeature {
+  return !!f && f.type !== 'pushpull';
+}
 
 export interface FormaDocument {
   format: 'forma';
@@ -52,9 +76,9 @@ export function findFeature(doc: FormaDocument, id: string): Feature | undefined
   return doc.features.find((f) => f.id === id);
 }
 
-export function pushPullFor(doc: FormaDocument, rectId: string): PushPullFeature | undefined {
+export function pushPullFor(doc: FormaDocument, sketchId: string): PushPullFeature | undefined {
   return doc.features.find(
-    (f): f is PushPullFeature => f.type === 'pushpull' && f.target === rectId,
+    (f): f is PushPullFeature => f.type === 'pushpull' && f.target === sketchId,
   );
 }
 

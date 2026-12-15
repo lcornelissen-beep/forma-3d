@@ -1,28 +1,39 @@
-import type { FormaDocument, RectFeature } from './model';
+import type { FormaDocument, SketchFeature, Vec2 } from './model';
+import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 
 export interface SketchShape {
   id: string;
-  x: number;
-  z: number;
-  w: number;
-  d: number;
+  type: SketchFeature['type'];
+  points: Vec2[];
+  closed: boolean;
+  /** closed, simple and with area → can be filled and extruded */
+  fillable: boolean;
 }
 
 export interface SolidShape {
   /** id of the push/pull feature */
   id: string;
-  rectId: string;
-  x: number;
-  z: number;
-  w: number;
-  d: number;
+  profileId: string;
+  profileType: SketchFeature['type'];
+  outline: Vec2[];
+  /** set for rectangles: allows pushing side faces */
+  box?: { x: number; z: number; w: number; d: number };
   y0: number;
   y1: number;
 }
 
+export type RebuildErrorCode =
+  | 'missing-target'
+  | 'duplicate-target'
+  | 'zero-distance'
+  | 'degenerate-rect'
+  | 'degenerate-circle'
+  | 'open-profile'
+  | 'self-intersecting';
+
 export interface RebuildError {
   featureId: string;
-  code: 'missing-target' | 'duplicate-target' | 'zero-distance' | 'degenerate-rect';
+  code: RebuildErrorCode;
 }
 
 export interface RebuildResult {
@@ -33,46 +44,58 @@ export interface RebuildResult {
 
 /** Turns the feature history into displayable shapes. Never throws. */
 export function rebuild(doc: FormaDocument): RebuildResult {
-  const rects = new Map<string, RectFeature>();
+  const sketches = new Map<string, { f: SketchFeature; shape: SketchShape }>();
   const consumed = new Set<string>();
   const res: RebuildResult = { sketches: [], solids: [], errors: [] };
 
   for (const f of doc.features) {
-    if (f.type === 'rect') {
-      if (!(f.w > 0 && f.h > 0)) {
+    if (f.type !== 'pushpull') {
+      if (f.type === 'rect' && !(f.w > 0 && f.h > 0)) {
         res.errors.push({ featureId: f.id, code: 'degenerate-rect' });
         continue;
       }
-      rects.set(f.id, f);
-    } else {
-      const r = rects.get(f.target);
-      if (!r) {
-        res.errors.push({ featureId: f.id, code: 'missing-target' });
+      if (f.type === 'circle' && !(f.r > 0)) {
+        res.errors.push({ featureId: f.id, code: 'degenerate-circle' });
         continue;
       }
-      if (consumed.has(r.id)) {
-        res.errors.push({ featureId: f.id, code: 'duplicate-target' });
-        continue;
-      }
-      if (Math.abs(f.distance) < 1e-6) {
-        res.errors.push({ featureId: f.id, code: 'zero-distance' });
-        continue;
-      }
-      consumed.add(r.id);
-      res.solids.push({
-        id: f.id,
-        rectId: r.id,
-        x: r.x,
-        z: r.y,
-        w: r.w,
-        d: r.h,
-        y0: Math.min(0, f.distance),
-        y1: Math.max(0, f.distance),
-      });
+      const { points, closed } = outlineOf(f);
+      const fillable = closed && points.length >= 3 && Math.abs(signedArea(points)) > 1e-9 && (f.type !== 'polyline' || isSimplePolygon(points));
+      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable } });
+      continue;
     }
+    const target = sketches.get(f.target);
+    if (!target) {
+      res.errors.push({ featureId: f.id, code: 'missing-target' });
+      continue;
+    }
+    if (!target.shape.closed) {
+      res.errors.push({ featureId: f.id, code: 'open-profile' });
+      continue;
+    }
+    if (!target.shape.fillable) {
+      res.errors.push({ featureId: f.id, code: 'self-intersecting' });
+      continue;
+    }
+    if (consumed.has(f.target)) {
+      res.errors.push({ featureId: f.id, code: 'duplicate-target' });
+      continue;
+    }
+    if (Math.abs(f.distance) < 1e-6) {
+      res.errors.push({ featureId: f.id, code: 'zero-distance' });
+      continue;
+    }
+    consumed.add(f.target);
+    const sk = target.f;
+    res.solids.push({
+      id: f.id,
+      profileId: sk.id,
+      profileType: sk.type,
+      outline: target.shape.points,
+      box: sk.type === 'rect' ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
+      y0: Math.min(0, f.distance),
+      y1: Math.max(0, f.distance),
+    });
   }
-  for (const r of rects.values()) {
-    if (!consumed.has(r.id)) res.sketches.push({ id: r.id, x: r.x, z: r.y, w: r.w, d: r.h });
-  }
+  for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
   return res;
 }

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { commands, runCommand, searchCommands } from '../app/commands';
-import { findFeature, pushPullFor, type Feature } from '../core/model';
+import { findFeature, isSketch, pushPullFor, type Feature } from '../core/model';
+import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
 import { deleteFeature, editFeature, finishDraft, select, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
@@ -10,7 +11,9 @@ import type { MessageKey } from '../i18n';
 
 const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey }[] = [
   { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
+  { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
   { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
+  { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
 ];
 
@@ -40,14 +43,17 @@ export function Toolbar() {
 export function HintBar() {
   const t = useT();
   const { tool, draft, hint, snap } = useStore((s) => s);
-  const key: MessageKey =
-    hint && (hint !== 'hint.pushpull.drag' || draft) && (hint !== 'hint.rect.end' || draft)
-      ? hint
-      : tool === 'select'
-        ? 'hint.select'
-        : tool === 'rect'
-          ? draft ? 'hint.rect.end' : 'hint.rect.start'
-          : draft ? 'hint.pushpull.drag' : 'hint.pushpull.start';
+  const defaults: Record<Tool, [MessageKey, MessageKey]> = {
+    select: ['hint.select', 'hint.select'],
+    line: ['hint.line.start', 'hint.line.next'],
+    rect: ['hint.rect.start', 'hint.rect.end'],
+    circle: ['hint.circle.center', 'hint.circle.edge'],
+    pushpull: ['hint.pushpull.start', 'hint.pushpull.drag'],
+  };
+  const fallback = defaults[tool][draft ? 1 : 0];
+  // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
+  const transient = hint && !Object.values(defaults).some(([a, b]) => a === hint || b === hint);
+  const key: MessageKey = transient && !draft ? hint! : fallback;
   return (
     <div className="hintbar" role="status">
       {snap && tool !== 'select' && <span className="snap-chip">{t(snap.label)}</span>}
@@ -89,13 +95,22 @@ export function MeasureBox() {
 
   if (!draft) return null;
   const fmt = (v: number) => formatLength(v, unit, lang);
-  const live =
-    draft.kind === 'rect'
-      ? `${fmt(Math.abs(draft.end.x - draft.start.x))}; ${fmt(Math.abs(draft.end.y - draft.start.y))}`
-      : fmt(draft.delta);
+  let label: MessageKey = 'measure.pushpull';
+  let live = '';
+  if (draft.kind === 'rect') {
+    label = 'measure.rect';
+    live = `${fmt(Math.abs(draft.end.x - draft.start.x))}; ${fmt(Math.abs(draft.end.y - draft.start.y))}`;
+  } else if (draft.kind === 'polyline') {
+    label = 'measure.length';
+    const last = draft.points[draft.points.length - 1];
+    live = fmt(draft.cursor ? dist(last, draft.cursor) : 0);
+  } else if (draft.kind === 'circle') {
+    label = 'measure.radius';
+    live = fmt(dist(draft.center, draft.edge));
+  } else live = fmt(draft.delta);
   return (
     <div className="measure floating" data-testid="measure-box">
-      <label>{t(draft.kind === 'rect' ? 'measure.rect' : 'measure.pushpull')}</label>
+      <label>{t(label)}</label>
       <div className={`measure-value ${text ? 'typing' : ''}`}>{text || live}</div>
       {!text && <small>{t('measure.placeholder')}</small>}
     </div>
@@ -168,6 +183,8 @@ export function PropertiesPanel() {
   const t = useT();
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
   if (!selection.length) return null;
   if (selection.length > 1)
     return (
@@ -178,8 +195,9 @@ export function PropertiesPanel() {
     );
   const f = findFeature(doc, selection[0]);
   if (!f) return null;
-  const rect = f.type === 'rect' ? f : findFeature(doc, f.target);
-  const pp = f.type === 'pushpull' ? f : rect ? pushPullFor(doc, rect.id) : undefined;
+  const sketch = isSketch(f) ? f : findFeature(doc, f.target);
+  const pp = f.type === 'pushpull' ? f : sketch ? pushPullFor(doc, sketch.id) : undefined;
+  const fmt = (v: number) => formatLength(v, unit, lang);
   return (
     <aside className="panel right floating" data-testid="properties">
       <h2>{t('props.title')}</h2>
@@ -187,14 +205,31 @@ export function PropertiesPanel() {
       {pp && (
         <LengthField testId="prop-distance" label={t('props.distance')} value={pp.distance} onCommit={(v) => editFeature(pp.id, { distance: v })} />
       )}
-      {rect && rect.type === 'rect' && (
+      {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
+      {sketch?.type === 'rect' && (
         <>
-          <div className="section-label">{t('props.sketch')}: {rect.name}</div>
-          <LengthField testId="prop-w" label={t('props.w')} value={rect.w} onCommit={(v) => editFeature(rect.id, { w: v })} />
-          <LengthField testId="prop-h" label={t('props.h')} value={rect.h} onCommit={(v) => editFeature(rect.id, { h: v })} />
-          <LengthField label={t('props.x')} value={rect.x} onCommit={(v) => editFeature(rect.id, { x: v })} />
-          <LengthField label={t('props.y')} value={rect.y} onCommit={(v) => editFeature(rect.id, { y: v })} />
+          <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} onCommit={(v) => editFeature(sketch.id, { w: v })} />
+          <LengthField testId="prop-h" label={t('props.h')} value={sketch.h} onCommit={(v) => editFeature(sketch.id, { h: v })} />
+          <LengthField label={t('props.x')} value={sketch.x} onCommit={(v) => editFeature(sketch.id, { x: v })} />
+          <LengthField label={t('props.y')} value={sketch.y} onCommit={(v) => editFeature(sketch.id, { y: v })} />
         </>
+      )}
+      {sketch?.type === 'circle' && (
+        <>
+          <LengthField testId="prop-r" label={t('props.r')} value={sketch.r} onCommit={(v) => editFeature(sketch.id, { r: v })} />
+          <LengthField label={t('props.cx')} value={sketch.cx} onCommit={(v) => editFeature(sketch.id, { cx: v })} />
+          <LengthField label={t('props.cy')} value={sketch.cy} onCommit={(v) => editFeature(sketch.id, { cy: v })} />
+        </>
+      )}
+      {sketch?.type === 'polyline' && (
+        <dl className="readonly">
+          <dt>{t('props.points')}</dt>
+          <dd>{sketch.points.length}</dd>
+          <dt>{t('props.length')}</dt>
+          <dd>{fmt(polylineLength(sketch.points, sketch.closed))}</dd>
+          <dt>{t('props.closed')}</dt>
+          <dd>{t(sketch.closed ? 'props.closed' : 'props.open')}</dd>
+        </dl>
       )}
     </aside>
   );
@@ -214,14 +249,20 @@ export function HistoryPanel() {
       <ol className="history">
         {doc.features.map((f) => {
           const err = errors.get(f.id);
+          const fmt = (v: number) => formatLength(v, unit, lang);
           const summary =
             f.type === 'rect'
-              ? `${formatLength(f.w, unit, lang)} × ${formatLength(f.h, unit, lang)}`
-              : formatLength(f.distance, unit, lang);
+              ? `${fmt(f.w)} × ${fmt(f.h)}`
+              : f.type === 'circle'
+                ? `r ${fmt(f.r)}`
+                : f.type === 'polyline'
+                  ? fmt(polylineLength(f.points, f.closed))
+                  : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
-                {f.type === 'rect' ? <Icon.rect /> : <Icon.pushpull />}
+                <FIcon />
                 <span className="history-name">{f.name}</span>
                 <span className="history-summary">{summary}</span>
                 {err && <span className="history-warn"><Icon.warn /></span>}

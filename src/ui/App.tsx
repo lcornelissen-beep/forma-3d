@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { registerViewport, runCommand } from '../app/commands';
-import { cancelDraft, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { escapeDraft, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { Icon } from './icons';
 import { CommandPalette, HelpDialog, HintBar, HistoryPanel, MeasureBox, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
@@ -95,7 +95,7 @@ function useShortcuts() {
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
         if (inField) return;
-        if (s.draft) return cancelDraft();
+        if (s.draft) return escapeDraft();
         if (s.tool !== 'select') return setTool('select');
         return setState({ selection: [] });
       }
@@ -123,6 +123,8 @@ function useShortcuts() {
       if (mod || e.altKey || s.draft) return;
       if (k === 'v') setTool('select');
       else if (k === 'r') setTool('rect');
+      else if (k === 'l') setTool('line');
+      else if (k === 'c') setTool('circle');
       else if (k === 'p') setTool('pushpull');
       else if (k === 'f') runCommand('zoomFit');
       else if (e.key === '?') runCommand('help');
