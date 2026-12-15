@@ -1,0 +1,163 @@
+import { useEffect, useRef } from 'react';
+import { registerViewport, runCommand } from '../app/commands';
+import { cancelDraft, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { Viewport, type ViewName } from '../viewport/Viewport';
+import { Icon } from './icons';
+import { CommandPalette, HelpDialog, HintBar, HistoryPanel, MeasureBox, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
+import { useT } from './useT';
+
+function ViewportHost() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const v = new Viewport(ref.current);
+    registerViewport(v);
+    return () => {
+      registerViewport(null);
+      v.dispose();
+    };
+  }, []);
+  return <div className="viewport" ref={ref} />;
+}
+
+function TopBar() {
+  const t = useT();
+  const theme = useStore((s) => s.theme);
+  const name = useStore((s) => s.doc.name);
+  const unit = useStore((s) => s.displayUnit);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  return (
+    <header className="topbar floating">
+      <div className="brand">
+        <Icon.cube />
+        <span>FORMA</span>
+      </div>
+      <input
+        className="docname"
+        aria-label="Projektname"
+        defaultValue={name}
+        key={name}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          if (v && v !== name) commit({ ...getState().doc, name: v });
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+      <div className="sep" />
+      <button className="icon-btn" onClick={() => runCommand('open')} title={`${t('cmd.open')} (Ctrl+O)`}><Icon.open /></button>
+      <button className="icon-btn" onClick={() => runCommand('save')} title={`${t('cmd.save')} (Ctrl+S)`}><Icon.save /></button>
+      <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} data-testid="undo"><Icon.undo /></button>
+      <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`}><Icon.redo /></button>
+      <div className="sep" />
+      <button className="search-btn" onClick={() => setState({ paletteOpen: true })} data-testid="open-palette">
+        <Icon.search />
+        <span>{t('top.commands')}</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <button className="chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
+      <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
+      <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')}><Icon.help /></button>
+    </header>
+  );
+}
+
+function ViewButtons() {
+  const t = useT();
+  const views: { id: ViewName; label: string; cmd: string }[] = [
+    { id: 'top', label: t('cmd.viewTop').split(': ')[1] ?? 'Top', cmd: 'view.top' },
+    { id: 'front', label: t('cmd.viewFront').split(': ')[1] ?? 'Front', cmd: 'view.front' },
+    { id: 'right', label: t('cmd.viewRight').split(': ')[1] ?? 'Right', cmd: 'view.right' },
+    { id: 'iso', label: 'Iso', cmd: 'view.iso' },
+  ];
+  return (
+    <div className="viewbuttons floating">
+      {views.map((v) => (
+        <button key={v.id} className="chip" onClick={() => runCommand(v.cmd)}>{v.label}</button>
+      ))}
+      <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`}><Icon.fit /></button>
+    </div>
+  );
+}
+
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = getState();
+      const inField = (e.target as HTMLElement).closest('input, textarea');
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'k') {
+        e.preventDefault();
+        setState({ paletteOpen: !s.paletteOpen });
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
+        if (inField) return;
+        if (s.draft) return cancelDraft();
+        if (s.tool !== 'select') return setTool('select');
+        return setState({ selection: [] });
+      }
+      if (inField || s.paletteOpen) return;
+      if (mod && k === 'z') {
+        e.preventDefault();
+        return e.shiftKey ? redo() : undo();
+      }
+      if (mod && k === 'y') {
+        e.preventDefault();
+        return redo();
+      }
+      if (mod && k === 's') {
+        e.preventDefault();
+        return runCommand('save');
+      }
+      if (mod && k === 'o') {
+        e.preventDefault();
+        return runCommand('open');
+      }
+      if (mod && k === 'a') {
+        e.preventDefault();
+        return runCommand('selectAll');
+      }
+      if (mod || e.altKey || s.draft) return;
+      if (k === 'v') setTool('select');
+      else if (k === 'r') setTool('rect');
+      else if (k === 'p') setTool('pushpull');
+      else if (k === 'f') runCommand('zoomFit');
+      else if (e.key === '?') runCommand('help');
+      else if (e.key === 'Delete' || e.key === 'Backspace') runCommand('delete');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+export function App() {
+  const theme = useStore((s) => s.theme);
+  const lang = useStore((s) => s.lang);
+  useEffect(() => restoreAutosave(), []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.lang = lang;
+  }, [theme, lang]);
+  useShortcuts();
+  return (
+    <div className="app">
+      <ViewportHost />
+      <TopBar />
+      <ViewButtons />
+      <HistoryPanel />
+      <PropertiesPanel />
+      <Tutorial />
+      <div className="bottom">
+        <HintBar />
+        <Toolbar />
+        <MeasureBox />
+      </div>
+      <CommandPalette />
+      <HelpDialog />
+      <ToastView />
+    </div>
+  );
+}

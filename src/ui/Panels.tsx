@@ -1,0 +1,381 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './icons';
+import { useT } from './useT';
+import { commands, runCommand, searchCommands } from '../app/commands';
+import { findFeature, pushPullFor, type Feature } from '../core/model';
+import { rebuild } from '../core/rebuild';
+import { deleteFeature, editFeature, finishDraft, select, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { formatLength, parseLength } from '../core/units';
+import type { MessageKey } from '../i18n';
+
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey }[] = [
+  { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
+  { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
+  { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
+];
+
+export function Toolbar() {
+  const t = useT();
+  const tool = useStore((s) => s.tool);
+  return (
+    <nav className="toolbar floating" aria-label="Werkzeuge">
+      {TOOLS.map((x) => (
+        <button
+          key={x.id}
+          className={`tool ${tool === x.id ? 'active' : ''}`}
+          onClick={() => setTool(x.id)}
+          title={`${t(x.label)} (${x.key})`}
+          aria-pressed={tool === x.id}
+          data-testid={`tool-${x.id}`}
+        >
+          <x.icon />
+          <span className="tool-label">{t(x.label)}</span>
+          <kbd>{x.key}</kbd>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function HintBar() {
+  const t = useT();
+  const { tool, draft, hint, snap } = useStore((s) => s);
+  const key: MessageKey =
+    hint && (hint !== 'hint.pushpull.drag' || draft) && (hint !== 'hint.rect.end' || draft)
+      ? hint
+      : tool === 'select'
+        ? 'hint.select'
+        : tool === 'rect'
+          ? draft ? 'hint.rect.end' : 'hint.rect.start'
+          : draft ? 'hint.pushpull.drag' : 'hint.pushpull.start';
+  return (
+    <div className="hintbar" role="status">
+      {snap && tool !== 'select' && <span className="snap-chip">{t(snap.label)}</span>}
+      <span>{t(key)}</span>
+    </div>
+  );
+}
+
+/** Live dimensions while drawing. Typing anywhere goes here (like SketchUp's measurement box). */
+export function MeasureBox() {
+  const t = useT();
+  const draft = useStore((s) => s.draft);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const [text, setText] = useState('');
+
+  useEffect(() => setText(''), [draft === null]);
+
+  useEffect(() => {
+    if (!draft) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (finishDraft(text)) setText('');
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        setText((v) => v.slice(0, -1));
+      } else if (e.key.length === 1 && /[0-9.,;x×+\-*/=() mc]/i.test(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setText((v) => v + e.key);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [draft, text]);
+
+  if (!draft) return null;
+  const fmt = (v: number) => formatLength(v, unit, lang);
+  const live =
+    draft.kind === 'rect'
+      ? `${fmt(Math.abs(draft.end.x - draft.start.x))}; ${fmt(Math.abs(draft.end.y - draft.start.y))}`
+      : fmt(draft.delta);
+  return (
+    <div className="measure floating" data-testid="measure-box">
+      <label>{t(draft.kind === 'rect' ? 'measure.rect' : 'measure.pushpull')}</label>
+      <div className={`measure-value ${text ? 'typing' : ''}`}>{text || live}</div>
+      {!text && <small>{t('measure.placeholder')}</small>}
+    </div>
+  );
+}
+
+function LengthField({ label, value, onCommit, testId }: { label: string; value: number; onCommit: (v: number) => void; testId?: string }) {
+  const t = useT();
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const shown = editing ?? formatLength(value, unit, lang);
+  const commit = () => {
+    if (editing === null) return;
+    const v = parseLength(editing, unit);
+    if (v === null) {
+      setError(true);
+      return;
+    }
+    setError(false);
+    setEditing(null);
+    if (Math.abs(v - value) > 1e-9) onCommit(v);
+  };
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        data-testid={testId}
+        value={shown}
+        aria-invalid={error}
+        onFocus={(e) => {
+          setEditing(formatLength(value, unit, lang));
+          requestAnimationFrame(() => e.target.select());
+        }}
+        onChange={(e) => setEditing(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') {
+            setEditing(null);
+            setError(false);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      {error && <em className="field-error">{t('props.invalid')}</em>}
+    </label>
+  );
+}
+
+function NameField({ feature }: { feature: Feature }) {
+  const t = useT();
+  const [v, setV] = useState(feature.name);
+  useEffect(() => setV(feature.name), [feature.name]);
+  return (
+    <label className="field">
+      <span>{t('props.name')}</span>
+      <input
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => v.trim() && v !== feature.name && editFeature(feature.id, { name: v.trim() })}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+    </label>
+  );
+}
+
+export function PropertiesPanel() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const selection = useStore((s) => s.selection);
+  if (!selection.length) return null;
+  if (selection.length > 1)
+    return (
+      <aside className="panel right floating">
+        <h2>{t('props.title')}</h2>
+        <p className="muted">{t('props.multi', { n: selection.length })}</p>
+      </aside>
+    );
+  const f = findFeature(doc, selection[0]);
+  if (!f) return null;
+  const rect = f.type === 'rect' ? f : findFeature(doc, f.target);
+  const pp = f.type === 'pushpull' ? f : rect ? pushPullFor(doc, rect.id) : undefined;
+  return (
+    <aside className="panel right floating" data-testid="properties">
+      <h2>{t('props.title')}</h2>
+      <NameField feature={f} />
+      {pp && (
+        <LengthField testId="prop-distance" label={t('props.distance')} value={pp.distance} onCommit={(v) => editFeature(pp.id, { distance: v })} />
+      )}
+      {rect && rect.type === 'rect' && (
+        <>
+          <div className="section-label">{t('props.sketch')}: {rect.name}</div>
+          <LengthField testId="prop-w" label={t('props.w')} value={rect.w} onCommit={(v) => editFeature(rect.id, { w: v })} />
+          <LengthField testId="prop-h" label={t('props.h')} value={rect.h} onCommit={(v) => editFeature(rect.id, { h: v })} />
+          <LengthField label={t('props.x')} value={rect.x} onCommit={(v) => editFeature(rect.id, { x: v })} />
+          <LengthField label={t('props.y')} value={rect.y} onCommit={(v) => editFeature(rect.id, { y: v })} />
+        </>
+      )}
+    </aside>
+  );
+}
+
+export function HistoryPanel() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const selection = useStore((s) => s.selection);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const errors = useMemo(() => new Map(rebuild(doc).errors.map((e) => [e.featureId, e.code])), [doc]);
+  return (
+    <aside className="panel left floating" data-testid="history">
+      <h2>{t('history.title')}</h2>
+      {!doc.features.length && <p className="muted">{t('history.empty')}</p>}
+      <ol className="history">
+        {doc.features.map((f) => {
+          const err = errors.get(f.id);
+          const summary =
+            f.type === 'rect'
+              ? `${formatLength(f.w, unit, lang)} × ${formatLength(f.h, unit, lang)}`
+              : formatLength(f.distance, unit, lang);
+          return (
+            <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
+              <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
+                {f.type === 'rect' ? <Icon.rect /> : <Icon.pushpull />}
+                <span className="history-name">{f.name}</span>
+                <span className="history-summary">{summary}</span>
+                {err && <span className="history-warn"><Icon.warn /></span>}
+              </button>
+              <button className="icon-btn ghost" onClick={() => deleteFeature(f.id)} title={t('history.delete')} aria-label={t('history.delete')}>
+                <Icon.trash />
+              </button>
+              {err && <p className="history-error">{t(`error.${err}`)}</p>}
+            </li>
+          );
+        })}
+      </ol>
+    </aside>
+  );
+}
+
+export function CommandPalette() {
+  const t = useT();
+  const open = useStore((s) => s.paletteOpen);
+  const [q, setQ] = useState('');
+  const [idx, setIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const results = useMemo(() => searchCommands(q, (k) => t(k)), [q, t]);
+  useEffect(() => {
+    if (open) {
+      setQ('');
+      setIdx(0);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [open]);
+  if (!open) return null;
+  const close = () => setState({ paletteOpen: false });
+  const run = (id: string) => {
+    close();
+    runCommand(id);
+  };
+  return (
+    <div className="overlay" onMouseDown={close}>
+      <div className="palette" role="dialog" aria-label={t('top.commands')} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="palette-input">
+          <Icon.search />
+          <input
+            ref={inputRef}
+            data-testid="palette-input"
+            value={q}
+            placeholder={t('cmd.palette.placeholder')}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setIdx(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') setIdx((i) => Math.min(i + 1, results.length - 1));
+              else if (e.key === 'ArrowUp') setIdx((i) => Math.max(i - 1, 0));
+              else if (e.key === 'Enter' && results[idx]) run(results[idx].id);
+              else if (e.key === 'Escape') close();
+              else return;
+              e.preventDefault();
+            }}
+          />
+        </div>
+        <ul className="palette-list">
+          {results.map((c, i) => (
+            <li key={c.id}>
+              <button className={i === idx ? 'active' : ''} onMouseEnter={() => setIdx(i)} onClick={() => run(c.id)}>
+                <span>{t(c.title)}</span>
+                {c.shortcut && <kbd>{c.shortcut}</kbd>}
+              </button>
+            </li>
+          ))}
+          {!results.length && <li className="muted pad">{t('cmd.palette.none')}</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+const TUTORIAL_STEPS = 5;
+
+export function Tutorial() {
+  const t = useT();
+  const step = useStore((s) => s.tutorialStep);
+  const tool = useStore((s) => s.tool);
+  const doc = useStore((s) => s.doc);
+  const edited = useStore((s) => s.editedParameter);
+  useEffect(() => {
+    if (step === null) return;
+    const done = [
+      tool === 'rect',
+      doc.features.some((f) => f.type === 'rect'),
+      doc.features.some((f) => f.type === 'pushpull'),
+      edited,
+    ][step];
+    if (done) setTutorialStep(step + 1);
+  }, [step, tool, doc, edited]);
+  if (step === null) return null;
+  const last = step >= TUTORIAL_STEPS - 1;
+  return (
+    <div className="tutorial floating" data-testid="tutorial">
+      <div className="tutorial-head">
+        <strong>{t('tutorial.title')}</strong>
+        <span className="muted">{t('tutorial.step', { i: step + 1, n: TUTORIAL_STEPS })}</span>
+      </div>
+      <div className="progress"><div style={{ width: `${((step + 1) / TUTORIAL_STEPS) * 100}%` }} /></div>
+      <p>{t(`tutorial.${step + 1}`)}</p>
+      <button className="btn" onClick={() => setTutorialStep(null)}>{t(last ? 'tutorial.done' : 'tutorial.skip')}</button>
+    </div>
+  );
+}
+
+export function HelpDialog() {
+  const t = useT();
+  const open = useStore((s) => s.helpOpen);
+  if (!open) return null;
+  const close = () => setState({ helpOpen: false });
+  return (
+    <div className="overlay" onMouseDown={close}>
+      <div className="dialog" role="dialog" aria-label={t('help.title')} onMouseDown={(e) => e.stopPropagation()}>
+        <h2>{t('help.title')}</h2>
+        <h3>{t('help.input')}</h3>
+        <p>{t('help.inputText')}</p>
+        <h3>{t('help.navigation')}</h3>
+        <p>{t('hint.nav')}</p>
+        <h3>{t('help.shortcuts')}</h3>
+        <ul className="shortcut-list">
+          {[...commands.filter((c) => c.shortcut), { id: 'palette', title: 'top.commands' as MessageKey, shortcut: 'Ctrl+K' }].map((c) => (
+            <li key={c.id}>
+              <span>{t(c.title)}</span>
+              <kbd>{c.shortcut}</kbd>
+            </li>
+          ))}
+        </ul>
+        <div className="dialog-actions">
+          <button className="btn" onClick={() => { close(); setTutorialStep(0); }}>{t('cmd.tutorial')}</button>
+          <button className="btn primary" onClick={close}>{t('help.close')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ToastView() {
+  const toast = useStore((s) => s.toast);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    setVisible(true);
+    const h = setTimeout(() => setVisible(false), toast.kind === 'error' ? 5000 : 2800);
+    return () => clearTimeout(h);
+  }, [toast]);
+  if (!toast || !visible) return null;
+  return (
+    <div className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'} key={toast.id}>
+      {toast.text}
+    </div>
+  );
+}
+

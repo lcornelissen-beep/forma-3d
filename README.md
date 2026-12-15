@@ -1,0 +1,41 @@
+# FORMA
+
+Intuitives 3D-Zeichen-, Konstruktions- und Rendering-Programm im Browser.
+Ziel: die Präzision von SolidWorks/AutoCAD, die Freiheit von Rhino/Plasticity, die Einfachheit von SketchUp/Shapr3D, die Architektur-Intelligenz von Revit und das Rendering von Enscape/Blender – in einem Programm.
+
+> Status: **Phase 1 (Fundament)**. Siehe [docs/roadmap.md](docs/roadmap.md).
+
+## Starten
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # Unit-Tests (Vitest)
+npx playwright test   # End-to-End-Test im Browser
+npm run build      # Produktions-Build
+```
+
+## Was schon geht
+
+- 3D-Ansicht mit unendlichem Raster, Achsen, Schatten, Navigation (Maus, Trackpad), Ansichten Oben/Vorne/Rechts/Iso, „Alles zeigen“
+- **Rechteck** (R) mit Einrasten an Raster, Endpunkten und Ursprung
+- **Push/Pull** (P): Rechteck zu Körper extrudieren, Deckfläche und Seitenflächen ziehen, Einrasten auf gleiche Höhe anderer Körper
+- **Maße tippen** während jeder Aktion: `4;3`, `2,5`, `250 mm`, `1m + 20cm`, `=3/2`
+- **Zeitleiste** (parametrische History) und **Eigenschaften**-Panel: Werte nachträglich ändern
+- Unbegrenztes Rückgängig/Wiederherstellen, Autosave mit Wiederherstellung, Speichern/Öffnen (`.forma`), Export als GLB
+- **Befehlspalette** (Strg+K) mit Synonymen aus anderen Programmen („Austragung“, „Extrude“ → Push/Pull)
+- Hell/Dunkel, Deutsch/Englisch, Einheiten m/cm/mm
+- Interaktives **Tutorial** beim ersten Start, Hilfe mit Tastenkürzeln (?)
+
+## Projektstruktur
+
+```
+src/core/      Datenmodell, History, Einheiten, Store (ohne UI, voll getestet)
+src/viewport/  Three.js-Viewport: Rendering, Picking, Einrasten, Push/Pull-Interaktion
+src/app/       Befehlsregister (Palette, Shortcuts, Buttons nutzen dieselben Befehle)
+src/ui/        React-Oberfläche
+src/styles/    Design-Tokens und Styles
+docs/          Analyse, Design-System, Architektur, Roadmap, Master-Prompt
+.claude/agents Sub-Agenten für Claude Code
+e2e/           Playwright-Tests
+```

@@ -1,0 +1,102 @@
+import type { MessageKey } from '../i18n';
+import { serialize } from '../core/persistence';
+import * as store from '../core/store';
+import type { Viewport, ViewName } from '../viewport/Viewport';
+
+let viewport: Viewport | null = null;
+export function registerViewport(v: Viewport | null) {
+  viewport = v;
+}
+
+export interface Command {
+  id: string;
+  title: MessageKey;
+  /** synonyms from other programs, so users find tools by the name they know */
+  keywords: string;
+  shortcut?: string;
+  run: () => void;
+}
+
+function download(text: string, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function fileBase() {
+  return (store.getState().doc.name || 'forma').replace(/[^\w\-äöüÄÖÜß ]+/g, '').trim() || 'forma';
+}
+
+export function openFileDialog() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.forma,.json,application/json';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (f) store.loadDocumentText(await f.text(), f.name);
+  };
+  input.click();
+}
+
+const view = (v: ViewName) => () => viewport?.setView(v);
+
+export const commands: Command[] = [
+  { id: 'tool.select', title: 'tool.select', keywords: 'select auswahl pointer zeiger', shortcut: 'V', run: () => store.setTool('select') },
+  { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
+  { id: 'tool.pushpull', title: 'tool.pushpull', keywords: 'extrude extrudieren austragung linear aushebung push pull ziehen pad boss höhe', shortcut: 'P', run: () => store.setTool('pushpull') },
+  { id: 'undo', title: 'cmd.undo', keywords: 'undo rückgängig zurück', shortcut: 'Ctrl+Z', run: store.undo },
+  { id: 'redo', title: 'cmd.redo', keywords: 'redo wiederherstellen vor', shortcut: 'Ctrl+Shift+Z', run: store.redo },
+  { id: 'delete', title: 'cmd.delete', keywords: 'delete löschen entfernen erase', shortcut: 'Entf', run: store.deleteSelection },
+  { id: 'selectAll', title: 'cmd.selectAll', keywords: 'select all alles', shortcut: 'Ctrl+A', run: store.selectAll },
+  { id: 'view.top', title: 'cmd.viewTop', keywords: 'top oben draufsicht grundriss plan', run: view('top') },
+  { id: 'view.front', title: 'cmd.viewFront', keywords: 'front vorne vorderansicht', run: view('front') },
+  { id: 'view.right', title: 'cmd.viewRight', keywords: 'right rechts seitenansicht', run: view('right') },
+  { id: 'view.iso', title: 'cmd.viewIso', keywords: 'iso isometrisch perspektive home', run: view('iso') },
+  { id: 'zoomFit', title: 'cmd.zoomFit', keywords: 'zoom fit extents alles zeigen einpassen', shortcut: 'F', run: () => viewport?.zoomToFit() },
+  { id: 'new', title: 'cmd.new', keywords: 'new neu leeren', run: () => { if (confirm(store.t('confirm.new'))) store.newProject(); } },
+  { id: 'open', title: 'cmd.open', keywords: 'open öffnen laden import', shortcut: 'Ctrl+O', run: openFileDialog },
+  {
+    id: 'save', title: 'cmd.save', keywords: 'save speichern sichern download', shortcut: 'Ctrl+S',
+    run: () => {
+      const name = `${fileBase()}.forma`;
+      download(serialize(store.getState().doc), name);
+      store.toast(store.t('toast.saved', { name }));
+    },
+  },
+  {
+    id: 'exportGlb', title: 'cmd.exportGlb', keywords: 'export glb gltf 3d ar',
+    run: () => {
+      viewport?.exportGlb(`${fileBase()}.glb`);
+      store.toast(store.t('toast.exported'));
+    },
+  },
+  { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
+  { id: 'lang', title: 'cmd.lang', keywords: 'language sprache english deutsch', run: () => store.setLang(store.getState().lang === 'de' ? 'en' : 'de') },
+  { id: 'units', title: 'cmd.units', keywords: 'units einheit meter millimeter zentimeter', run: store.cycleUnit },
+  { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
+  { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
+];
+
+export function runCommand(id: string) {
+  commands.find((c) => c.id === id)?.run();
+}
+
+/** Simple ranked search over title + synonyms. */
+export function searchCommands(query: string, translate: (k: MessageKey) => string): Command[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return commands;
+  const words = q.split(/\s+/);
+  return commands
+    .map((c) => {
+      const title = translate(c.title).toLowerCase();
+      const hay = `${title} ${c.keywords}`;
+      if (!words.every((w) => hay.includes(w))) return null;
+      const score = title.startsWith(q) ? 0 : title.includes(q) ? 1 : 2;
+      return { c, score };
+    })
+    .filter((x): x is { c: Command; score: number } => x !== null)
+    .sort((a, b) => a.score - b.score)
+    .map((x) => x.c);
+}

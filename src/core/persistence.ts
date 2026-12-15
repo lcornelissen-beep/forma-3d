@@ -1,0 +1,36 @@
+import type { Feature, FormaDocument } from './model';
+
+export const AUTOSAVE_KEY = 'forma.autosave.v1';
+
+export function serialize(doc: FormaDocument): string {
+  return JSON.stringify(doc, null, 2);
+}
+
+function isNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function validFeature(f: unknown): f is Feature {
+  if (!f || typeof f !== 'object') return false;
+  const o = f as Record<string, unknown>;
+  if (typeof o.id !== 'string' || typeof o.name !== 'string') return false;
+  if (o.type === 'rect') return isNum(o.x) && isNum(o.y) && isNum(o.w) && isNum(o.h);
+  if (o.type === 'pushpull') return typeof o.target === 'string' && isNum(o.distance);
+  return false;
+}
+
+/** Parses a .forma file. Throws an Error whose message is an i18n key. */
+export function deserialize(text: string): FormaDocument {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('error.file.notJson');
+  }
+  const o = data as Partial<FormaDocument> | null;
+  if (!o || o.format !== 'forma') throw new Error('error.file.notForma');
+  if (o.version !== 1) throw new Error('error.file.version');
+  if (!Array.isArray(o.features) || !o.features.every(validFeature)) throw new Error('error.file.corrupt');
+  const units = o.units === 'mm' || o.units === 'cm' || o.units === 'm' ? o.units : 'm';
+  return { format: 'forma', version: 1, name: typeof o.name === 'string' ? o.name : 'Unbenannt', units, features: o.features };
+}
