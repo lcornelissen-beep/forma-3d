@@ -17,7 +17,8 @@
 | 4a | Wand-Werkzeug (W) mit Stärke, Höhe, Lage zur Achse, geschlossene Räume; Türen (D) und Fenster (N) als Öffnungen per Klick | ✅ |
 | 4b | Geschosse (Höhe, aktives Geschoss, nur aktives zeigen, Höhenänderung verschiebt darüberliegende), Bodenplatte und Decke für Räume | ✅ |
 | 4c | Dach auf Raum (Sattel-, Pult-, Flachdach mit Neigung, Überstand, Giebelwänden), gerade Treppe (T) mit Schrittmaß-Prüfung, Grundriss je Geschoss als SVG 1:100 mit Türaufschlag, Fenstern, Treppe, Raumfläche, Gesamtmaßen | ✅ |
-| 4d | Schnitte, Ansichten, IFC-Export, Treppen mit Podest/gewendelt, Dächer für L-Grundrisse | später |
+| 4d | Live-Schnittebene (waagerecht/senkrecht, dunkle Schnittflächen), IFC4-Export (Wände, Decken, Dächer, Treppen, Türen, Fenster, Geschosse) | ✅ |
+| 4e | Ansichten/Schnitte als SVG-Plan, Treppen mit Podest/gewendelt, Dächer für L-Grundrisse, IFC-Import | später |
 | 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
 | 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
 | 5c | Kamerafahrten als Video, HDR-Umgebungen, Entrauschen | später |
@@ -31,9 +32,8 @@
 ## Nächste konkrete Schritte
 
 1. 6c: Unterteilungsflächen (SubD) für organische Formen
-2. 4d: Schnitte und Ansichten als SVG, IFC-Export
-3. 5c: Kamerafahrten als Video
-4. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
+2. 5c: Kamerafahrten als Video
+3. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
 
 ## Technik Phase 3a
 
@@ -107,3 +107,9 @@
 - `FilletFeature.edges = 'picked'` mit `points`: Weltpunkte auf den gewählten Kanten. Der Kern sucht die Kanten mit `withinDistance(0.01, Punkt)` und verrundet sie nach Aussparungen und Booleans, damit auch deren Kanten wählbar sind.
 - Viewport: im Kantenmodus (`edgePick`) trifft der Strahl die Kantenlinien des Körpers (Kern-Kanten oder EdgesGeometry), die Kante leuchtet gelb, Klick ohne Ziehen schaltet sie um; Ziehen dreht weiterhin die Ansicht.
 - `window.__forma.project(x, y, z)` liefert Bildschirmkoordinaten für E2E-Tests.
+
+## Technik Phase 4d
+
+- `src/io/ifc.ts`: IFC4 ReferenceView, von Hand geschriebenes STEP-Format. Jeder Körper geht mit seinem exakten Kern-Netz als `IfcTriangulatedFaceSet` hinaus und wird nach Herkunft klassifiziert (Wand, Giebel → IfcWall, Platte → IfcSlab, Dach, Treppe, sonst IfcBuildingElementProxy). Türen/Fenster als Quader mit Gesamtmaßen. Geschosse mit Höhe, Elemente per `IfcRelContainedInSpatialStructure`.
+- Test liest die Datei mit `web-ifc` (nur Dev-Abhängigkeit, MPL-2.0) zurück und zählt Elementtypen und Geometrien.
+- Schnitt: `renderer.clippingPlanes` mit einer Ebene; jede Körperfläche bekommt eine Rückseiten-Kopie in Dunkel, die als Schnittfläche sichtbar wird.

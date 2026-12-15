@@ -59,6 +59,8 @@ export interface AppState {
   splineMode: boolean;
   /** fillet id whose single edges are being picked in the viewport */
   edgePick: string | null;
+  /** section plane: horizontal at height (y) or vertical along x / plan y (z); keeps the part below / before it */
+  section: { axis: 'x' | 'y' | 'z'; pos: number } | null;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
   /** storey new drawings start on */
@@ -111,6 +113,7 @@ export function createInitialState(): AppState {
     wallMode: false,
     splineMode: false,
     edgePick: null,
+    section: null,
     wallDefaults: { thickness: 0.24, height: 2.55 },
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,

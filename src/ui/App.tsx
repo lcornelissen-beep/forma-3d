@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { rebuild } from '../core/rebuild';
 import { registerViewport, runCommand } from '../app/commands';
-import { escapeDraft, setPhoto, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { activeElevation, escapeDraft, setPhoto, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
@@ -79,6 +80,7 @@ function ViewButtons() {
         <button key={v.id} className="chip" onClick={() => runCommand(v.cmd)}>{v.label}</button>
       ))}
       <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`}><Icon.fit /></button>
+      <SectionControl />
       <SunControl />
       <PhotoToggle />
     </div>
@@ -105,6 +107,58 @@ function PhotoBar() {
       <span>{p.compiling && p.samples === 0 ? t('photo.preparing') : t('photo.samples', { n: p.samples })}</span>
       <button className="chip" onClick={() => runCommand('exportImage')} data-testid="photo-save">{t('photo.save')}</button>
       <button className="chip" onClick={() => setPhoto(false)} data-testid="photo-exit">{t('photo.exit')}</button>
+    </div>
+  );
+}
+
+/** Live section: cut the model horizontally (plan view) or vertically (sections). */
+function SectionControl() {
+  const t = useT();
+  const section = useStore((s) => s.section);
+  const doc = useStore((s) => s.doc);
+  const [open, setOpen] = useState(false);
+  const bounds = useMemo(() => {
+    const solids = rebuild(doc).solids;
+    if (!solids.length) return { x: [-5, 5], y: [0, 3], z: [-5, 5] } as Record<'x' | 'y' | 'z', [number, number]>;
+    const xs = solids.flatMap((s) => s.outline.map((p) => p.x));
+    const zs = solids.flatMap((s) => s.outline.map((p) => p.y));
+    return {
+      x: [Math.min(...xs), Math.max(...xs)],
+      y: [Math.min(...solids.map((s) => s.y0)), Math.max(...solids.map((s) => s.y1))],
+      z: [Math.min(...zs), Math.max(...zs)],
+    } as Record<'x' | 'y' | 'z', [number, number]>;
+  }, [doc]);
+  const start = (axis: 'x' | 'y' | 'z') => {
+    const [a, b] = bounds[axis];
+    const pos = axis === 'y' ? Math.min(b, activeElevation() + 1) : (a + b) / 2;
+    setState({ section: { axis, pos: Math.round(pos * 100) / 100 } });
+  };
+  return (
+    <div className="sun-control">
+      <button className={`icon-btn ${section ? 'on' : ''}`} onClick={() => setOpen(!open)} title={t('section.title')} aria-label={t('section.title')} aria-expanded={open} data-testid="section-toggle">
+        <Icon.section />
+      </button>
+      {open && (
+        <div className="sun-pop floating" data-testid="section-panel">
+          <label className="check">
+            <input type="checkbox" checked={!!section} onChange={(e) => (e.target.checked ? start('y') : setState({ section: null }))} data-testid="section-enable" />
+            {t('section.enable')}
+          </label>
+          {section && (
+            <>
+              <div className="chips" role="group">
+                {(['y', 'x', 'z'] as const).map((a) => (
+                  <button key={a} className={`chip ${section.axis === a ? 'on' : ''}`} onClick={() => start(a)} data-testid={`section-axis-${a}`}>{t(`section.axis.${a}`)}</button>
+                ))}
+              </div>
+              <label className="sun-slider">
+                <span>{t('section.position')} {section.pos.toFixed(2).replace('.', ',')} m</span>
+                <input type="range" min={bounds[section.axis][0]} max={bounds[section.axis][1]} step={0.01} value={section.pos} onChange={(e) => setState({ section: { ...section, pos: Number(e.target.value) } })} data-testid="section-pos" />
+              </label>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

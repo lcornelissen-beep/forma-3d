@@ -135,6 +135,7 @@ export class Viewport {
   private photo: PhotoRenderer | null = null;
   /** highlighted edge while picking single edges for a fillet */
   private edgeMarks = new THREE.Group();
+  private capMaterial = new THREE.MeshBasicMaterial({ color: 0x33302c, side: THREE.BackSide });
   private edgeHover = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false }));
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
@@ -286,6 +287,13 @@ export class Viewport {
       this.dimLayer.style.display = s.photo ? 'none' : '';
       this.renderer.domElement.toggleAttribute('data-photo', s.photo);
     }
+    if (force || s.section !== this.last.section) {
+      const sec = s.section;
+      const normal = !sec ? null : sec.axis === 'y' ? new THREE.Vector3(0, -1, 0) : sec.axis === 'x' ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, -1);
+      this.renderer.clippingPlanes = sec && normal ? [new THREE.Plane(normal, sec.pos)] : [];
+      this.renderer.domElement.setAttribute('data-section', sec ? `${sec.axis}:${sec.pos.toFixed(2)}` : '');
+      if (!!sec !== !!this.last.section) this.buildModel(s);
+    }
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip') this.controls.enabled = true;
@@ -293,7 +301,7 @@ export class Viewport {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section };
   }
 
   /**
@@ -591,6 +599,14 @@ export class Viewport {
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
       if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
+      // with a section plane, back faces show as dark cut surfaces
+      if (s.section)
+        for (const o of objs)
+          if (o instanceof THREE.Mesh && o.userData.kind === 'solid') {
+            const cap = new THREE.Mesh(o.geometry, this.capMaterial);
+            cap.raycast = () => {};
+            o.add(cap);
+          }
       if (layers.locked.has(solid.profileId)) for (const o of objs) o.traverse((c) => (c.userData = { ...c.userData, locked: true }));
       this.model.add(...objs);
     }

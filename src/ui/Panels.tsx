@@ -725,6 +725,7 @@ function StoreysSection() {
       <h3>
         {t('storey.title')}
         <span className="h3-actions">
+          <button className="icon-btn ghost small-text" onClick={() => runCommand('exportIfc')} title={t('cmd.exportIfc')} aria-label={t('cmd.exportIfc')} data-testid="export-ifc">IFC</button>
           <button className="icon-btn ghost" onClick={() => runCommand('exportPlan')} title={t('cmd.exportPlan')} aria-label={t('cmd.exportPlan')} data-testid="storey-plan"><Icon.plan /></button>
           <button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>
         </span>
@@ -997,6 +998,8 @@ export function HelpDialog() {
         <p>{t('help.archText')}</p>
         <h3>{t('help.render')}</h3>
         <p>{t('help.renderText')}</p>
+        <h3>{t('help.section')}</h3>
+        <p>{t('help.sectionText')}</p>
         <h3>{t('help.freeform')}</h3>
         <p>{t('help.freeformText')}</p>
         <h3>{t('help.spline')}</h3>

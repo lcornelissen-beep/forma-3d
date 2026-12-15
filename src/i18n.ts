@@ -414,6 +414,16 @@ const de = {
   'props.pickDone': 'Fertig',
   'props.pickClear': 'Auswahl leeren',
   'props.pickHint': 'Klicke Kanten am Körper an (gelb hervorgehoben). Nochmal klicken entfernt sie. Esc beendet.',
+  'cmd.exportIfc': 'IFC exportieren (BIM für Revit, ArchiCAD, Allplan …)',
+  'section.title': 'Schnitt durch das Modell',
+  'section.enable': 'Schnitt anzeigen',
+  'section.axis.y': 'Waagerecht',
+  'section.axis.x': 'Ost–West',
+  'section.axis.z': 'Nord–Süd',
+  'section.position': 'Lage',
+  'cmd.section': 'Schnitt ein/aus',
+  'help.section': 'Schnitt und IFC',
+  'help.sectionText': 'Das Schnitt-Symbol oben rechts schneidet das Modell waagerecht (Grundriss-Blick) oder senkrecht; mit dem Regler verschiebst du die Schnittebene, Schnittflächen erscheinen dunkel. „IFC“ bei den Geschossen exportiert das Modell für Revit, ArchiCAD, Allplan und andere BIM-Programme: Wände, Decken, Dächer, Treppen, Türen und Fenster mit Geschossen.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -832,6 +842,16 @@ const en: Record<MessageKey, string> = {
   'props.pickDone': 'Done',
   'props.pickClear': 'Clear',
   'props.pickHint': 'Click edges on the body (highlighted in yellow). Click again to remove. Esc finishes.',
+  'cmd.exportIfc': 'Export IFC (BIM for Revit, ArchiCAD, Allplan …)',
+  'section.title': 'Section through the model',
+  'section.enable': 'Show section',
+  'section.axis.y': 'Horizontal',
+  'section.axis.x': 'East–west',
+  'section.axis.z': 'North–south',
+  'section.position': 'Position',
+  'cmd.section': 'Section on/off',
+  'help.section': 'Section and IFC',
+  'help.sectionText': 'The section icon at the top right cuts the model horizontally (plan view) or vertically; the slider moves the cutting plane, cut faces appear dark. "IFC" next to the storeys exports the model for Revit, ArchiCAD, Allplan and other BIM programs: walls, slabs, roofs, stairs, doors and windows with storeys.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

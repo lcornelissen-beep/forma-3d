@@ -86,6 +86,15 @@ class KernelClient {
     this.pump();
   }
 
+  /** Exact mesh of a body, computed now if it is not cached yet. */
+  async meshNow(spec: BodySpec): Promise<BodyResult> {
+    const key = specKey(spec);
+    const hit = this.cache.get(key);
+    if (hit) return hit;
+    const res = await this.send<BodyResult>({ type: 'mesh', key, spec });
+    return res;
+  }
+
   export(specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
     return this.send<ArrayBuffer>({ type: 'export', specs, format });
   }

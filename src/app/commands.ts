@@ -4,6 +4,10 @@ import * as store from '../core/store';
 import { allBodySpecs } from '../kernel/spec';
 import { exportDxf } from '../io/dxf';
 import { exportPlanSvg } from '../io/plan';
+import { exportIfc } from '../io/ifc';
+import { bodySpec } from '../kernel/spec';
+import { rebuild } from '../core/rebuild';
+import type { MeshData } from '../kernel/occ';
 import { storeysOf } from '../core/model';
 import { formatLength } from '../core/units';
 import { kernel } from '../kernel/client';
@@ -47,6 +51,29 @@ export function openFileDialog() {
     } else store.loadDocumentText(await f.text(), f.name);
   };
   input.click();
+}
+
+async function exportIfcFile() {
+  const doc = store.getState().doc;
+  const solids = rebuild(doc).solids;
+  if (!solids.length) {
+    store.toast(store.t('toast.exportEmpty'), 'error');
+    return;
+  }
+  store.toast(store.t('toast.exportingCad'));
+  try {
+    const meshes = new Map<string, MeshData>();
+    for (const s of solids) {
+      const spec = bodySpec(doc, s);
+      const res = spec ? await kernel.meshNow(spec) : null;
+      if (res?.mesh) meshes.set(s.id, res.mesh);
+    }
+    const name = `${fileBase()}.ifc`;
+    download(exportIfc(doc, meshes, { name: doc.name || 'FORMA' }), name, 'application/x-step');
+    store.toast(store.t('toast.exportedCad', { name }));
+  } catch (e) {
+    store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
+  }
 }
 
 async function exportCad(format: 'step' | 'stl') {
@@ -163,6 +190,11 @@ export const commands: Command[] = [
   },
   { id: 'photo', title: 'cmd.photo', keywords: 'rendern render fotorealistisch raytracing pathtracing vray enscape lumion twinmotion keyshot foto', run: () => store.setPhoto(!store.getState().photo) },
   { id: 'sun', title: 'cmd.sun', keywords: 'sonne sun licht schatten uhrzeit light shadow tageszeit', run: () => store.setState({ sunHour: store.getState().sunHour === null ? 14 : null }) },
+  {
+    id: 'section', title: 'cmd.section', keywords: 'schnitt section clip schnittebene grundriss ansicht cut',
+    run: () => store.setState({ section: store.getState().section ? null : { axis: 'y', pos: Math.round((store.activeElevation() + 1) * 100) / 100 } }),
+  },
+  { id: 'exportIfc', title: 'cmd.exportIfc', keywords: 'ifc bim export revit archicad allplan vectorworks austausch openbim', run: () => void exportIfcFile() },
   { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
   { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
