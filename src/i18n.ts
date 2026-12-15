@@ -394,6 +394,20 @@ const de = {
   'cmd.loft': 'Ausformen zwischen zwei Skizzen (Loft)',
   'help.freeform': 'Freiform: Drehkörper und Ausformen',
   'help.freeformText': 'Drehkörper: Zeichne die halbe Silhouette (z. B. einer Vase) in der Draufsicht, wähle sie aus und klicke „Drehkörper“. Sie wird um ihre linke Kante gedreht und steht auf der Skizzenebene. Ausformen: Zeichne zwei geschlossene Skizzen, setze eine davon in den Eigenschaften höher, wähle beide mit Umschalt+Klick und klicke „Ausformen“. Beide Körper lassen sich aushöhlen, spiegeln und vervielfältigen.',
+  'tool.spline': 'Spline',
+  'hint.spline.start': 'Klicke Punkte, durch die die Kurve laufen soll.',
+  'hint.spline.next': 'Weitere Punkte klicken. Klick auf den Startpunkt schließt die Kurve. Doppelklick, Rechtsklick oder Esc beendet.',
+  'feature.spline': 'Spline',
+  'feature.sweep': 'Sweep',
+  'props.smooth': 'Glatte Kurve (Spline)',
+  'props.makeSweep': 'Entlang Pfad (Sweep)',
+  'props.sweepNote': 'Das geschlossene Profil wird senkrecht an den Anfang des Pfads gestellt und entlang geführt. Ideal für Rohre, Handläufe und Gesimse.',
+  'toast.sweep.noProfiles': 'Wähle ein geschlossenes Profil und einen Pfad aus (Umschalt+Klick).',
+  'error.sweep-profiles': 'Für einen Sweep braucht es ein geschlossenes Profil und einen Pfad, die noch frei sind.',
+  'cmd.spline': 'Spline zeichnen (glatte Kurve)',
+  'cmd.sweep': 'Profil entlang Pfad führen (Sweep)',
+  'help.spline': 'Spline und Sweep',
+  'help.splineText': 'Mit S zeichnest du eine glatte Kurve durch die geklickten Punkte; jeden Linienzug kannst du in den Eigenschaften glätten. Für einen Sweep zeichne ein kleines geschlossenes Profil (z. B. einen Kreis) und einen Pfad, wähle beide mit Umschalt+Klick und klicke „Entlang Pfad“.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -792,6 +806,20 @@ const en: Record<MessageKey, string> = {
   'cmd.loft': 'Loft between two sketches',
   'help.freeform': 'Free-form: revolve and loft',
   'help.freeformText': 'Revolve: draw half the silhouette (e.g. of a vase) in the top view, select it and click "Revolve". It turns around its left edge and stands on the sketch plane. Loft: draw two closed sketches, raise one of them in Properties, select both with Shift+click and click "Loft". Both bodies can be shelled, mirrored and patterned.',
+  'tool.spline': 'Spline',
+  'hint.spline.start': 'Click the points the curve should pass through.',
+  'hint.spline.next': 'Click more points. Clicking the start point closes the curve. Double-click, right-click or Esc finishes.',
+  'feature.spline': 'Spline',
+  'feature.sweep': 'Sweep',
+  'props.smooth': 'Smooth curve (spline)',
+  'props.makeSweep': 'Along path (sweep)',
+  'props.sweepNote': 'The closed profile is placed perpendicular to the start of the path and moved along it. Ideal for pipes, handrails and mouldings.',
+  'toast.sweep.noProfiles': 'Select a closed profile and a path (Shift+click).',
+  'error.sweep-profiles': 'A sweep needs a closed profile and a path that are still free.',
+  'cmd.spline': 'Draw spline (smooth curve)',
+  'cmd.sweep': 'Move profile along path (sweep)',
+  'help.spline': 'Spline and sweep',
+  'help.splineText': 'Press S to draw a smooth curve through the clicked points; any polyline can be smoothed in Properties. For a sweep, draw a small closed profile (e.g. a circle) and a path, select both with Shift+click and click "Along path".',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

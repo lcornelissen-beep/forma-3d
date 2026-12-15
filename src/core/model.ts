@@ -54,6 +54,8 @@ export interface PolylineFeature {
   params?: Record<string, ParamExpr>;
   /** rounds every corner between two straight segments with this radius */
   cornerRadius?: number;
+  /** smooth curve through the points (spline) instead of straight segments */
+  smooth?: boolean;
   /** layer id; missing = default layer '0' */
   layer?: string;
 }
@@ -252,11 +254,24 @@ export interface LoftFeature {
   material?: string;
 }
 
+/** Sweep: a closed profile sketch moved along a path sketch (pipe, handrail, moulding). */
+export interface SweepFeature {
+  id: string;
+  type: 'sweep';
+  name: string;
+  /** closed profile sketch (re-centered on the path start, perpendicular to it) */
+  target: string;
+  /** path sketch (open or closed line, arc chain or spline) */
+  path: string;
+  params?: Record<string, ParamExpr>;
+  material?: string;
+}
+
 /** Features that modify an existing body (by its push/pull id). */
 export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -335,7 +350,7 @@ export function layerState(doc: FormaDocument): { hidden: Set<string>; locked: S
   }
   // push/pulls (bodies), slabs and roofs share the state of their profile sketch or wall
   for (const f of doc.features) {
-    if (f.type !== 'pushpull' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'revolve' && f.type !== 'loft') continue;
+    if (f.type !== 'pushpull' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') continue;
     if (hidden.has(f.target)) hidden.add(f.id);
     if (locked.has(f.target)) locked.add(f.id);
   }
@@ -400,7 +415,9 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
       const dependsOnRemoved =
         f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof' || f.type === 'revolve'
           ? removed.has(f.target)
-          : (f.type === 'boolean' || f.type === 'loft') && (removed.has(f.target) || removed.has(f.tool));
+          : f.type === 'sweep'
+            ? removed.has(f.target) || removed.has(f.path)
+            : (f.type === 'boolean' || f.type === 'loft') && (removed.has(f.target) || removed.has(f.tool));
       if (dependsOnRemoved && !removed.has(f.id)) {
         removed.add(f.id);
         changed = true;

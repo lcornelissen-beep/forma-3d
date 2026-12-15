@@ -392,7 +392,13 @@ export class Viewport {
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
     let geo: THREE.BufferGeometry;
-    if (solid.revolve) {
+    if (solid.sweep) {
+      const sw = solid.sweep;
+      const curve = new THREE.CatmullRomCurve3(sw.pathPoints.map((q) => new THREE.Vector3(q.x, sw.elevation, q.y)), sw.closed, 'centripetal');
+      geo = new THREE.TubeGeometry(curve, Math.max(16, sw.pathPoints.length * 4), Math.max(0.01, sw.radius), 16, sw.closed);
+      boxProjectUVs(geo);
+      mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
+    } else if (solid.revolve) {
       const rv = solid.revolve;
       const pts = [...rv.points, rv.points[0]].map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
       geo = new THREE.LatheGeometry(pts, 64, 0, (rv.angle * Math.PI) / 180);
@@ -1028,7 +1034,7 @@ export class Viewport {
       }
       const ft = findFeature(s.doc, hit.profileId)?.type;
       const ht = hit.kind === 'solid' ? findFeature(s.doc, hit.id)?.type : undefined;
-      if (ft === 'wall' || ft === 'roof' || ft === 'stair' || ht === 'revolve' || ht === 'loft') {
+      if (ft === 'wall' || ft === 'roof' || ft === 'stair' || ht === 'revolve' || ht === 'loft' || ht === 'sweep') {
         setState({ hint: ft === 'wall' ? 'hint.pushpull.wall' : 'hint.pushpull.props', selection: [ht ? hit.id : hit.profileId] });
         return;
       }

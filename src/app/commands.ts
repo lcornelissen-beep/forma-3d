@@ -148,6 +148,8 @@ export const commands: Command[] = [
     },
   },
   { id: 'revolve', title: 'cmd.revolve', keywords: 'drehen drehkörper revolve lathe rotation drehteil rotationskörper vase', run: () => void store.addRevolve() },
+  { id: 'tool.spline', title: 'cmd.spline', keywords: 'spline kurve curve bezier nurbs freiform glatt smooth', shortcut: 'S', run: () => store.setTool('line', 'line', false, true) },
+  { id: 'sweep', title: 'cmd.sweep', keywords: 'sweep pfad path rohr pipe handlauf gesims extrude along entlang', run: () => void store.addSweep() },
   { id: 'loft', title: 'cmd.loft', keywords: 'loft ausformen ausformung übergang skin blend verbinden', run: () => void store.addLoft() },
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
   { id: 'tool.stair', title: 'cmd.stair', keywords: 'treppe stair stairs stufen steps aufgang', shortcut: 'T', run: () => store.setTool('stair') },

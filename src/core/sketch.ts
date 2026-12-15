@@ -183,8 +183,10 @@ export function chainOf(f: RectFeature | PolylineFeature): { points: Vec2[]; bul
           bulges: [0, 0, 0, 0],
           closed: true,
         }
-      : { points: f.points, bulges: f.points.map((_, i) => f.bulges?.[i] ?? 0), closed: f.closed };
-  return f.cornerRadius && f.cornerRadius > 0 ? { ...roundCorners(base.points, base.bulges, base.closed, f.cornerRadius), closed: base.closed } : base;
+      : f.smooth
+        ? smoothChain(f.points, f.closed)
+        : { points: f.points, bulges: f.points.map((_, i) => f.bulges?.[i] ?? 0), closed: f.closed };
+  return f.type === 'polyline' && f.smooth ? base : f.cornerRadius && f.cornerRadius > 0 ? { ...roundCorners(base.points, base.bulges, base.closed, f.cornerRadius), closed: base.closed } : base;
 }
 
 /**
@@ -438,4 +440,44 @@ export function offsetFrame(f: SketchFeature, p: Vec2): { anchor: Vec2; normal: 
     }
   }
   return { anchor: best.anchor, normal: best.normal };
+}
+
+/** Points per span of a spline (enough for smooth display and a faithful kernel polygon). */
+export const SPLINE_STEPS = 12;
+
+/** Centripetal Catmull-Rom curve through the points, sampled as a straight-segment chain. */
+export function smoothChain(points: Vec2[], closed: boolean): { points: Vec2[]; bulges: number[]; closed: boolean } {
+  const n = points.length;
+  if (n < 3) return { points, bulges: points.map(() => 0), closed };
+  const at = (i: number) => (closed ? points[(i + n) % n] : points[Math.max(0, Math.min(n - 1, i))]);
+  const out: Vec2[] = [];
+  const spans = closed ? n : n - 1;
+  for (let i = 0; i < spans; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    const steps = i === spans - 1 && !closed ? SPLINE_STEPS + 1 : SPLINE_STEPS;
+    for (let k = 0; k < steps; k++) out.push(catmullRom(p0, p1, p2, p3, k / SPLINE_STEPS));
+  }
+  return { points: out, bulges: out.map(() => 0), closed };
+}
+
+function catmullRom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, u: number): Vec2 {
+  const d = (a: Vec2, b: Vec2) => Math.max(1e-6, Math.sqrt(Math.hypot(b.x - a.x, b.y - a.y)));
+  const t0 = 0;
+  const t1 = t0 + d(p0, p1);
+  const t2 = t1 + d(p1, p2);
+  const t3 = t2 + d(p2, p3);
+  const t = t1 + (t2 - t1) * u;
+  const lerp = (a: Vec2, b: Vec2, ta: number, tb: number) => {
+    const k = tb - ta < 1e-9 ? 0 : (t - ta) / (tb - ta);
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+  };
+  const a1 = lerp(p0, p1, t0, t1);
+  const a2 = lerp(p1, p2, t1, t2);
+  const a3 = lerp(p2, p3, t2, t3);
+  const b1 = lerp(a1, a2, t0, t2);
+  const b2 = lerp(a2, a3, t1, t3);
+  return lerp(b1, b2, t1, t2);
 }

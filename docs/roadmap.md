@@ -22,17 +22,18 @@
 | 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
 | 5c | Kamerafahrten als Video, HDR-Umgebungen, Entrauschen | später |
 | 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
-| 6b | Spline-Kurven, Sweep entlang Pfad, Unterteilungsflächen (SubD), Krümmungsanalyse | ⏭ als Nächstes |
+| 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
+| 6c | Unterteilungsflächen (SubD), Krümmungsanalyse, Kanten einzeln verrunden | ⏭ als Nächstes |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 6b Freiform)
+## Nächste konkrete Schritte
 
-1. Spline-Werkzeug (Kurve durch Punkte, Griffe zum Formen), als Skizze nutzbar für Push/Pull, Drehkörper und Ausformen
-2. Sweep: Profil entlang eines Pfads (Rohre, Handläufe, Gesimse)
-3. Unterteilungsflächen (SubD) für freies, organisches Modellieren
-4. Parallel: Schnitte/Ansichten für Architekten (4d), Kamerafahrten (5c)
+1. 3d: einzelne Kanten anklicken und verrunden (häufigster Wunsch von SolidWorks-Umsteigern)
+2. 6c: Unterteilungsflächen (SubD) für organische Formen
+3. 4d: Schnitte und Ansichten als SVG, IFC-Export
+4. 5c: Kamerafahrten als Video
 
 ## Technik Phase 3a
 
@@ -94,3 +95,9 @@
 - `RevolveFeature`/`LoftFeature` verbrauchen ihre Skizzen wie Push/Pull. Die Körper laufen immer über den Kern (`needsKernel`), die Vorschau bis dahin ist eine `LatheGeometry` bzw. ein einfaches Prisma.
 - Kern: `revolved()` zeichnet auf einer senkrechten Ebene durch die Achse und dreht um die Welt-Hochachse; `lofted()` nutzt `loftWith`. Kern-Tests prüfen Zylinder, Halbdrehung, Kugel aus einem Bogen, Quader- und Quadrat-zu-Kreis-Loft über das Volumen.
 - Viewport hat jetzt ein schwaches Studio-Umgebungslicht (`RoomEnvironment`), damit Metalle nicht schwarz wirken.
+
+## Technik Phase 6b
+
+- Splines sind Linienzüge mit `smooth: true`. `chainOf()` tastet eine zentripetale Catmull-Rom-Kurve ab (12 Punkte je Abschnitt), dadurch funktionieren Push/Pull, Drehkörper, Ausformen, Versetzen und DXF-Export ohne Sonderfälle.
+- Als Sweep-Pfad interpoliert der Kern die Kontrollpunkte exakt (`drawPointsInterpolation`), Ecken in Linienzügen werden rund übergeblendet (`transitionMode: 'round'`).
+- `SweepFeature {target: Profil, path: Pfad}`: das Profil wird auf seine Mitte zentriert und senkrecht an den Pfadanfang gestellt. Vorschau bis der Kern fertig ist: `TubeGeometry`.

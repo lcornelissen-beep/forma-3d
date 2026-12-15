@@ -76,6 +76,34 @@ function revolved(r: R, rv: NonNullable<BodySpec['revolve']>, e: number): Shape 
   return drawing(r, prof).sketchOnPlane(plane).revolve([0, 0, 1], { origin: [rv.axis.x, -rv.axis.y, e], angle: rv.angle }) as Shape;
 }
 
+/** Open or closed path drawing in plan (OCC: x, −y); splines are interpolated exactly. */
+function pathDrawing(r: R, sw: NonNullable<BodySpec['sweep']>) {
+  if (sw.smooth) {
+    const pts = sw.smooth.map((p) => [p.x, -p.y] as [number, number]);
+    if (sw.closed) pts.push(pts[0]);
+    return r.drawPointsInterpolation(pts);
+  }
+  const pts = sw.path.points;
+  let pen = r.draw([pts[0].x, -pts[0].y]);
+  const segs = sw.closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const bulge = sw.path.bulges[i] ?? 0;
+    if (Math.abs(bulge) < 1e-9) pen = pen.lineTo([b.x, -b.y]);
+    else {
+      const m = segmentMid(a, b, bulge);
+      pen = pen.threePointsArcTo([b.x, -b.y], [m.x, -m.y]);
+    }
+  }
+  return sw.closed ? pen.close() : pen.done();
+}
+
+function swept(r: R, sw: NonNullable<BodySpec['sweep']>): Shape {
+  const path = pathDrawing(r, sw).sketchOnPlane('XY', sw.elevation) as Replicad.Sketch;
+  return path.sweepSketch((plane) => drawing(r, sw.profile).sketchOnPlane(plane) as Replicad.Sketch, { transitionMode: 'round' }) as Shape;
+}
+
 function lofted(r: R, l: NonNullable<BodySpec['loft']>): Shape {
   const a = drawing(r, l.a).sketchOnPlane('XY', l.ea) as Replicad.Sketch;
   const b = drawing(r, l.b).sketchOnPlane('XY', l.eb) as Replicad.Sketch;
@@ -90,7 +118,9 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       ? revolved(r, spec.revolve, spec.y0)
       : spec.loft
         ? lofted(r, spec.loft)
-        : prism(r, spec.profile, spec.y0, spec.y1);
+        : spec.sweep
+          ? swept(r, spec.sweep)
+          : prism(r, spec.profile, spec.y0, spec.y1);
   // Fillets on the base body first: more robust than after the booleans
   for (const f of spec.fillets) {
     try {

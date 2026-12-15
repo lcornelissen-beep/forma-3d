@@ -254,3 +254,58 @@ describe('free-form: revolve and loft', () => {
     expect(rebuild(d).errors).toEqual([{ featureId: 'l', code: 'loft-profiles' }]);
   });
 });
+
+describe('free-form: sweep and splines', () => {
+  it('a circle swept along a straight line is a cylinder lying along the path', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'c', type: 'circle', name: 'K', cx: 10, cy: 10, r: 0.1 },
+      { id: 'p', type: 'polyline', name: 'P', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }], closed: false, elevation: 1 },
+      { id: 's', type: 'sweep', name: 'S', target: 'c', path: 'p' },
+    ];
+    const solids = rebuild(d).solids;
+    expect(solids).toHaveLength(1);
+    expect(rebuild(d).sketches).toHaveLength(0);
+    const res = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(res.errors).toEqual([]);
+    expect(Math.abs(volume(res.mesh!))).toBeCloseTo(Math.PI * 0.01 * 4, 2);
+    const pos = Array.from(res.mesh!.positions);
+    const xs = pos.filter((_, i) => i % 3 === 0);
+    const ys = pos.filter((_, i) => i % 3 === 1);
+    expect(Math.min(...xs)).toBeCloseTo(0, 2);
+    expect(Math.max(...xs)).toBeCloseTo(4, 2);
+    expect(Math.min(...ys)).toBeCloseTo(0.9, 2);
+    expect(Math.max(...ys)).toBeCloseTo(1.1, 2);
+  });
+
+  it('a square tube follows an L-shaped path and a smooth spline', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 10, y: 10, w: 0.2, h: 0.2 },
+      { id: 'p', type: 'polyline', name: 'P', points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 2 }], closed: false },
+      { id: 's', type: 'sweep', name: 'S', target: 'r', path: 'p' },
+    ];
+    const l = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(l.errors).toEqual([]);
+    expect(Math.abs(volume(l.mesh!))).toBeGreaterThan(0.04 * 4.5);
+    d.features[1] = { id: 'p', type: 'polyline', name: 'P', points: [{ x: 0, y: 0 }, { x: 2, y: 1 }, { x: 4, y: 0 }, { x: 6, y: 1 }], closed: false, smooth: true };
+    const sp = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(sp.errors).toEqual([]);
+    expect(Math.abs(volume(sp.mesh!))).toBeGreaterThan(0.04 * 6);
+  });
+
+  it('a closed spline profile can be pushed up', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'p', type: 'polyline', name: 'P', points: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }], closed: true, smooth: true },
+      { id: 'u', type: 'pushpull', name: 'U', target: 'p', distance: 1 },
+    ];
+    const res = rebuild(d);
+    expect(res.errors).toEqual([]);
+    expect(res.solids[0].outline.length).toBe(48);
+    const v = volume(buildBody(replicad, allBodySpecs(d)[0]).mesh!);
+    // the curve runs through the corners and bulges out: bigger than the square, smaller than its circumcircle
+    expect(v).toBeGreaterThan(4);
+    expect(v).toBeLessThan(2 * Math.PI);
+  });
+});

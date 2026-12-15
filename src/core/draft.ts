@@ -30,6 +30,8 @@ export type Draft =
       elevation?: number;
       /** draw a wall along the polyline instead of a sketch */
       wall?: { thickness: number; height: number };
+      /** smooth spline through the points */
+      smooth?: boolean;
     }
   | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
   | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number }
@@ -40,6 +42,7 @@ export interface DraftContext {
   newId: (prefix: string) => string;
   rectName: string;
   pushPullName: string;
+  splineName?: string;
   polylineName: string;
   circleName: string;
   wallName?: string;
@@ -95,7 +98,9 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
         ...doc,
         features: [
           ...doc.features,
-          { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}), ...elev(draft.elevation) },
+          draft.smooth
+            ? { id: ctx.newId('poly'), type: 'polyline', name: ctx.splineName ?? ctx.polylineName, points, closed, smooth: true, ...elev(draft.elevation) }
+            : { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}), ...elev(draft.elevation) },
         ],
       };
     }

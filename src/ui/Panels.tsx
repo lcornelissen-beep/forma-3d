@@ -3,19 +3,20 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { commands, runCommand, searchCommands } from '../app/commands';
 import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature } from '../core/model';
-import { dist, polylineLength } from '../core/sketch';
+import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addLayer, addLoft, addRevolve, addRoof, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import type { MessageKey } from '../i18n';
 
-const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean }[] = [
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean }[] = [
   { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
   { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
   { id: 'line', icon: Icon.arc, key: 'A', label: 'tool.arc', arc: true },
+  { id: 'line', icon: Icon.spline, key: 'S', label: 'tool.spline', spline: true },
   { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
   { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
@@ -31,22 +32,23 @@ export function Toolbar() {
   const tool = useStore((s) => s.tool);
   const mode = useStore((s) => s.segmentMode);
   const wallMode = useStore((s) => s.wallMode);
+  const splineMode = useStore((s) => s.splineMode);
   return (
     <nav className="toolbar floating" aria-label="Werkzeuge">
       {TOOLS.map((x) => {
-        const active = tool === x.id && (x.id !== 'line' || (wallMode === !!x.wall && (x.wall || (mode === 'arc') === !!x.arc)));
+        const active = tool === x.id && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
         return (
         <button
           key={x.label}
           className={`tool ${active ? 'active' : ''}`}
           onClick={() =>
-            x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall
+            x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall && splineMode === !!x.spline && !x.spline
               ? (mode === 'arc') !== !!x.arc && toggleSegmentMode()
-              : setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall)
+              : setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall, !!x.spline)
           }
           title={`${t(x.label)} (${x.key})`}
           aria-pressed={active}
-          data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.id}`}
+          data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.spline ? 'spline' : x.id}`}
         >
           <x.icon />
           <span className="tool-label">{t(x.label)}</span>
@@ -74,6 +76,7 @@ export function HintBar() {
   };
   const wallMode = useStore((s) => s.wallMode);
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
+  if (tool === 'line' && getState().splineMode) defaults.line = ['hint.spline.start', 'hint.spline.next'];
   const segmentMode = useStore((s) => s.segmentMode);
   const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : defaults[tool][draft ? 1 : 0];
   // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
@@ -324,6 +327,7 @@ export function PropertiesPanel() {
         {selection.filter((id) => isSketch(findFeature(doc, id)) && !pushPullFor(doc, id)).length === 2 && (
           <div className="chips">
             <button className="chip" data-testid="make-loft" onClick={() => addLoft()}><Icon.loft /> {t('props.makeLoft')}</button>
+            <button className="chip" data-testid="make-sweep" onClick={() => addSweep()}><Icon.sweep /> {t('props.makeSweep')}</button>
           </div>
         )}
       </aside>
@@ -397,13 +401,13 @@ export function PropertiesPanel() {
         </div>
       </aside>
     );
-  if (f.type === 'revolve' || f.type === 'loft')
+  if (f.type === 'revolve' || f.type === 'loft' || f.type === 'sweep')
     return (
       <aside className="panel right floating" data-testid="properties">
         <h2>{t('props.title')}</h2>
         <NameField feature={f} />
         {f.type === 'revolve' && <CountField label={t('props.revolveAngle')} testId="prop-angle" value={f.angle} onCommit={(angle) => angle > 0 && angle <= 360 && editFeature(f.id, { angle })} />}
-        <p className="field-note">{t(f.type === 'revolve' ? 'props.revolveNote' : 'props.loftNote')}</p>
+        <p className="field-note">{t(f.type === 'revolve' ? 'props.revolveNote' : f.type === 'sweep' ? 'props.sweepNote' : 'props.loftNote')}</p>
         <MaterialPicker featureId={f.id} value={f.material} />
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
@@ -615,6 +619,12 @@ export function PropertiesPanel() {
         </>
       )}
       {sketch?.type === 'polyline' && (
+        <label className="check">
+          <input type="checkbox" checked={!!sketch.smooth} onChange={(e) => editFeature(sketch.id, { smooth: e.target.checked || undefined })} data-testid="prop-smooth" />
+          {t('props.smooth')}
+        </label>
+      )}
+      {sketch?.type === 'polyline' && (
         <dl className="readonly">
           <dt>{t('props.points')}</dt>
           <dd>{sketch.points.length}</dd>
@@ -795,7 +805,7 @@ export function HistoryPanel() {
               : f.type === 'circle'
                 ? `r ${fmt(f.r)}`
                 : f.type === 'polyline'
-                  ? fmt(polylineLength(f.points, f.closed, f.bulges))
+                  ? fmt(f.smooth ? polylineLength(outlineOf(f).points, f.closed) : polylineLength(f.points, f.closed, f.bulges))
                   : f.type === 'fillet'
                     ? `${f.mode === 'round' ? 'R' : 'F'} ${fmt(f.radius)}`
                     : f.type === 'boolean'
@@ -818,10 +828,12 @@ export function HistoryPanel() {
                                     ? `${f.steps} × ${fmt(f.height / f.steps)}`
                                     : f.type === 'revolve'
                                       ? `${f.angle}°`
+                                      : f.type === 'sweep'
+                                        ? t('feature.sweep')
                                       : f.type === 'loft'
                                         ? fmt(Math.abs(elevOf(f.tool) - elevOf(f.target)))
                                         : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -966,6 +978,8 @@ export function HelpDialog() {
         <p>{t('help.renderText')}</p>
         <h3>{t('help.freeform')}</h3>
         <p>{t('help.freeformText')}</p>
+        <h3>{t('help.spline')}</h3>
+        <p>{t('help.splineText')}</p>
         <h3>{t('help.photo')}</h3>
         <p>{t('help.photoText')}</p>
         <h3>{t('help.arch2')}</h3>

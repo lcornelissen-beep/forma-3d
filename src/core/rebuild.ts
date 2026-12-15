@@ -57,6 +57,20 @@ export interface SolidShape {
   fixed?: boolean;
   /** revolved body (lathe) */
   revolve?: RevolveShape;
+  /** sweep: profile centered on (0, 0), path in plan at height `elevation` */
+  sweep?: {
+    profile: Chain;
+    /** set when the profile is a circle (exact in the kernel) */
+    circle?: number;
+    path: Chain;
+    /** spline control points of a smooth path (the kernel interpolates them exactly) */
+    smooth?: Vec2[];
+    closed: boolean;
+    elevation: number;
+    /** expanded path for the preview */
+    pathPoints: Vec2[];
+    radius: number;
+  };
   /** loft between two sketches: exact chains and their heights */
   loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[] };
   /** other bodies combined into this one, in history order */
@@ -81,6 +95,7 @@ export type RebuildErrorCode =
   | 'roof-geometry'
   | 'revolve-profile'
   | 'loft-profiles'
+  | 'sweep-profiles'
   | 'stair-geometry'
   | 'pattern-count'
   | 'kernel';
@@ -272,6 +287,61 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       body.cuts.push({ id: f.id, profileId: f.id, outline: rect, y0, y1, exact: true, ...(f.kind === 'window' ? { glass: true } : {}) });
       continue;
     }
+    if (f.type === 'sweep') {
+      const prof = sketches.get(f.target);
+      const path = sketches.get(f.path);
+      if (!prof || !path || prof === path || !prof.shape.fillable || consumed.has(prof.f.id) || consumed.has(path.f.id) || path.shape.points.length < 2) {
+        res.errors.push({ featureId: f.id, code: 'sweep-profiles' });
+        continue;
+      }
+      consumed.add(prof.f.id);
+      consumed.add(path.f.id);
+      const pts = prof.shape.points;
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      const radius = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
+      const ch = sketchChain(prof.f);
+      const pf = path.f;
+      const pathChain = pf.type === 'circle' ? sketchChain(pf) : pf.type === 'rect' ? sketchChain(pf) : { points: pf.points, bulges: pf.points.map((_, i) => pf.bulges?.[i] ?? 0) };
+      const e = elevationOf(pf);
+      const pp = path.shape.points;
+      const px = pp.map((p) => p.x);
+      const py = pp.map((p) => p.y);
+      const solid: SolidShape = {
+        id: f.id,
+        profileId: path.f.id,
+        profileType: path.f.type,
+        fixed: true,
+        material: f.material,
+        outline: [
+          { x: Math.min(...px) - radius, y: Math.min(...py) - radius },
+          { x: Math.max(...px) + radius, y: Math.min(...py) - radius },
+          { x: Math.max(...px) + radius, y: Math.max(...py) + radius },
+          { x: Math.min(...px) - radius, y: Math.max(...py) + radius },
+        ],
+        sweep: {
+          profile: { points: ch.points.map((p) => ({ x: p.x - c.x, y: p.y - c.y })), bulges: ch.bulges },
+          ...(prof.f.type === 'circle' ? { circle: prof.f.r } : {}),
+          path: pathChain,
+          ...(pf.type === 'polyline' && pf.smooth ? { smooth: pf.points } : {}),
+          closed: path.shape.closed,
+          elevation: e,
+          pathPoints: pp,
+          radius,
+        },
+        y0: e - radius,
+        y1: e + radius,
+        cuts: [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+      };
+      res.solids.push(solid);
+      bodies.set(f.id, solid);
+      continue;
+    }
     if (f.type === 'revolve' || f.type === 'loft') {
       const a = sketches.get(f.target);
       const b = f.type === 'loft' ? sketches.get(f.tool) : undefined;
@@ -390,5 +460,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.revolve || !!s.loft || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0;
+  return !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0;
 }

@@ -29,6 +29,8 @@ export interface BodySpec {
   side?: import('../core/arch').SideProfile;
   /** revolved body: (radius, height) chain around a vertical axis */
   revolve?: { axis: Vec2; chain: { points: Vec2[]; bulges: number[] }; angle: number };
+  /** sweep of a centered profile along a path at height `elevation` */
+  sweep?: { profile: ProfileSpec; path: { points: Vec2[]; bulges: number[] }; smooth?: Vec2[]; closed: boolean; elevation: number };
   /** loft from profile a at height ea to profile b at height eb */
   loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number };
   y0: number;
@@ -79,6 +81,17 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     profile,
     ...(solid.side ? { side: solid.side } : {}),
     ...(solid.revolve ? { revolve: { axis: solid.revolve.axis, chain: solid.revolve.chain, angle: solid.revolve.angle } } : {}),
+    ...(solid.sweep
+      ? {
+          sweep: {
+            profile: solid.sweep.circle ? { kind: 'circle' as const, cx: 0, cy: 0, r: solid.sweep.circle } : { kind: 'poly' as const, ...solid.sweep.profile },
+            path: solid.sweep.path,
+            ...(solid.sweep.smooth ? { smooth: solid.sweep.smooth } : {}),
+            closed: solid.sweep.closed,
+            elevation: solid.sweep.elevation,
+          },
+        }
+      : {}),
     ...(solid.loft ? { loft: { a: loftProfile(doc, solid.profileId, solid.loft.a), ea: solid.loft.ea, b: { kind: 'poly' as const, ...solid.loft.b }, eb: solid.loft.eb } } : {}),
     y0: solid.y0,
     y1: solid.y1,

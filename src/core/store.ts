@@ -55,6 +55,8 @@ export interface AppState {
   activeLayer: string;
   /** line tool draws walls */
   wallMode: boolean;
+  /** line tool draws a smooth spline */
+  splineMode: boolean;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
   /** storey new drawings start on */
@@ -105,6 +107,7 @@ export function createInitialState(): AppState {
     kernelErrors: {},
     activeLayer: DEFAULT_LAYER,
     wallMode: false,
+    splineMode: false,
     wallDefaults: { thickness: 0.24, height: 2.55 },
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,
@@ -177,8 +180,8 @@ export function redo() {
   autosave(next);
 }
 
-export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false) {
-  setState({ tool, draft: null, snap: null, hint: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode });
+export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false, splineMode = false) {
+  setState({ tool, draft: null, snap: null, hint: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode });
 }
 
 export function setNavPreset(navPreset: NavPreset) {
@@ -220,6 +223,7 @@ export function draftContext() {
     polylineName: nextName(state.doc, 'polyline', t('feature.polyline')),
     circleName: nextName(state.doc, 'circle', t('feature.circle')),
     wallName: nextName(state.doc, 'wall', t('feature.wall')),
+    splineName: `${t('feature.spline')} ${state.doc.features.filter((f) => f.type === 'polyline' && f.smooth).length + 1}`,
   };
 }
 
@@ -324,7 +328,7 @@ export function addPolylinePoint(p: Vec2, elevation = 0) {
   const d = state.draft;
   if (!d || d.kind !== 'polyline') {
     setState({
-      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(elevation ? { elevation } : {}), ...(state.wallMode ? { wall: { ...state.wallDefaults } } : {}) },
+      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(elevation ? { elevation } : {}), ...(state.wallMode ? { wall: { ...state.wallDefaults } } : {}), ...(state.splineMode ? { smooth: true } : {}) },
       hint: state.wallMode ? 'hint.wall.next' : 'hint.line.next',
     });
     return;
@@ -459,8 +463,8 @@ export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
   if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening') return bodyIdOf(doc, f.target);
-  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft') {
-    const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id)));
+  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
+    const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
     return pp ? bodyIdOf(doc, pp.id) : undefined;
@@ -858,6 +862,29 @@ export function addLoft(): boolean {
   const [lo, hi] = sks[0].elevation < sks[1].elevation ? sks : [sks[1], sks[0]];
   const n = state.doc.features.filter((f) => f.type === 'loft').length + 1;
   const f: Feature = { id: newId('loft'), type: 'loft', name: `${t('feature.loft')} ${n}`, target: lo.id, tool: hi.id };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
+}
+
+/** Sweep: the selected closed profile along the selected path (the profile is the closed one). */
+export function addSweep(): boolean {
+  const res = rebuild(state.doc);
+  const sel = res.sketches.filter((x) => state.selection.includes(x.id));
+  const size = (x: (typeof sel)[number]) => {
+    const xs = x.points.map((p) => p.x);
+    const ys = x.points.map((p) => p.y);
+    return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
+  };
+  // the profile is the closed sketch; if both are closed, the smaller one
+  const closed = sel.filter((x) => x.fillable).sort((a, b) => size(a) - size(b));
+  const profile = closed[0];
+  const path = sel.find((x) => x !== profile);
+  if (sel.length !== 2 || !profile || !path) {
+    toast(t('toast.sweep.noProfiles'), 'error');
+    return false;
+  }
+  const n = state.doc.features.filter((f) => f.type === 'sweep').length + 1;
+  const f: Feature = { id: newId('sweep'), type: 'sweep', name: `${t('feature.sweep')} ${n}`, target: profile.id, path: path.id };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
   return true;
 }
