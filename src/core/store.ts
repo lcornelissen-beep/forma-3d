@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, type Feature, type FormaDocument, type Variable, type Vec2 } from './model';
+import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
+import { importDxf, type ImportedSketch } from '../io/dxf';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
 export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset';
@@ -48,6 +49,8 @@ export interface AppState {
   contextMenu: { x: number; y: number } | null;
   /** errors reported by the CAD kernel for the committed model (feature id → code) */
   kernelErrors: Record<string, string>;
+  /** layer new sketches are drawn on */
+  activeLayer: string;
   kernelPending: boolean;
 }
 
@@ -86,6 +89,7 @@ export function createInitialState(): AppState {
     navPreset: p.nav,
     contextMenu: null,
     kernelErrors: {},
+    activeLayer: DEFAULT_LAYER,
     kernelPending: false,
   };
 }
@@ -256,7 +260,11 @@ export function finishDraft(typed?: string): boolean {
     toast(t('toast.invalidSize'), 'error');
     return false;
   }
-  const added = result.features.length > state.doc.features.length ? result.features[result.features.length - 1] : null;
+  let added = result.features.length > state.doc.features.length ? result.features[result.features.length - 1] : null;
+  if (added && isSketch(added) && state.activeLayer !== DEFAULT_LAYER) {
+    added = { ...added, layer: state.activeLayer };
+    result.features[result.features.length - 1] = added;
+  }
   const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' ? 'select' : draft.kind;
   commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection });
   return true;
@@ -565,4 +573,82 @@ export function addPattern(kind: 'linear' | 'circular' | 'mirror'): boolean {
   };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;
+}
+
+/** Rounds the corners of the selected rectangle or polyline (default 10 cm, then edit in Properties). */
+export function roundSketchCorners(): boolean {
+  const f = state.doc.features.find((x) => state.selection.includes(x.id));
+  const sk = !f ? undefined : f.type === 'pushpull' ? state.doc.features.find((x) => x.id === f.target) : f;
+  if (!sk || (sk.type !== 'rect' && sk.type !== 'polyline')) {
+    toast(t('toast.corner.noSketch'), 'error');
+    return false;
+  }
+  editFeature(sk.id, { cornerRadius: sk.cornerRadius || 0.1 });
+  setState({ selection: [sk.id] });
+  return true;
+}
+
+/** Adds the sketches of a DXF file to the model (one undo step). */
+export function importDxfText(text: string, fileName: string): boolean {
+  let items: ImportedSketch[];
+  try {
+    items = importDxf(text);
+  } catch {
+    toast(t('error.dxf'), 'error');
+    return false;
+  }
+  if (!items.length) {
+    toast(t('toast.dxf.empty', { name: fileName }), 'error');
+    return false;
+  }
+  let doc = state.doc;
+  const ids: string[] = [];
+  for (const it of items) {
+    const label = t(it.type === 'circle' ? 'feature.circle' : 'feature.polyline');
+    const f = { ...it, id: newId(it.type === 'circle' ? 'circle' : 'poly'), name: nextName(doc, it.type, label), ...(state.activeLayer !== DEFAULT_LAYER ? { layer: state.activeLayer } : {}) } as Feature;
+    doc = { ...doc, features: [...doc.features, f] };
+    ids.push(f.id);
+  }
+  commit(doc, { selection: ids, tool: 'select' });
+  toast(t('toast.dxf.imported', { n: items.length, name: fileName }));
+  return true;
+}
+
+// ---------- layers ----------
+
+export function addLayer(): string {
+  const layers = layersOf(state.doc);
+  const l: Layer = { id: newId('layer'), name: t('layers.newName', { n: layers.length }), visible: true, locked: false };
+  commit({ ...state.doc, layers: [...layers, l] }, { activeLayer: l.id });
+  return l.id;
+}
+
+export function updateLayer(id: string, patch: Partial<Omit<Layer, 'id'>>) {
+  const layers = layersOf(state.doc).map((l) => (l.id === id ? { ...l, ...patch } : l));
+  // hidden or locked layers cannot keep selected objects
+  const { hidden, locked } = layerStateOf({ ...state.doc, layers });
+  commit({ ...state.doc, layers }, { selection: state.selection.filter((s) => !hidden.has(s) && !locked.has(s)) });
+}
+
+export function removeLayer(id: string) {
+  if (id === DEFAULT_LAYER) return;
+  const features = state.doc.features.map((f) => (isSketch(f) && f.layer === id ? ({ ...f, layer: undefined } as Feature) : f));
+  commit({ ...state.doc, features, layers: layersOf(state.doc).filter((l) => l.id !== id) }, { activeLayer: state.activeLayer === id ? DEFAULT_LAYER : state.activeLayer });
+}
+
+export function setActiveLayer(id: string) {
+  setState({ activeLayer: id });
+}
+
+/** Moves the selected sketches (and through them their bodies) to a layer. */
+export function moveSelectionToLayer(id: string) {
+  const ids = new Set<string>();
+  for (const sid of state.selection) {
+    const f = state.doc.features.find((x) => x.id === sid);
+    if (!f) continue;
+    if (isSketch(f)) ids.add(f.id);
+    else if (f.type === 'pushpull') ids.add(f.target);
+  }
+  const features = state.doc.features.map((f) => (ids.has(f.id) && isSketch(f) ? ({ ...f, layer: id === DEFAULT_LAYER ? undefined : id } as Feature) : f));
+  commit({ ...state.doc, features });
 }

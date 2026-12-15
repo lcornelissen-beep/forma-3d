@@ -1,5 +1,6 @@
 import { findFeature, isSketch, type FormaDocument, type SketchFeature, type Vec2 } from '../core/model';
 import { rebuild, type SolidShape } from '../core/rebuild';
+import { chainOf } from '../core/sketch';
 
 /** Exact profile for the CAD kernel (arcs stay arcs, circles stay circles). */
 export type ProfileSpec = { kind: 'poly'; points: Vec2[]; bulges: number[] } | { kind: 'circle'; cx: number; cy: number; r: number };
@@ -41,18 +42,8 @@ export interface BooleanSpec {
 
 export function profileOf(f: SketchFeature): ProfileSpec {
   if (f.type === 'circle') return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r };
-  if (f.type === 'rect')
-    return {
-      kind: 'poly',
-      points: [
-        { x: f.x, y: f.y },
-        { x: f.x + f.w, y: f.y },
-        { x: f.x + f.w, y: f.y + f.h },
-        { x: f.x, y: f.y + f.h },
-      ],
-      bulges: [0, 0, 0, 0],
-    };
-  return { kind: 'poly', points: f.points, bulges: f.points.map((_, i) => f.bulges?.[i] ?? 0) };
+  const c = chainOf(f);
+  return { kind: 'poly', points: c.points, bulges: c.bulges };
 }
 
 export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null {

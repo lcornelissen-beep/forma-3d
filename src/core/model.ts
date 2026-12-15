@@ -18,6 +18,10 @@ export interface RectFeature {
   elevation?: number;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
+  /** rounds every corner between two straight segments with this radius */
+  cornerRadius?: number;
+  /** layer id; missing = default layer '0' */
+  layer?: string;
 }
 
 /** Extrudes a closed sketch (rectangle, closed polyline, circle) along world Y. Negative distance extrudes downwards. */
@@ -46,6 +50,10 @@ export interface PolylineFeature {
   elevation?: number;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
+  /** rounds every corner between two straight segments with this radius */
+  cornerRadius?: number;
+  /** layer id; missing = default layer '0' */
+  layer?: string;
 }
 
 /** Circle on the ground plane (center in plan coordinates). */
@@ -59,6 +67,8 @@ export interface CircleFeature {
   elevation?: number;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
+  /** layer id; missing = default layer '0' */
+  layer?: string;
 }
 
 /** Rounds or chamfers edges of the body created by a push/pull (computed by the CAD kernel). */
@@ -141,6 +151,43 @@ export interface FormaDocument {
   features: Feature[];
   /** named values usable in every length field, e.g. breite = 4 m */
   variables?: Variable[];
+  /** drawing layers; the default layer '0' always exists */
+  layers?: Layer[];
+}
+
+export interface Layer {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+}
+
+export const DEFAULT_LAYER = '0';
+
+/** All layers, default layer first. */
+export function layersOf(doc: FormaDocument): Layer[] {
+  const list = doc.layers ?? [];
+  return list.some((l) => l.id === DEFAULT_LAYER) ? list : [{ id: DEFAULT_LAYER, name: '', visible: true, locked: false }, ...list];
+}
+
+/** Sketch ids on hidden and on locked layers (bodies follow the layer of their profile sketch). */
+export function layerState(doc: FormaDocument): { hidden: Set<string>; locked: Set<string> } {
+  const layers = new Map(layersOf(doc).map((l) => [l.id, l]));
+  const hidden = new Set<string>();
+  const locked = new Set<string>();
+  for (const f of doc.features) {
+    if (!isSketch(f)) continue;
+    const l = layers.get(f.layer ?? DEFAULT_LAYER) ?? layers.get(DEFAULT_LAYER);
+    if (l && !l.visible) hidden.add(f.id);
+    if (l?.locked) locked.add(f.id);
+  }
+  // push/pulls (bodies) share the state of their profile sketch
+  for (const f of doc.features) {
+    if (f.type !== 'pushpull') continue;
+    if (hidden.has(f.target)) hidden.add(f.id);
+    if (locked.has(f.target)) locked.add(f.id);
+  }
+  return { hidden, locked };
 }
 
 export interface Variable {

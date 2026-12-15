@@ -141,6 +141,10 @@ export function isSimplePolygon(pts: Vec2[]): boolean {
 export function outlineOf(f: SketchFeature): { points: Vec2[]; closed: boolean } {
   switch (f.type) {
     case 'rect':
+      if (f.cornerRadius) {
+        const c = chainOf(f);
+        return { points: expandPolyline(c.points, true, c.bulges), closed: true };
+      }
       return {
         points: [
           { x: f.x, y: f.y },
@@ -158,9 +162,88 @@ export function outlineOf(f: SketchFeature): { points: Vec2[]; closed: boolean }
         }),
         closed: true,
       };
-    case 'polyline':
-      return { points: expandPolyline(f.points, f.closed, f.bulges), closed: f.closed };
+    case 'polyline': {
+      const c = chainOf(f);
+      return { points: expandPolyline(c.points, c.closed, c.bulges), closed: c.closed };
+    }
   }
+}
+
+/** Rect or polyline as a chain of straight/arc segments, with corner radius applied. */
+export function chainOf(f: RectFeature | PolylineFeature): { points: Vec2[]; bulges: number[]; closed: boolean } {
+  const base =
+    f.type === 'rect'
+      ? {
+          points: [
+            { x: f.x, y: f.y },
+            { x: f.x + f.w, y: f.y },
+            { x: f.x + f.w, y: f.y + f.h },
+            { x: f.x, y: f.y + f.h },
+          ],
+          bulges: [0, 0, 0, 0],
+          closed: true,
+        }
+      : { points: f.points, bulges: f.points.map((_, i) => f.bulges?.[i] ?? 0), closed: f.closed };
+  return f.cornerRadius && f.cornerRadius > 0 ? { ...roundCorners(base.points, base.bulges, base.closed, f.cornerRadius), closed: base.closed } : base;
+}
+
+/**
+ * Rounds every corner where two straight segments meet with a tangent arc of radius r.
+ * Corners next to an arc, or where the segments are too short, keep the largest radius that fits.
+ */
+export function roundCorners(points: Vec2[], bulges: number[], closed: boolean, r: number): { points: Vec2[]; bulges: number[] } {
+  const n = points.length;
+  if (n < 3) return { points, bulges };
+  const segLen = (i: number) => dist(points[i], points[(i + 1) % n]);
+  const outP: Vec2[] = [];
+  const outB: number[] = [];
+  // trim distance at every vertex (0 = keep sharp)
+  const trim: number[] = points.map((p, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return 0;
+    const prev = (i - 1 + n) % n;
+    if (Math.abs(bulges[prev] ?? 0) > 1e-9 || Math.abs(bulges[i] ?? 0) > 1e-9) return 0;
+    const a = points[prev];
+    const b = points[(i + 1) % n];
+    const u = { x: a.x - p.x, y: a.y - p.y };
+    const v = { x: b.x - p.x, y: b.y - p.y };
+    const lu = Math.hypot(u.x, u.y);
+    const lv = Math.hypot(v.x, v.y);
+    if (lu < 1e-9 || lv < 1e-9) return 0;
+    const cos = Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (lu * lv)));
+    const inner = Math.acos(cos); // angle between the two segments
+    if (inner < 1e-3 || Math.PI - inner < 1e-3) return 0;
+    return r / Math.tan(inner / 2);
+  });
+  // never trim more than half of a segment from each side
+  for (let i = 0; i < n; i++) {
+    const prev = (i - 1 + n) % n;
+    const limit = Math.min(trim[i] ? segLen(prev) / 2 : Infinity, trim[i] ? segLen(i) / 2 : Infinity);
+    if (trim[i] > limit) trim[i] = limit;
+  }
+  for (let i = 0; i < n; i++) {
+    const p = points[i];
+    if (!trim[i]) {
+      outP.push(p);
+      outB.push(bulges[i] ?? 0);
+      continue;
+    }
+    const a = points[(i - 1 + n) % n];
+    const b = points[(i + 1) % n];
+    const toA = { x: a.x - p.x, y: a.y - p.y };
+    const toB = { x: b.x - p.x, y: b.y - p.y };
+    const la = Math.hypot(toA.x, toA.y);
+    const lb = Math.hypot(toB.x, toB.y);
+    const p1 = { x: p.x + (toA.x / la) * trim[i], y: p.y + (toA.y / la) * trim[i] };
+    const p2 = { x: p.x + (toB.x / lb) * trim[i], y: p.y + (toB.y / lb) * trim[i] };
+    // turn direction: cross of incoming and outgoing direction
+    const din = { x: p.x - a.x, y: p.y - a.y };
+    const cross = din.x * toB.y - din.y * toB.x;
+    const inner = Math.acos(Math.max(-1, Math.min(1, (toA.x * toB.x + toA.y * toB.y) / (la * lb))));
+    const sweep = Math.PI - inner;
+    outP.push(p1, p2);
+    outB.push(Math.sign(cross) * Math.tan(sweep / 4), bulges[i] ?? 0);
+  }
+  return { points: outP, bulges: outB };
 }
 
 export type SnapKind = 'end' | 'mid' | 'center';

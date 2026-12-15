@@ -6,7 +6,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, type Vec2 } from '../core/model';
+import { MIN_SIZE, elevationOf, findFeature, isSketch, layerState, pushPullFor, type Vec2 } from '../core/model';
 import { dimensionsFor, type Dimension } from '../core/dimensions';
 import { formatLength } from '../core/units';
 import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
@@ -494,13 +494,20 @@ export class Viewport {
     const hover = this.hover;
 
     const doc = previewDoc(s);
-    for (const solid of res.solids) this.model.add(...this.solidObjects(solid, s, p, doc));
+    const layers = layerState(doc);
+    for (const solid of res.solids) {
+      if (layers.hidden.has(solid.profileId)) continue;
+      const objs = this.solidObjects(solid, s, p, doc);
+      if (layers.locked.has(solid.profileId)) for (const o of objs) o.traverse((c) => (c.userData = { ...c.userData, locked: true }));
+      this.model.add(...objs);
+    }
 
     for (const sk of res.sketches) {
+      if (layers.hidden.has(sk.id)) continue;
       const isSel = selected.has(sk.id);
       const isHover = hover?.kind === 'sketch' && hover.id === sk.id;
       const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
-      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable };
+      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id) };
       if (sk.fillable) {
         const shape = new THREE.Shape(sk.points.map((q) => new THREE.Vector2(q.x, -q.y)));
         const fill = new THREE.Mesh(
@@ -633,7 +640,7 @@ export class Viewport {
     // Prefer solids and filled sketches over thin lines when both are hit at similar depth
     for (const h of hits) {
       const ud = h.object.userData as { kind?: 'sketch' | 'solid'; id: string; profileId: string; box?: boolean; fillable?: boolean };
-      if (!ud.kind) continue;
+      if (!ud.kind || (ud as { locked?: boolean }).locked) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
       let face: Face = 'sketch';
       if (ud.kind === 'solid' && (ud as { kernel?: boolean }).kernel) {

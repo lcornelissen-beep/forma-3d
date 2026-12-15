@@ -158,7 +158,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       profileId: sk.id,
       profileType: sk.type,
       outline: target.shape.points,
-      box: sk.type === 'rect' ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
+      box: sk.type === 'rect' && !sk.cornerRadius ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
       y0: elevationOf(sk) + Math.min(0, f.distance),
       y1: elevationOf(sk) + Math.max(0, f.distance),
     };

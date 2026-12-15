@@ -2,6 +2,7 @@ import type { MessageKey } from '../i18n';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
 import { allBodySpecs } from '../kernel/spec';
+import { exportDxf } from '../io/dxf';
 import { kernel } from '../kernel/client';
 import type { Viewport, ViewName } from '../viewport/Viewport';
 
@@ -34,10 +35,13 @@ function fileBase() {
 export function openFileDialog() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.forma,.json,application/json';
+  input.accept = '.forma,.json,.dxf,application/json';
   input.onchange = async () => {
     const f = input.files?.[0];
-    if (f) store.loadDocumentText(await f.text(), f.name);
+    if (!f) return;
+    if (/\.dxf$/i.test(f.name)) {
+      if (store.importDxfText(await f.text(), f.name)) setTimeout(() => viewport?.zoomToFit(), 50);
+    } else store.loadDocumentText(await f.text(), f.name);
   };
   input.click();
 }
@@ -74,10 +78,12 @@ export const commands: Command[] = [
   { id: 'union', title: 'cmd.union', keywords: 'union vereinen verschmelzen addieren kombinieren combine join boolean bool plus', run: () => store.combineBodies('union') },
   { id: 'subtract', title: 'cmd.subtract', keywords: 'subtract abziehen subtrahieren differenz minus cut ausschneiden boolean bool', run: () => store.combineBodies('subtract') },
   { id: 'intersect', title: 'cmd.intersect', keywords: 'intersect schnittmenge durchdringung common gemeinsam boolean bool', run: () => store.combineBodies('intersect') },
+  { id: 'roundCorners', title: 'cmd.roundCorners', keywords: 'ecken abrunden eckenradius skizzenverrundung sketch fillet corner radius rund', run: () => store.roundSketchCorners() },
   { id: 'shell', title: 'cmd.shell', keywords: 'shell aushöhlen wandstärke hohl schale gefäß wand', run: () => store.addShell() },
   { id: 'mirror', title: 'cmd.mirror', keywords: 'mirror spiegeln spiegelung symmetrie symmetrisch', run: () => store.addPattern('mirror') },
   { id: 'linearPattern', title: 'cmd.linearPattern', keywords: 'pattern muster reihe linear array anordnung kopieren vervielfältigen rechteckmuster', run: () => store.addPattern('linear') },
   { id: 'circularPattern', title: 'cmd.circularPattern', keywords: 'pattern muster kreis kreismuster polar circular array rund kopieren drehen', run: () => store.addPattern('circular') },
+  { id: 'addLayer', title: 'cmd.addLayer', keywords: 'layer ebene ebenen folie schicht neu', run: () => void store.addLayer() },
   { id: 'addVariable', title: 'cmd.addVariable', keywords: 'variable variablen parameter formel formula gleichung equation global maß', run: () => void store.addVariable() },
   { id: 'undo', title: 'cmd.undo', keywords: 'undo rückgängig zurück', shortcut: 'Ctrl+Z', run: store.undo },
   { id: 'redo', title: 'cmd.redo', keywords: 'redo wiederherstellen vor', shortcut: 'Ctrl+Shift+Z', run: store.redo },
@@ -105,6 +111,15 @@ export const commands: Command[] = [
       store.toast(store.t('toast.exported'));
     },
   },
+  {
+    id: 'exportDxf', title: 'cmd.exportDxf', keywords: 'export dxf dwg autocad grundriss 2d plan zeichnung',
+    run: () => {
+      const name = `${fileBase()}.dxf`;
+      download(exportDxf(store.getState().doc), name, 'image/vnd.dxf');
+      store.toast(store.t('toast.saved', { name }));
+    },
+  },
+  { id: 'importDxf', title: 'cmd.importDxf', keywords: 'import dxf dwg autocad grundriss einlesen laden 2d plan', run: openFileDialog },
   { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
   { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },

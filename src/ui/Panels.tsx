@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { commands, runCommand, searchCommands } from '../app/commands';
-import { findFeature, isSketch, pushPullFor, type Feature } from '../core/model';
+import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addPattern, addShell, addVariable, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import type { MessageKey } from '../i18n';
@@ -392,6 +392,16 @@ export function PropertiesPanel() {
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
       {isSketch(sketch) && (
+        <label className="field">
+          <span>{t('layers.layer')}</span>
+          <select data-testid="prop-layer" value={sketch.layer ?? DEFAULT_LAYER} onChange={(e) => moveSelectionToLayer(e.target.value)}>
+            {layersOf(doc).map((l) => (
+              <option key={l.id} value={l.id}>{l.id === DEFAULT_LAYER ? t('layers.default') : l.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {isSketch(sketch) && (
         <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} bind={{ featureId: sketch.id, key: 'elevation' }} />
       )}
       {sketch?.type === 'rect' && (
@@ -401,6 +411,9 @@ export function PropertiesPanel() {
           <LengthField label={t('props.x')} value={sketch.x} bind={{ featureId: sketch.id, key: 'x' }} />
           <LengthField label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
         </>
+      )}
+      {(sketch?.type === 'rect' || sketch?.type === 'polyline') && (
+        <LengthField testId="prop-corner" label={t('props.cornerRadius')} value={sketch.cornerRadius ?? 0} bind={{ featureId: sketch.id, key: 'cornerRadius' }} />
       )}
       {sketch?.type === 'circle' && (
         <>
@@ -476,6 +489,42 @@ function VariablesSection() {
   );
 }
 
+function LayersSection() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const active = useStore((s) => s.activeLayer);
+  const layers = layersOf(doc);
+  return (
+    <section className="vars" data-testid="layers">
+      <h3>
+        {t('layers.title')}
+        <button className="icon-btn ghost" onClick={() => addLayer()} title={t('layers.add')} aria-label={t('layers.add')} data-testid="layer-add">+</button>
+      </h3>
+      {layers.map((l, i) => (
+        <div key={l.id} className={`layer-row ${l.id === active ? 'active' : ''}`}>
+          <input type="radio" name="active-layer" checked={l.id === active} onChange={() => setActiveLayer(l.id)} title={t('layers.active')} aria-label={t('layers.active')} data-testid={`layer-active-${i}`} />
+          {l.id === DEFAULT_LAYER ? (
+            <span className="layer-name">{t('layers.default')}</span>
+          ) : (
+            <VarInput testId={`layer-name-${i}`} label={t('vars.name')} value={l.name} onCommit={(name) => updateLayer(l.id, { name })} />
+          )}
+          <button className="icon-btn small" onClick={() => updateLayer(l.id, { visible: !l.visible })} title={t(l.visible ? 'layers.hide' : 'layers.show')} aria-label={t(l.visible ? 'layers.hide' : 'layers.show')} aria-pressed={!l.visible} data-testid={`layer-visible-${i}`}>
+            {l.visible ? <Icon.eye /> : <Icon.eyeOff />}
+          </button>
+          <button className="icon-btn small" onClick={() => updateLayer(l.id, { locked: !l.locked })} title={t(l.locked ? 'layers.unlock' : 'layers.lock')} aria-label={t(l.locked ? 'layers.unlock' : 'layers.lock')} aria-pressed={l.locked} data-testid={`layer-lock-${i}`}>
+            {l.locked ? <Icon.lock /> : <Icon.unlock />}
+          </button>
+          {l.id !== DEFAULT_LAYER ? (
+            <button className="icon-btn ghost small" onClick={() => removeLayer(l.id)} title={t('history.delete')} aria-label={t('history.delete')}><Icon.trash /></button>
+          ) : (
+            <span />
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function HistoryPanel() {
   const t = useT();
   const doc = useStore((s) => s.doc);
@@ -531,6 +580,7 @@ export function HistoryPanel() {
         })}
       </ol>
       <VariablesSection />
+      <LayersSection />
     </aside>
   );
 }
@@ -650,6 +700,10 @@ export function HelpDialog() {
         <p>{t('help.booleanText')}</p>
         <h3>{t('help.pattern')}</h3>
         <p>{t('help.patternText')}</p>
+        <h3>{t('help.layers')}</h3>
+        <p>{t('help.layersText')}</p>
+        <h3>{t('help.dxf')}</h3>
+        <p>{t('help.dxfText')}</p>
         <h3>{t('help.vars')}</h3>
         <p>{t('help.varsText')}</p>
         <h3>{t('help.navigation')}</h3>

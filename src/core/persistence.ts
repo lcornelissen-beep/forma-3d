@@ -69,7 +69,15 @@ export function deserialize(text: string): FormaDocument {
     return p === undefined || (!!p && typeof p === 'object' && Object.values(p).every((x) => !!x && typeof x.expr === 'string' && isUnit(x.unit)));
   });
   if (!paramsOk) throw new Error('error.file.corrupt');
+  const layers = o.layers;
+  if (
+    layers !== undefined &&
+    !(Array.isArray(layers) && layers.every((l) => !!l && typeof l.id === 'string' && typeof l.name === 'string' && typeof l.visible === 'boolean' && typeof l.locked === 'boolean'))
+  )
+    throw new Error('error.file.corrupt');
+  if (!o.features.every((f) => (f as { layer?: unknown }).layer === undefined || typeof (f as { layer?: unknown }).layer === 'string')) throw new Error('error.file.corrupt');
   const doc: FormaDocument = { format: 'forma', version: 1, name: typeof o.name === 'string' ? o.name : 'Unbenannt', units, features: o.features };
   if (variables?.length) doc.variables = variables;
+  if (layers?.length) doc.layers = layers;
   return doc;
 }
