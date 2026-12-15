@@ -142,3 +142,43 @@ export function boxProjectUVs(geo: THREE.BufferGeometry, offset = new THREE.Vect
 export function glassMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color: 0xbfd9e6, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
 }
+
+let zebra: THREE.ShaderMaterial | null = null;
+
+/**
+ * Zebra stripes: a striped environment reflected in the surface. Kinks in the stripes show
+ * tangent breaks (G0/G1), smooth flowing stripes show curvature-continuous surfaces.
+ */
+export function zebraMaterial(): THREE.ShaderMaterial {
+  zebra ??= new THREE.ShaderMaterial({
+    uniforms: { stripes: { value: 14 } },
+    clipping: true,
+    vertexShader: `
+      #include <clipping_planes_pars_vertex>
+      varying vec3 vN;
+      varying vec3 vP;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vP = wp.xyz;
+        vN = normalize(mat3(modelMatrix) * normal);
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      uniform float stripes;
+      varying vec3 vN;
+      varying vec3 vP;
+      void main() {
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 v = normalize(vP - cameraPosition);
+        vec3 r = reflect(v, n);
+        float s = smoothstep(0.42, 0.58, abs(fract(r.y * stripes * 0.5) * 2.0 - 1.0));
+        float shade = 0.55 + 0.45 * max(dot(n, -v), 0.0);
+        gl_FragColor = vec4(vec3(mix(0.08, 0.96, s) * shade), 1.0);
+      }`,
+  });
+  return zebra;
+}

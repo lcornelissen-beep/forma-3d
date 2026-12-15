@@ -71,6 +71,8 @@ export interface SolidShape {
     pathPoints: Vec2[];
     radius: number;
   };
+  /** smoothed with subdivision (push/pull bodies without CAD-kernel modifiers) */
+  subd?: { levels: number; crease: boolean; rings?: number };
   /** loft between two sketches: exact chains and their heights */
   loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[] };
   /** other bodies combined into this one, in history order */
@@ -430,6 +432,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       box: sk.type === 'rect' && !sk.cornerRadius ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
       y0: elevationOf(sk) + Math.min(0, f.distance),
       y1: elevationOf(sk) + Math.max(0, f.distance),
+      subd: f.subd && f.subd.levels > 0 ? f.subd : undefined,
     };
     res.solids.push(solid);
     bodies.set(solid.id, solid);

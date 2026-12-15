@@ -1,12 +1,13 @@
 import type { MessageKey } from '../i18n';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
-import { allBodySpecs } from '../kernel/spec';
 import { exportDxf } from '../io/dxf';
 import { exportPlanSvg } from '../io/plan';
 import { exportIfc } from '../io/ifc';
 import { bodySpec } from '../kernel/spec';
-import { rebuild } from '../core/rebuild';
+import { needsKernel, rebuild } from '../core/rebuild';
+import { subdMeshData } from '../core/subd';
+import { meshesToStl } from '../io/stl';
 import type { MeshData } from '../kernel/occ';
 import { storeysOf } from '../core/model';
 import { formatLength } from '../core/units';
@@ -64,6 +65,10 @@ async function exportIfcFile() {
   try {
     const meshes = new Map<string, MeshData>();
     for (const s of solids) {
+      if (s.subd && !needsKernel(s)) {
+        meshes.set(s.id, subdMeshData(s.outline, s.y0, s.y1, s.subd));
+        continue;
+      }
       const spec = bodySpec(doc, s);
       const res = spec ? await kernel.meshNow(spec) : null;
       if (res?.mesh) meshes.set(s.id, res.mesh);
@@ -77,7 +82,35 @@ async function exportIfcFile() {
 }
 
 async function exportCad(format: 'step' | 'stl') {
-  const specs = allBodySpecs(store.getState().doc);
+  const doc = store.getState().doc;
+  const solids = rebuild(doc).solids;
+  const smooth = solids.filter((s) => s.subd && !needsKernel(s));
+  if (smooth.length && format === 'stl') {
+    // smoothed (SubD) bodies are meshes: build the STL here from all bodies' triangles
+    store.toast(store.t('toast.exportingCad'));
+    try {
+      const meshes = [];
+      for (const s of solids) {
+        if (s.subd && !needsKernel(s)) meshes.push(subdMeshData(s.outline, s.y0, s.y1, s.subd));
+        else {
+          const spec = bodySpec(doc, s);
+          const res = spec ? await kernel.meshNow(spec) : null;
+          if (res?.mesh) meshes.push(res.mesh);
+        }
+      }
+      const name = `${fileBase()}.stl`;
+      download(meshesToStl(meshes), name, 'model/stl');
+      store.toast(store.t('toast.exportedCad', { name }));
+    } catch (e) {
+      store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
+    }
+    return;
+  }
+  if (smooth.length) store.toast(store.t('subd.stepSkipped', { n: smooth.length }));
+  const specs = solids
+    .filter((s) => !(s.subd && !needsKernel(s)))
+    .map((s) => bodySpec(doc, s))
+    .filter((s): s is NonNullable<typeof s> => s !== null);
   if (!specs.length) {
     store.toast(store.t('toast.exportEmpty'), 'error');
     return;
@@ -211,6 +244,17 @@ export const commands: Command[] = [
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
   { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },
+  { id: 'zebra', title: 'cmd.zebra', keywords: 'zebra streifen krümmung curvature analyse analysis stetigkeit continuity glatt', run: () => store.setState({ zebra: !store.getState().zebra }) },
+  {
+    id: 'subd', title: 'cmd.subd', keywords: 'subd unterteilung glätten smooth subdivision catmull organisch weich freiform',
+    run: () => {
+      const doc = store.getState().doc;
+      const id = store.bodyIdOf(doc, store.getState().selection[0] ?? '');
+      const f = id ? doc.features.find((x) => x.id === id) : undefined;
+      if (f?.type !== 'pushpull') return store.toast(store.t('subd.select'));
+      store.editFeature(f.id, { subd: f.subd ? undefined : { levels: 3, crease: true } });
+    },
+  },
   { id: 'photo', title: 'cmd.photo', keywords: 'rendern render fotorealistisch raytracing pathtracing vray enscape lumion twinmotion keyshot foto', run: () => store.setPhoto(!store.getState().photo) },
   { id: 'sun', title: 'cmd.sun', keywords: 'sonne sun licht schatten uhrzeit light shadow tageszeit', run: () => store.setState({ sunHour: store.getState().sunHour === null ? 14 : null }) },
   {

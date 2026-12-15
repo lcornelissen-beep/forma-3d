@@ -35,6 +35,8 @@ export interface PushPullFeature {
   params?: Record<string, ParamExpr>;
   /** material id from the library (src/core/materials.ts) */
   material?: string;
+  /** subdivision surface: smooth the body (Catmull-Clark), levels 1–4 */
+  subd?: { levels: number; crease: boolean; rings?: number };
 }
 
 /**

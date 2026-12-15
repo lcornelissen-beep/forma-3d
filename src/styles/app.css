@@ -26,6 +26,8 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .search-btn { display: flex; align-items: center; gap: var(--space-2); height: 34px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text-muted); cursor: pointer; min-width: 190px; }
 .search-btn span { flex: 1; text-align: left; }
 .chip { height: 28px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: 999px; background: transparent; cursor: pointer; font-size: var(--text-s); color: var(--text); }
+.chips.compact { flex-wrap: nowrap; }
+.chips.compact .chip { padding: 0 var(--space-2); min-width: 28px; }
 .chip:hover { background: var(--surface-hover); }
 
 .viewbuttons { z-index: 5; top: var(--space-3); right: var(--space-3); display: flex; gap: var(--space-1); padding: var(--space-1); align-items: center; }

@@ -3,7 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { bodyMaterial, boxProjectUVs, glassMaterial } from './materials';
+import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './materials';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { extrusionCage, subdMeshData } from '../core/subd';
 import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -236,6 +238,17 @@ export class Viewport {
         const r = this.renderer.domElement.getBoundingClientRect();
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       },
+      /** triangles of all bodies (tests) */
+      triangles: () => {
+        let n = 0;
+        this.model.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.userData.kind === 'solid') {
+            const g = o.geometry as THREE.BufferGeometry;
+            n += (g.index ? g.index.count : g.attributes.position.count) / 3;
+          }
+        });
+        return n;
+      },
     };
   }
 
@@ -269,7 +282,7 @@ export class Viewport {
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
-    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -295,6 +308,7 @@ export class Viewport {
       this.renderer.domElement.setAttribute('data-section', sec ? `${sec.axis}:${sec.pos.toFixed(2)}` : '');
       if (!!sec !== !!this.last.section) this.buildModel(s);
     }
+    if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip') this.controls.enabled = true;
@@ -302,7 +316,7 @@ export class Viewport {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section, zebra: s.zebra };
   }
 
   /**
@@ -445,6 +459,15 @@ export class Viewport {
       geo.computeVertexNormals();
       boxProjectUVs(geo);
       mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
+    } else if (solid.subd) {
+      const d = subdMeshData(solid.outline, solid.y0, solid.y1, solid.subd);
+      const indexed = new THREE.BufferGeometry();
+      indexed.setAttribute('position', new THREE.BufferAttribute(d.positions, 3));
+      indexed.setIndex(new THREE.BufferAttribute(d.indices, 1));
+      geo = solid.subd.crease ? toCreasedNormals(indexed, Math.PI / 4) : indexed;
+      if (!solid.subd.crease) geo.setAttribute('normal', new THREE.BufferAttribute(d.normals, 3));
+      boxProjectUVs(geo);
+      mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
     } else if (solid.box) {
       const b = solid.box;
       geo = new THREE.BoxGeometry(b.w, h, b.d);
@@ -464,8 +487,30 @@ export class Viewport {
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData = { kind: 'solid', id: solid.id, profileId: solid.profileId, box: !!solid.box, fillable: true };
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: p.edge })));
+    mesh.userData = { kind: 'solid', id: solid.id, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd };
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, solid.subd ? 40 : 25), new THREE.LineBasicMaterial({ color: p.edge })));
+    if (solid.subd && selected) {
+      // control cage of the subdivision surface
+      const cage = extrusionCage(solid.outline, solid.y0, solid.y1, solid.subd.crease, solid.subd.rings ?? 0);
+      const seen = new Set<string>();
+      const pos: number[] = [];
+      for (const f of cage.faces)
+        for (let k = 0; k < f.length; k++) {
+          const a = f[k];
+          const b = f[(k + 1) % f.length];
+          const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          pos.push(...cage.verts[a], ...cage.verts[b]);
+        }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const cageLines = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color: p.accent, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.8 }));
+      cageLines.computeLineDistances();
+      cageLines.raycast = () => {};
+      // the mesh is placed in world coordinates already
+      mesh.add(cageLines);
+    }
     return mesh;
   }
 
@@ -600,6 +645,10 @@ export class Viewport {
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
       if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
+      if (s.zebra)
+        for (const o of objs) o.traverse((c) => {
+          if (c instanceof THREE.Mesh && c.userData.kind === 'solid') c.material = zebraMaterial();
+        });
       // with a section plane, back faces show as dark cut surfaces
       if (s.section)
         for (const o of objs)

@@ -24,15 +24,15 @@
 | 5c | Kamerafahrten als Video ✅; HDR-Umgebungen, Entrauschen | teilweise ✅ |
 | 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
 | 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
-| 6c | Unterteilungsflächen (SubD), Krümmungsanalyse, Kanten einzeln verrunden | ⏭ als Nächstes |
+| 6c | Unterteilungsflächen (SubD), Zebra-Analyse ✅ (Einzelkanten: 3d) | ✅ |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
 ## Nächste konkrete Schritte
 
-1. 6c: Unterteilungsflächen (SubD) für organische Formen
-2. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
+1. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
+2. SubD ausbauen: Käfig-Punkte und -Flächen direkt ziehen, Umwandlung in Volumenkörper (STEP)
 
 ## Technik Phase 3a
 
@@ -119,3 +119,11 @@
 - `Viewport.playTour()` legt je eine zentripetale Catmull-Rom-Kurve durch Positionen und Ziele und fährt sie mit Ein-/Ausblendung ab (`data-tour` = playing/done).
 - `Viewport.recordTour()` nimmt die Fahrt mit `canvas.captureStream(30)` und `MediaRecorder` als WebM (VP9/VP8, 8 Mbit/s) auf; Griffe und Maße sind dabei ausgeblendet.
 - Befehle `saveView`, `playTour`, `exportVideo`; Abschnitt „Ansichten“ in der linken Leiste. Test: `e2e/tour-video.spec.ts`.
+
+## Technik Phase 6c
+
+- `src/core/subd.ts`: Catmull-Clark mit scharfen Kanten (Crease-Regeln für Rand- und Knickkanten). `extrusionCage()` baut aus Umriss und Höhe den Steuerkäfig (konvexe Deckel als n-Eck, nicht konvexe per Ear-Clipping), optional mit Zusatzringen.
+- `PushPullFeature.subd { levels 1–4, crease, rings }` → `SolidShape.subd`; nur für Körper ohne CAD-Kern-Modifikatoren. Der Viewport zeigt das glatte Netz (Crease-Normalen) und beim Auswählen den gestrichelten Käfig.
+- Zebra-Analyse: `zebraMaterial()` (Shader, gespiegelte Streifen in Weltkoordinaten, respektiert Schnittebenen), Schalter oben rechts, Befehl `zebra`.
+- Export: STL baut das Netz im Hauptthread (`src/io/stl.ts`, mm, Z oben), IFC nimmt das SubD-Netz, STEP lässt geglättete Körper mit Hinweis weg.
+- Tests: `src/core/subd.test.ts`, `e2e/subd-zebra.spec.ts`.

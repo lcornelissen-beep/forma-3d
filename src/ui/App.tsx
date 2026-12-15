@@ -82,8 +82,19 @@ function ViewButtons() {
       <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`}><Icon.fit /></button>
       <SectionControl />
       <SunControl />
+      <ZebraToggle />
       <PhotoToggle />
     </div>
+  );
+}
+
+function ZebraToggle() {
+  const t = useT();
+  const zebra = useStore((s) => s.zebra);
+  return (
+    <button className={`icon-btn ${zebra ? 'on' : ''}`} onClick={() => runCommand('zebra')} title={t('zebra.title')} aria-label={t('zebra.title')} aria-pressed={zebra} data-testid="zebra-toggle">
+      <Icon.zebra />
+    </button>
   );
 }
 

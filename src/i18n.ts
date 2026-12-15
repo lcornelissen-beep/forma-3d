@@ -439,6 +439,20 @@ const de = {
   'cmd.exportVideo': 'Kamerafahrt als Video exportieren',
   'help.tour': 'Kamerafahrten und Video',
   'help.tourText': 'Drehe das Modell in eine schöne Ansicht und klicke links bei „Ansichten“ auf +. Wiederhole das für weitere Blickwinkel. Ein Klick auf eine Ansicht fliegt dorthin. „Abspielen“ fliegt weich durch alle Ansichten, „Video exportieren“ speichert die Fahrt als WebM-Video.',
+  'subd.title': 'Glätten (SubD)',
+  'subd.levels': 'Stufe',
+  'subd.off': 'Aus',
+  'subd.crease': 'Ober- und Unterkante scharf',
+  'subd.rings': 'Zusatzringe',
+  'subd.note': 'Der gestrichelte Käfig steuert die glatte Form: Ecken der Skizze ziehen, Höhe ändern. Für STEP wird die Form als Netz nicht übernommen, STL, GLB und IFC enthalten sie.',
+  'subd.kernelNote': 'Dieser Körper hat Bohrungen, Verrundungen oder Muster. Glätten wirkt nur auf einfache Körper.',
+  'subd.select': 'Wähle zuerst einen hochgezogenen Körper.',
+  'subd.stepSkipped': '{n} geglättete Körper sind nicht im STEP enthalten (als STL exportieren).',
+  'zebra.title': 'Zebra-Streifen (Krümmung prüfen)',
+  'cmd.zebra': 'Zebra-Analyse ein/aus',
+  'cmd.subd': 'Körper glätten (SubD)',
+  'help.subd': 'Glätten und Zebra-Analyse',
+  'help.subdText': 'Wähle einen hochgezogenen Körper und stelle unter „Glätten (SubD)“ eine Stufe ein: Aus der Kiste wird eine weiche, organische Form. Der gestrichelte Käfig steuert sie: Ecken der Skizze verschieben oder die Höhe ändern. „Ober- und Unterkante scharf“ hält Boden und Deckel flach, Zusatzringe machen die Seiten straffer. Das Zebra-Symbol oben rechts zeigt Streifen auf allen Flächen: Fließen sie ohne Knick, ist die Fläche glatt.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -882,6 +896,20 @@ const en: Record<MessageKey, string> = {
   'cmd.exportVideo': 'Export camera tour as video',
   'help.tour': 'Camera tours and video',
   'help.tourText': 'Orbit the model to a nice view and click + under "Views" on the left. Repeat for more angles. Clicking a view flies there. "Play" flies smoothly through all views, "Export video" saves the tour as a WebM video.',
+  'subd.title': 'Smooth (SubD)',
+  'subd.levels': 'Level',
+  'subd.off': 'Off',
+  'subd.crease': 'Sharp top and bottom rim',
+  'subd.rings': 'Extra rings',
+  'subd.note': 'The dashed cage controls the smooth shape: drag the sketch corners, change the height. STEP does not carry the mesh shape; STL, GLB and IFC include it.',
+  'subd.kernelNote': 'This body has holes, fillets or patterns. Smoothing only works on plain bodies.',
+  'subd.select': 'Select a pulled-up body first.',
+  'subd.stepSkipped': '{n} smoothed bodies are not in the STEP file (export STL instead).',
+  'zebra.title': 'Zebra stripes (check curvature)',
+  'cmd.zebra': 'Toggle zebra analysis',
+  'cmd.subd': 'Smooth body (SubD)',
+  'help.subd': 'Smoothing and zebra analysis',
+  'help.subdText': 'Select a pulled-up body and pick a level under "Smooth (SubD)": the box turns into a soft, organic shape. The dashed cage controls it: move the sketch corners or change the height. "Sharp top and bottom rim" keeps bottom and lid flat, extra rings make the sides tighter. The zebra icon at the top right shows stripes on all surfaces: if they flow without kinks, the surface is smooth.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

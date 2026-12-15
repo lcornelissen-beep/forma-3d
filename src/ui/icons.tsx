@@ -32,6 +32,8 @@ export const Icon = {
   loft: () => <Svg><rect x="4" y="16" width="16" height="5" rx="1" /><circle cx="12" cy="5" r="3" /><path d="M4 16L9 5M20 16L15 5" /></Svg>,
   spline: () => <Svg><path d="M3 17c3-9 6-9 9-5s6 4 9-5" /><circle cx="3" cy="17" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="21" cy="7" r="1.2" /></Svg>,
   sweep: () => <Svg><path d="M4 18c4 0 6-2 8-6s4-6 8-6" strokeWidth="4" strokeOpacity="0.35" /><path d="M4 18c4 0 6-2 8-6s4-6 8-6" /><circle cx="4" cy="18" r="2.5" /></Svg>,
+  subd: () => <Svg><rect x="4" y="4" width="16" height="16" rx="1" strokeDasharray="2 2" /><rect x="6" y="6" width="12" height="12" rx="5" /></Svg>,
+  zebra: () => <Svg><circle cx="12" cy="12" r="8" /><path d="M6 7c4 1 8 1 12 0M4.5 11c5 1.5 10 1.5 15 0M4.5 15c5 1.5 10 1.5 15 0M7 18.5c3.5 1 6.5 1 10 0" /></Svg>,
   section: () => <Svg><path d="M4 7l8-4 8 4v10l-8 4-8-4z" /><path d="M2 12h20" strokeDasharray="3 2" /></Svg>,
   roof: () => <Svg><path d="M2 12L12 4l10 8" /><path d="M5 10v10h14V10" /></Svg>,
   stair: () => <Svg><path d="M3 20h4v-4h4v-4h4V8h4V4h2" /><path d="M3 20h18" /></Svg>,

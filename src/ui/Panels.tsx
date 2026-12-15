@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
-import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature } from '../core/model';
+import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
-import { rebuild } from '../core/rebuild';
+import { needsKernel, rebuild } from '../core/rebuild';
 import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
@@ -199,6 +199,39 @@ function EdgePicker({ filletId, count }: { filletId: string; count: number }) {
       </div>
       {active && <p className="field-note">{t('props.pickHint')}</p>}
     </div>
+  );
+}
+
+/** Subdivision surface: smoothing level, sharp top/bottom rim, extra cage rings. */
+function SubdField({ pp, kernel }: { pp: PushPullFeature; kernel: boolean }) {
+  const t = useT();
+  const sd = pp.subd ?? { levels: 0, crease: true };
+  const set = (patch: Partial<NonNullable<PushPullFeature['subd']>>) => {
+    const next = { ...sd, ...patch };
+    editFeature(pp.id, { subd: next.levels > 0 ? next : undefined });
+  };
+  return (
+    <>
+      <div className="section-label"><Icon.subd /> {t('subd.title')}</div>
+      <div className="field">
+        <span>{t('subd.levels')}</span>
+        <div className="chips compact" role="group">
+          {[0, 1, 2, 3, 4].map((n) => (
+            <button key={n} className={`chip ${sd.levels === n ? 'on' : ''}`} data-testid={`subd-${n}`} aria-pressed={sd.levels === n} onClick={() => set({ levels: n })}>{n === 0 ? t('subd.off') : n}</button>
+          ))}
+        </div>
+      </div>
+      {sd.levels > 0 && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={sd.crease} onChange={(e) => set({ crease: e.target.checked })} data-testid="subd-crease" />
+            {t('subd.crease')}
+          </label>
+          <CountField label={t('subd.rings')} testId="subd-rings" value={sd.rings ?? 0} onCommit={(r) => Number.isInteger(r) && r >= 0 && r <= 8 && set({ rings: r || undefined })} />
+          <p className="field-note">{t(kernel ? 'subd.kernelNote' : 'subd.note')}</p>
+        </>
+      )}
+    </>
   );
 }
 
@@ -592,6 +625,7 @@ export function PropertiesPanel() {
         <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
       )}
       {isBody && !fillet && <MaterialPicker featureId={pp.id} value={pp.material} />}
+      {isBody && !fillet && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
       {isBody && !fillet && (
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
@@ -1030,6 +1064,8 @@ export function HelpDialog() {
         <p>{t('help.sectionText')}</p>
         <h3>{t('help.tour')}</h3>
         <p>{t('help.tourText')}</p>
+        <h3>{t('help.subd')}</h3>
+        <p>{t('help.subdText')}</p>
         <h3>{t('help.freeform')}</h3>
         <p>{t('help.freeformText')}</p>
         <h3>{t('help.spline')}</h3>

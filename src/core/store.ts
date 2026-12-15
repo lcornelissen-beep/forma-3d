@@ -61,6 +61,8 @@ export interface AppState {
   edgePick: string | null;
   /** section plane: horizontal at height (y) or vertical along x / plan y (z); keeps the part below / before it */
   section: { axis: 'x' | 'y' | 'z'; pos: number } | null;
+  /** zebra stripes on bodies (surface continuity / curvature check) */
+  zebra: boolean;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
   /** storey new drawings start on */
@@ -114,6 +116,7 @@ export function createInitialState(): AppState {
     splineMode: false,
     edgePick: null,
     section: null,
+    zebra: false,
     wallDefaults: { thickness: 0.24, height: 2.55 },
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,
