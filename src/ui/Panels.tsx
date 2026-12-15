@@ -16,6 +16,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
   { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
+  { id: 'offset', icon: Icon.offset, key: 'O', label: 'tool.offset' },
 ];
 
 export function Toolbar() {
@@ -54,6 +55,7 @@ export function HintBar() {
     rect: ['hint.rect.start', 'hint.rect.end'],
     circle: ['hint.circle.center', 'hint.circle.edge'],
     pushpull: ['hint.pushpull.start', 'hint.pushpull.drag'],
+    offset: ['hint.offset.start', 'hint.offset.drag'],
   };
   const segmentMode = useStore((s) => s.segmentMode);
   const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : defaults[tool][draft ? 1 : 0];
@@ -117,6 +119,9 @@ export function MeasureBox() {
   } else if (draft.kind === 'circle') {
     label = 'measure.radius';
     live = fmt(dist(draft.center, draft.edge));
+  } else if (draft.kind === 'offset') {
+    label = 'measure.offset';
+    live = fmt(draft.distance);
   } else live = fmt(draft.delta);
   return (
     <div className="measure floating" data-testid="measure-box">
@@ -223,6 +228,9 @@ export function PropertiesPanel() {
         <LengthField testId="prop-distance" label={t('props.distance')} value={pp.distance} onCommit={(v) => editFeature(pp.id, { distance: v })} />
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
+      {isSketch(sketch) && (
+        <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} onCommit={(v) => editFeature(sketch.id, { elevation: v })} />
+      )}
       {sketch?.type === 'rect' && (
         <>
           <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} onCommit={(v) => editFeature(sketch.id, { w: v })} />
@@ -401,6 +409,10 @@ export function HelpDialog() {
         <h2>{t('help.title')}</h2>
         <h3>{t('help.input')}</h3>
         <p>{t('help.inputText')}</p>
+        <h3>{t('help.faces')}</h3>
+        <p>{t('help.facesText')}</p>
+        <h3>{t('help.dims')}</h3>
+        <p>{t('help.dimsText')}</p>
         <h3>{t('help.navigation')}</h3>
         <p>{t(`nav.${nav}`)}</p>
         <div className="chips">

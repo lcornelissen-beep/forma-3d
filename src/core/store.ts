@@ -5,8 +5,9 @@ import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, type Feature,
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
+import { applyDimension, type DimRef } from './dimensions';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -219,7 +220,7 @@ export function finishDraft(typed?: string): boolean {
       draft = draft.kind === 'rect' ? rectWithTypedSize(draft, dims) : { ...draft, pos: { x: dims[0], y: dims[1] } };
     } else {
       const v = parseLength(typed!, state.displayUnit);
-      if (v === null || (draft.kind !== 'pushpull' && v <= 0)) {
+      if (v === null || (draft.kind !== 'pushpull' && draft.kind !== 'offset' && v <= 0)) {
         toast(t('props.invalid'), 'error');
         return false;
       }
@@ -229,6 +230,7 @@ export function finishDraft(typed?: string): boolean {
         return true;
       }
       if (draft.kind === 'circle') draft = { ...draft, edge: pointAtDistance(draft.center, draft.edge, v) };
+      else if (draft.kind === 'offset') draft = { ...draft, distance: v };
       else draft = { ...draft, delta: v };
     }
   } else if (draft.kind === 'polyline') {
@@ -282,10 +284,10 @@ export function toggleSegmentMode() {
 }
 
 /** Click with the line tool: start, add a point, close on the start point, or finish on a double click. */
-export function addPolylinePoint(p: Vec2) {
+export function addPolylinePoint(p: Vec2, elevation = 0) {
   const d = state.draft;
   if (!d || d.kind !== 'polyline') {
-    setState({ draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0 }, hint: 'hint.line.next' });
+    setState({ draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(elevation ? { elevation } : {}) }, hint: 'hint.line.next' });
     return;
   }
   const last = d.points[d.points.length - 1];
@@ -389,4 +391,16 @@ export function cycleUnit() {
 export function setTutorialStep(step: number | null) {
   if (step === null) localStorage.setItem('forma.tutorialDone', '1');
   setState({ tutorialStep: step, editedParameter: step === null ? state.editedParameter : false });
+}
+
+/** Typed value on a dimension label in the viewport. */
+export function editDimension(featureId: string, ref: DimRef, text: string): boolean {
+  const v = parseLength(text, state.displayUnit);
+  const doc = v === null ? null : applyDimension(state.doc, featureId, ref, v);
+  if (!doc) {
+    toast(t('props.invalid'), 'error');
+    return false;
+  }
+  commit(doc, { editedParameter: true });
+  return true;
 }

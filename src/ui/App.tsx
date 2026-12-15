@@ -131,6 +131,7 @@ function useShortcuts() {
       else if (k === 'a') setTool('line', 'arc');
       else if (k === 'c') setTool('circle');
       else if (k === 'p') setTool('pushpull');
+      else if (k === 'o') setTool('offset');
       else if (k === 'f') runCommand('zoomFit');
       else if (e.key === '?') runCommand('help');
       else if (e.key === 'Delete' || e.key === 'Backspace') runCommand('delete');

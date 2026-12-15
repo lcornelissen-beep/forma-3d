@@ -48,6 +48,7 @@ export const commands: Command[] = [
   { id: 'tool.arc', title: 'tool.arc', keywords: 'arc bogen kreisbogen tangential rundung curve', shortcut: 'A', run: () => store.setTool('line', 'arc') },
   { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
   { id: 'tool.circle', title: 'tool.circle', keywords: 'circle kreis rund radius', shortcut: 'C', run: () => store.setTool('circle') },
+  { id: 'tool.offset', title: 'tool.offset', keywords: 'offset versetzen versatz parallel abstand wandstärke kontur aufmaß', shortcut: 'O', run: () => store.setTool('offset') },
   { id: 'tool.pushpull', title: 'tool.pushpull', keywords: 'extrude extrudieren austragung linear aushebung push pull ziehen pad boss höhe', shortcut: 'P', run: () => store.setTool('pushpull') },
   { id: 'undo', title: 'cmd.undo', keywords: 'undo rückgängig zurück', shortcut: 'Ctrl+Z', run: store.undo },
   { id: 'redo', title: 'cmd.redo', keywords: 'redo wiederherstellen vor', shortcut: 'Ctrl+Shift+Z', run: store.redo },

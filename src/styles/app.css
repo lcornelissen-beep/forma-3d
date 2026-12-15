@@ -67,7 +67,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .tool-label { font-size: var(--text-xs); }
 .tool kbd { position: absolute; top: 4px; right: 6px; padding: 0 3px; font-size: 9px; border: 0; background: transparent; }
 
-.hintbar { position: absolute; left: var(--space-4); bottom: 0; max-width: calc(50% - 220px); display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-s); color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); padding: 6px var(--space-3); border-radius: 999px; backdrop-filter: blur(14px); }
+.hintbar { position: absolute; left: var(--space-4); bottom: 0; max-width: calc(50% - 330px); display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-s); color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); padding: 6px var(--space-3); border-radius: 999px; backdrop-filter: blur(14px); }
 .snap-chip { background: var(--warning); color: #1a1a1a; border-radius: 999px; padding: 1px 8px; font-weight: 600; font-size: var(--text-xs); white-space: nowrap; }
 
 .measure { right: var(--space-4); bottom: 0; padding: var(--space-2) var(--space-3); min-width: 200px; }
@@ -137,3 +137,9 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .ctx-item:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .ctx-item:hover kbd { color: var(--accent-contrast); }
 @keyframes ring-in { from { opacity: 0; scale: 0.6; } }
+
+.dim-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.dim, .dim-input { position: absolute; left: 0; top: 0; pointer-events: auto; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: nowrap; }
+.dim.editable { cursor: text; }
+.dim.editable:hover { border-color: var(--accent); color: var(--accent); }
+.dim-input { width: 84px; outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }

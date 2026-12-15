@@ -1,4 +1,4 @@
-import type { FormaDocument, SketchFeature, Vec2 } from './model';
+import { elevationOf, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 
 export interface SketchShape {
@@ -8,6 +8,7 @@ export interface SketchShape {
   closed: boolean;
   /** closed, simple and with area → can be filled and extruded */
   fillable: boolean;
+  elevation: number;
 }
 
 export interface SolidShape {
@@ -18,6 +19,7 @@ export interface SolidShape {
   outline: Vec2[];
   /** set for rectangles: allows pushing side faces */
   box?: { x: number; z: number; w: number; d: number };
+  /** absolute world Y of bottom and top */
   y0: number;
   y1: number;
 }
@@ -60,7 +62,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       }
       const { points, closed } = outlineOf(f);
       const fillable = closed && points.length >= 3 && Math.abs(signedArea(points)) > 1e-9 && (f.type !== 'polyline' || isSimplePolygon(points));
-      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable } });
+      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable, elevation: elevationOf(f) } });
       continue;
     }
     const target = sketches.get(f.target);
@@ -92,8 +94,8 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       profileType: sk.type,
       outline: target.shape.points,
       box: sk.type === 'rect' ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
-      y0: Math.min(0, f.distance),
-      y1: Math.max(0, f.distance),
+      y0: elevationOf(sk) + Math.min(0, f.distance),
+      y1: elevationOf(sk) + Math.max(0, f.distance),
     });
   }
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);

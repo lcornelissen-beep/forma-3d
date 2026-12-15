@@ -1,4 +1,7 @@
-import type { FormaDocument, SketchFeature, Vec2 } from './model';
+import { elevationOf, type CircleFeature, type FormaDocument, type PolylineFeature, type RectFeature, type SketchFeature, type Vec2 } from './model';
+
+export type NewSketch = Omit<RectFeature, 'id' | 'name'> | Omit<PolylineFeature, 'id' | 'name'> | Omit<CircleFeature, 'id' | 'name'>;
+import { rebuild } from './rebuild';
 
 export const CIRCLE_SEGMENTS = 96;
 
@@ -164,33 +167,186 @@ export type SnapKind = 'end' | 'mid' | 'center';
 export interface SnapPoint {
   p: Vec2;
   kind: SnapKind;
+  /** world Y of the point */
+  elevation: number;
 }
 
 /** All points the cursor can snap to: endpoints, edge midpoints, circle centers and quadrants. */
 export function snapPoints(doc: FormaDocument): SnapPoint[] {
   const out: SnapPoint[] = [];
+  const push = (p: Vec2, kind: SnapKind, elevation: number) => out.push({ p, kind, elevation });
   for (const f of doc.features) {
     if (f.type === 'pushpull') continue;
+    const e = elevationOf(f);
     if (f.type === 'circle') {
-      out.push({ p: { x: f.cx, y: f.cy }, kind: 'center' });
-      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) out.push({ p: { x: f.cx + dx * f.r, y: f.cy + dy * f.r }, kind: 'end' });
+      push({ x: f.cx, y: f.cy }, 'center', e);
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) push({ x: f.cx + dx * f.r, y: f.cy + dy * f.r }, 'end', e);
       continue;
     }
     if (f.type === 'polyline') {
-      f.points.forEach((p) => out.push({ p, kind: 'end' }));
+      f.points.forEach((p) => push(p, 'end', e));
       const segs = f.closed ? f.points.length : f.points.length - 1;
-      for (let i = 0; i < segs; i++) {
-        out.push({ p: segmentMid(f.points[i], f.points[(i + 1) % f.points.length], f.bulges?.[i] ?? 0), kind: 'mid' });
-      }
+      for (let i = 0; i < segs; i++) push(segmentMid(f.points[i], f.points[(i + 1) % f.points.length], f.bulges?.[i] ?? 0), 'mid', e);
       continue;
     }
     const { points } = outlineOf(f);
-    points.forEach((p) => out.push({ p, kind: 'end' }));
+    points.forEach((p) => push(p, 'end', e));
     for (let i = 0; i < points.length; i++) {
       const a = points[i];
       const b = points[(i + 1) % points.length];
-      out.push({ p: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, kind: 'mid' });
+      push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 'mid', e);
     }
   }
+  // corners and edge midpoints of the top faces of solids, so sketches can be stacked precisely
+  for (const solid of rebuild(doc).solids) {
+    const f = doc.features.find((x) => x.id === solid.profileId);
+    if (f?.type === 'circle') {
+      push({ x: f.cx, y: f.cy }, 'center', solid.y1);
+      continue;
+    }
+    if (f?.type === 'polyline') {
+      f.points.forEach((p) => push(p, 'end', solid.y1));
+      continue;
+    }
+    solid.outline.forEach((p, i) => {
+      const q = solid.outline[(i + 1) % solid.outline.length];
+      push(p, 'end', solid.y1);
+      push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, 'mid', solid.y1);
+    });
+  }
   return out;
+}
+
+// ---------- offset ----------
+
+interface OffSeg {
+  a: Vec2;
+  b: Vec2;
+  bulge: number;
+}
+
+function arcCenter(a: Vec2, b: Vec2, bulge: number): Vec2 {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const c = Math.hypot(dx, dy);
+  const k = (c / 2) * ((1 - bulge * bulge) / (2 * bulge));
+  return { x: (a.x + b.x) / 2 - (dy / c) * k, y: (a.y + b.y) / 2 + (dx / c) * k };
+}
+
+/** Offsets one segment to its right-hand side by d (negative = left). Null if an arc would vanish. */
+function offsetSegment(a: Vec2, b: Vec2, bulge: number, d: number): OffSeg | null {
+  if (Math.abs(bulge) < 1e-9) {
+    const l = dist(a, b);
+    const n = { x: (b.y - a.y) / l, y: -(b.x - a.x) / l };
+    return { a: { x: a.x + n.x * d, y: a.y + n.y * d }, b: { x: b.x + n.x * d, y: b.y + n.y * d }, bulge: 0 };
+  }
+  const c = arcCenter(a, b, bulge);
+  const r = dist(a, c);
+  // counter-clockwise arcs have their center on the left → right side is outside
+  const r2 = bulge > 0 ? r + d : r - d;
+  if (r2 <= 1e-6) return null;
+  const s = r2 / r;
+  return { a: { x: c.x + (a.x - c.x) * s, y: c.y + (a.y - c.y) * s }, b: { x: c.x + (b.x - c.x) * s, y: c.y + (b.y - c.y) * s }, bulge };
+}
+
+function lineIntersection(p: OffSeg, q: OffSeg): Vec2 | null {
+  const r = { x: p.b.x - p.a.x, y: p.b.y - p.a.y };
+  const s = { x: q.b.x - q.a.x, y: q.b.y - q.a.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((q.a.x - p.a.x) * s.y - (q.a.y - p.a.y) * s.x) / den;
+  return { x: p.a.x + r.x * t, y: p.a.y + r.y * t };
+}
+
+/** Join between the end of `prev` and the start of `next`: one shared point or two points with a straight connector. */
+function join(prev: OffSeg, next: OffSeg): Vec2[] {
+  if (dist(prev.b, next.a) < 1e-9) return [next.a];
+  if (prev.bulge === 0 && next.bulge === 0) {
+    const x = lineIntersection(prev, next);
+    if (x) return [x];
+  }
+  return [prev.b, next.a];
+}
+
+/**
+ * Offsets a polyline. For closed shapes positive d goes outward, for open ones to the right.
+ * Straight corners are mitred, arcs keep their center (concentric).
+ */
+export function offsetPolyline(f: Pick<PolylineFeature, 'points' | 'closed' | 'bulges'>, d: number): { points: Vec2[]; bulges: number[] } | null {
+  const pts = f.points;
+  const n = pts.length;
+  const segCount = f.closed ? n : n - 1;
+  if (segCount < 1) return null;
+  const side = f.closed && signedArea(pts) < 0 ? -1 : 1;
+  const segs: OffSeg[] = [];
+  for (let i = 0; i < segCount; i++) {
+    const s = offsetSegment(pts[i], pts[(i + 1) % n], f.bulges?.[i] ?? 0, d * side);
+    if (!s) return null;
+    segs.push(s);
+  }
+  const points: Vec2[] = [];
+  const bulges: number[] = [];
+  if (f.closed) {
+    for (let i = 0; i < segCount; i++) {
+      const j = join(segs[(i - 1 + segCount) % segCount], segs[i]);
+      if (j.length === 2) {
+        points.push(j[0]);
+        bulges.push(0);
+      }
+      points.push(j[j.length - 1]);
+      bulges.push(segs[i].bulge);
+    }
+  } else {
+    points.push(segs[0].a);
+    bulges.push(segs[0].bulge);
+    for (let i = 1; i < segCount; i++) {
+      const j = join(segs[i - 1], segs[i]);
+      if (j.length === 2) {
+        points.push(j[0]);
+        bulges.push(0);
+      }
+      points.push(j[j.length - 1]);
+      bulges.push(segs[i].bulge);
+    }
+    points.push(segs[segCount - 1].b);
+  }
+  return { points, bulges };
+}
+
+/** New sketch (without id/name) offset from f by d. Positive = outward / to the right. */
+export function offsetSketch(f: SketchFeature, d: number): NewSketch | null {
+  const e = f.elevation ? { elevation: f.elevation } : {};
+  if (f.type === 'rect') {
+    const w = f.w + 2 * d;
+    const h = f.h + 2 * d;
+    return w > 1e-6 && h > 1e-6 ? { type: 'rect', x: f.x - d, y: f.y - d, w, h, ...e } : null;
+  }
+  if (f.type === 'circle') return f.r + d > 1e-6 ? { type: 'circle', cx: f.cx, cy: f.cy, r: f.r + d, ...e } : null;
+  const o = offsetPolyline(f, d);
+  if (!o) return null;
+  const hasArc = o.bulges.some((b) => Math.abs(b) > 1e-9);
+  return { type: 'polyline', points: o.points, closed: f.closed, ...(hasArc ? { bulges: o.bulges } : {}), ...e };
+}
+
+/** Closest segment of a sketch outline to p, with the offset direction there (outward / right-hand). */
+export function offsetFrame(f: SketchFeature, p: Vec2): { anchor: Vec2; normal: Vec2 } {
+  const { points, closed } = outlineOf(f);
+  const side = closed && signedArea(points) < 0 ? -1 : 1;
+  let best = { d: Infinity, anchor: p, normal: { x: 1, y: 0 } };
+  const segs = closed ? points.length : points.length - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    const q = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = dist(p, q);
+    if (d < best.d) {
+      const l = Math.sqrt(l2);
+      best = { d, anchor: q, normal: { x: (dy / l) * side, y: (-dx / l) * side } };
+    }
+  }
+  return { anchor: best.anchor, normal: best.normal };
 }

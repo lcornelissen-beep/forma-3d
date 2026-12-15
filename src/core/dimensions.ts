@@ -1,0 +1,83 @@
+import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, updateFeature, type FormaDocument, type Vec2 } from './model';
+import { dist, outlineOf, polylineLength, segmentMid } from './sketch';
+
+export type DimRef = { kind: 'rect-w' } | { kind: 'rect-h' } | { kind: 'circle-r' } | { kind: 'seg'; index: number } | { kind: 'height' };
+
+export interface Dimension {
+  /** feature whose value changes */
+  featureId: string;
+  ref: DimRef;
+  value: number;
+  /** plan position and world height of the label */
+  at: Vec2;
+  y: number;
+  editable: boolean;
+  prefix?: string;
+}
+
+/** Dimensions to show for the selected feature (a sketch or a push/pull and its profile). */
+export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension[] {
+  const f = findFeature(doc, selectedId);
+  if (!f) return [];
+  const sketch = isSketch(f) ? f : findFeature(doc, f.target);
+  if (!isSketch(sketch)) return [];
+  const e = elevationOf(sketch);
+  const out: Dimension[] = [];
+  if (sketch.type === 'rect') {
+    out.push({ featureId: sketch.id, ref: { kind: 'rect-w' }, value: sketch.w, at: { x: sketch.x + sketch.w / 2, y: sketch.y }, y: e, editable: true });
+    out.push({ featureId: sketch.id, ref: { kind: 'rect-h' }, value: sketch.h, at: { x: sketch.x + sketch.w, y: sketch.y + sketch.h / 2 }, y: e, editable: true });
+  } else if (sketch.type === 'circle') {
+    out.push({ featureId: sketch.id, ref: { kind: 'circle-r' }, value: sketch.r, at: { x: sketch.cx + sketch.r / 2, y: sketch.cy }, y: e, editable: true, prefix: 'R' });
+  } else {
+    const n = sketch.points.length;
+    const segs = sketch.closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const a = sketch.points[i];
+      const b = sketch.points[(i + 1) % n];
+      const bulge = sketch.bulges?.[i] ?? 0;
+      const straight = Math.abs(bulge) < 1e-9;
+      out.push({
+        featureId: sketch.id,
+        ref: { kind: 'seg', index: i },
+        value: straight ? dist(a, b) : polylineLength([a, b], false, [bulge]),
+        at: segmentMid(a, b, bulge),
+        y: e,
+        editable: straight,
+        prefix: straight ? undefined : '⌒',
+      });
+    }
+  }
+  const pp = pushPullFor(doc, sketch.id);
+  if (pp) {
+    // height label floats over the middle of the top face, away from corner handles and edge labels
+    const pts = outlineOf(sketch).points;
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    out.push({ featureId: pp.id, ref: { kind: 'height' }, value: Math.abs(pp.distance), at: center, y: e + pp.distance, editable: true, prefix: 'H' });
+  }
+  return out;
+}
+
+/** Applies a typed dimension value. Returns null if the value is not possible. */
+export function applyDimension(doc: FormaDocument, featureId: string, ref: DimRef, value: number): FormaDocument | null {
+  if (!(value >= MIN_SIZE)) return null;
+  const f = findFeature(doc, featureId);
+  if (!f) return null;
+  if (ref.kind === 'height' && f.type === 'pushpull') return updateFeature(doc, f.id, { distance: Math.sign(f.distance || 1) * value });
+  if (ref.kind === 'rect-w' && f.type === 'rect') return updateFeature(doc, f.id, { w: value });
+  if (ref.kind === 'rect-h' && f.type === 'rect') return updateFeature(doc, f.id, { h: value });
+  if (ref.kind === 'circle-r' && f.type === 'circle') return updateFeature(doc, f.id, { r: value });
+  if (ref.kind === 'seg' && f.type === 'polyline') {
+    const n = f.points.length;
+    const i = ref.index;
+    const j = (i + 1) % n;
+    const a = f.points[i];
+    const b = f.points[j];
+    const l = dist(a, b);
+    if (l < 1e-9 || Math.abs(f.bulges?.[i] ?? 0) > 1e-9) return null;
+    const nb = { x: a.x + ((b.x - a.x) / l) * value, y: a.y + ((b.y - a.y) / l) * value };
+    return updateFeature(doc, f.id, { points: f.points.map((p, k) => (k === j ? nb : p)) });
+  }
+  return null;
+}

@@ -3,7 +3,7 @@
 Intuitives 3D-Zeichen-, Konstruktions- und Rendering-Programm im Browser.
 Ziel: die Präzision von SolidWorks/AutoCAD, die Freiheit von Rhino/Plasticity, die Einfachheit von SketchUp/Shapr3D, die Architektur-Intelligenz von Revit und das Rendering von Enscape/Blender – in einem Programm.
 
-> Status: **Phase 2b (Bögen, Griffe, Schnellmenü)**. Siehe [docs/roadmap.md](docs/roadmap.md).
+> Status: **Phase 2c (Zeichnen auf Flächen, Versetzen, Maße im Modell)**. Siehe [docs/roadmap.md](docs/roadmap.md).
 
 ## Starten
 
@@ -21,6 +21,9 @@ npm run build      # Produktions-Build
 - **Linie/Linienzug** (L): Klick für Klick, Länge tippen, Klick auf den Startpunkt schließt die Form, Doppelklick/Esc beendet
 - **Bogen** (A) bzw. **Tab** im Linienzug: tangentiale Bögen, z. B. für abgerundete Grundrisse
 - **Rechteck** (R) und **Kreis** (C, Radius tippen)
+- **Auf Flächen zeichnen**: Skizzen landen automatisch auf der Deckfläche unter der Maus (Geschosse stapeln)
+- **Versetzen** (O): Kontur nach außen/innen versetzen, Abstand tippen (minus = innen)
+- **Maße im Modell**: Auswahl zeigt Breite, Tiefe, Radius, Segmentlängen und Höhe; Klick auf ein Maß ändert es
 - **Griffe**: ausgewählte Skizzen an Ecken, Punkten, Kreismitte und Radius ziehen, oder X;Y tippen
 - **Schnellmenü** per Rechtsklick (ringförmig, kontextabhängig)
 - **Navigations-Voreinstellungen** wie SolidWorks, Fusion, AutoCAD, Blender, SketchUp (Hilfe oder Strg+K)

@@ -8,14 +8,16 @@ import {
   pushPullFor,
   updateFeature,
 } from './model';
-import { dist } from './sketch';
+import { dist, offsetSketch } from './sketch';
+
+const elev = (e?: number) => (e ? { elevation: e } : {});
 import type { SketchFeature } from './model';
 
 /** Which face of a shape the push/pull tool grabbed. `sketch` = a flat profile, `side` = curved/free side wall. */
 export type Face = 'sketch' | 'y+' | 'y-' | 'x+' | 'x-' | 'z+' | 'z-' | 'side';
 
 export type Draft =
-  | { kind: 'rect'; start: Vec2; end: Vec2 }
+  | { kind: 'rect'; start: Vec2; end: Vec2; elevation?: number }
   | {
       kind: 'polyline';
       points: Vec2[];
@@ -25,9 +27,11 @@ export type Draft =
       /** bulge of the segment from the last point to the cursor (or of the closing segment) */
       cursorBulge: number;
       closed?: boolean;
+      elevation?: number;
     }
   | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
-  | { kind: 'circle'; center: Vec2; edge: Vec2 }
+  | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number }
+  | { kind: 'offset'; targetId: string; anchor: Vec2; normal: Vec2; distance: number; elevation?: number }
   | { kind: 'pushpull'; targetId: string; face: Face; delta: number };
 
 export interface DraftContext {
@@ -52,7 +56,7 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
     case 'rect': {
       const r = normalizeRect(draft.start, draft.end);
       if (r.w < MIN_SIZE || r.h < MIN_SIZE) return null;
-      return { ...doc, features: [...doc.features, { id: ctx.newId('rect'), type: 'rect', name: ctx.rectName, ...r }] };
+      return { ...doc, features: [...doc.features, { id: ctx.newId('rect'), type: 'rect', name: ctx.rectName, ...r, ...elev(draft.elevation) }] };
     }
     case 'polyline': {
       const points = [...draft.points];
@@ -69,7 +73,7 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
         ...doc,
         features: [
           ...doc.features,
-          { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}) },
+          { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}), ...elev(draft.elevation) },
         ],
       };
     }
@@ -78,11 +82,20 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
       if (r < MIN_SIZE) return null;
       return {
         ...doc,
-        features: [...doc.features, { id: ctx.newId('circle'), type: 'circle', name: ctx.circleName, cx: draft.center.x, cy: draft.center.y, r }],
+        features: [...doc.features, { id: ctx.newId('circle'), type: 'circle', name: ctx.circleName, cx: draft.center.x, cy: draft.center.y, r, ...elev(draft.elevation) }],
       };
     }
     case 'pushpull':
       return applyPushPull(doc, draft, ctx);
+    case 'offset': {
+      const f = findFeature(doc, draft.targetId);
+      if (!isSketch(f) || Math.abs(draft.distance) < MIN_SIZE) return null;
+      const o = offsetSketch(f, draft.distance);
+      if (!o) return null;
+      if (draft.elevation !== undefined) o.elevation = draft.elevation || undefined;
+      const name = o.type === 'rect' ? ctx.rectName : o.type === 'circle' ? ctx.circleName : ctx.polylineName;
+      return { ...doc, features: [...doc.features, { ...o, id: ctx.newId(o.type), name } as SketchFeature] };
+    }
     case 'grip': {
       const f = findFeature(doc, draft.featureId);
       if (!isSketch(f)) return null;

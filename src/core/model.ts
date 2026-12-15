@@ -14,6 +14,8 @@ export interface RectFeature {
   y: number;
   w: number;
   h: number;
+  /** height of the sketch plane above ground (world Y); 0 if missing */
+  elevation?: number;
 }
 
 /** Extrudes a closed sketch (rectangle, closed polyline, circle) along world Y. Negative distance extrudes downwards. */
@@ -37,6 +39,7 @@ export interface PolylineFeature {
   points: Vec2[];
   closed: boolean;
   bulges?: number[];
+  elevation?: number;
 }
 
 /** Circle on the ground plane (center in plan coordinates). */
@@ -47,10 +50,15 @@ export interface CircleFeature {
   cx: number;
   cy: number;
   r: number;
+  elevation?: number;
 }
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
 export type Feature = SketchFeature | PushPullFeature;
+
+export function elevationOf(f: SketchFeature): number {
+  return f.elevation ?? 0;
+}
 
 export function isSketch(f: Feature | undefined): f is SketchFeature {
   return !!f && f.type !== 'pushpull';

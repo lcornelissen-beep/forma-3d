@@ -6,13 +6,16 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, findFeature, isSketch, pushPullFor, type Vec2 } from '../core/model';
+import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, type Vec2 } from '../core/model';
+import { dimensionsFor, type Dimension } from '../core/dimensions';
+import { formatLength } from '../core/units';
 import { rebuild, type SolidShape } from '../core/rebuild';
-import { dist, snapPoints } from '../core/sketch';
+import { dist, offsetFrame, snapPoints } from '../core/sketch';
 import {
   type AppState,
   addPolylinePoint,
   cancelDraft,
+  editDimension,
   escapeDraft,
   finishDraft,
   moveGripTo,
@@ -107,8 +110,13 @@ export class Viewport {
   private lineMaterials: LineMaterial[] = [];
   private guide: THREE.Line;
   private gripGroup = new THREE.Group();
-  private grips: { featureId: string; index: number; p: Vec2 }[] = [];
+  private grips: { featureId: string; index: number; p: Vec2; elevation: number }[] = [];
   private hoverGrip = -1;
+  /** world Y of the plane the drawing tools work on (0 = ground, or a top face) */
+  private planeY = 0;
+  private dimLayer: HTMLDivElement;
+  private dims: { d: Dimension; el: HTMLElement }[] = [];
+  private editingDim = false;
   private last: Partial<AppState> = {};
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
@@ -174,6 +182,10 @@ export class Viewport {
     el.addEventListener('pointerleave', this.onPointerLeave);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    this.dimLayer = document.createElement('div');
+    this.dimLayer.className = 'dim-layer';
+    container.appendChild(this.dimLayer);
+
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
@@ -192,6 +204,7 @@ export class Viewport {
     this.clearGroup(this.grid);
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.dimLayer.remove();
   }
 
   // ---------- state → scene ----------
@@ -203,12 +216,15 @@ export class Viewport {
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
       this.buildModel(s);
     }
+    if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.tool !== this.last.tool || s.displayUnit !== this.last.displayUnit || s.lang !== this.last.lang) {
+      this.buildDims(s);
+    }
     if (s.draft?.kind !== 'grip') this.controls.enabled = true;
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang };
   }
 
   /**
@@ -380,11 +396,11 @@ export class Viewport {
           new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isSel ? 0.4 : isHover ? 0.32 : 0.14, side: THREE.DoubleSide, depthWrite: false }),
         );
         fill.rotation.x = -Math.PI / 2;
-        fill.position.y = 0.002;
+        fill.position.y = sk.elevation + 0.002;
         fill.userData = ud;
         this.model.add(fill);
       }
-      const line = this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2);
+      const line = this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + 0.003);
       line.userData = ud;
       this.model.add(line);
     }
@@ -396,7 +412,7 @@ export class Viewport {
       for (const v of s.draft.points) {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: p.accent, depthTest: false }));
         dot.rotation.x = -Math.PI / 2;
-        dot.position.set(v.x, 0.004, v.y);
+        dot.position.set(v.x, (s.draft.elevation ?? 0) + 0.004, v.y);
         dot.renderOrder = 5;
         this.model.add(dot);
       }
@@ -411,15 +427,69 @@ export class Viewport {
     const f = findFeature(doc, s.selection[0]);
     const sketch = isSketch(f) ? f : f ? findFeature(doc, f.target) : undefined;
     if (!isSketch(sketch)) return;
+    const e = elevationOf(sketch);
     gripsOf(sketch).forEach((q, index) => {
-      this.grips.push({ featureId: sketch.id, index, p: q });
+      this.grips.push({ featureId: sketch.id, index, p: q, elevation: e });
       const active = index === this.hoverGrip || (s.draft?.kind === 'grip' && s.draft.index === index);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : p.accent, depthTest: false, sizeAttenuation: false }));
       sprite.scale.setScalar(active ? 0.018 : 0.013);
-      sprite.position.set(q.x, 0.01, q.y);
+      sprite.position.set(q.x, e + 0.01, q.y);
       sprite.renderOrder = 20;
       this.gripGroup.add(sprite);
     });
+  }
+
+  private buildDims(s: AppState) {
+    if (this.editingDim) return;
+    this.dimLayer.replaceChildren();
+    this.dims = [];
+    const showFor = s.draft?.kind === 'grip' ? true : !s.draft;
+    if (!showFor || s.tool !== 'select' || s.selection.length !== 1) return;
+    const doc = previewDoc(s);
+    for (const d of dimensionsFor(doc, s.selection[0])) {
+      const el = document.createElement(d.editable ? 'button' : 'span');
+      el.className = `dim ${d.editable ? 'editable' : ''}`;
+      el.textContent = `${d.prefix ? d.prefix + ' ' : ''}${formatLength(d.value, s.displayUnit, s.lang)}`;
+      el.dataset.testid = `dim-${d.ref.kind}${d.ref.kind === 'seg' ? '-' + d.ref.index : ''}`;
+      if (d.editable) el.addEventListener('click', () => this.editDim(d, el, s));
+      this.dimLayer.appendChild(el);
+      this.dims.push({ d, el });
+    }
+    this.positionDims();
+  }
+
+  private editDim(d: Dimension, el: HTMLElement, s: AppState) {
+    this.editingDim = true;
+    const input = document.createElement('input');
+    input.className = 'dim-input';
+    input.value = formatLength(d.value, s.displayUnit, s.lang).replace(/ [a-z]+$/, '');
+    input.dataset.testid = 'dim-input';
+    el.replaceWith(input);
+    this.dims = this.dims.map((x) => (x.el === el ? { d, el: input } : x));
+    this.positionDims();
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (apply: boolean) => {
+      if (done) return;
+      done = true;
+      this.editingDim = false;
+      if (apply && input.value.trim()) editDimension(d.featureId, d.ref, input.value);
+      this.buildDims(getState());
+    };
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') finish(true);
+      if (ev.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  private positionDims() {
+    for (const { d, el } of this.dims) {
+      const p = this.toScreen(new THREE.Vector3(d.at.x, d.y, d.at.y));
+      el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+    }
   }
 
   /** Index into this.grips of the handle under the mouse (screen distance), or -1. */
@@ -428,7 +498,7 @@ export class Viewport {
     let best = -1;
     let bestD = 10;
     this.grips.forEach((g, i) => {
-      const sp = this.toScreen(new THREE.Vector3(g.p.x, 0, g.p.y));
+      const sp = this.toScreen(new THREE.Vector3(g.p.x, g.elevation, g.p.y));
       const d = Math.hypot(sp.x - (e.clientX - r.left), sp.y - (e.clientY - r.top));
       if (d < bestD) {
         bestD = d;
@@ -479,18 +549,21 @@ export class Viewport {
    */
   private snapPlan(e: PointerEvent, from: Vec2 | null): PlanSnap | null {
     const pt = new THREE.Vector3();
+    const y0 = this.planeY;
+    this.ground.constant = -y0;
     if (!this.raycaster.ray.intersectPlane(this.ground, pt)) return null;
     if (e.shiftKey) return { x: pt.x, y: pt.z, label: 'snap.free' };
     const r = this.renderer.domElement.getBoundingClientRect();
     const mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
     const pxDist = (q: Vec2) => {
-      const sp = this.toScreen(new THREE.Vector3(q.x, 0, q.y));
+      const sp = this.toScreen(new THREE.Vector3(q.x, y0, q.y));
       return Math.hypot(sp.x - mouse.x, sp.y - mouse.y);
     };
     const s = getState();
     const candidates: { p: Vec2; kind: string }[] = [];
     if (s.draft?.kind === 'polyline' && s.draft.points.length >= 3) candidates.push({ p: s.draft.points[0], kind: 'start' });
-    candidates.push(...snapPoints(s.doc), { p: { x: 0, y: 0 }, kind: 'origin' });
+    candidates.push(...snapPoints(s.doc).filter((c) => Math.abs(c.elevation - y0) < 1e-6));
+    if (Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
     let best: { p: Vec2; kind: string; d: number } | null = null;
     for (const c of candidates) {
       const d = pxDist(c.p);
@@ -511,11 +584,12 @@ export class Viewport {
 
   private showSnap(p: PlanSnap, from: Vec2 | null) {
     this.snapMarker.visible = true;
-    this.snapMarker.position.set(p.x, 0.003, p.y);
+    const y = this.planeY;
+    this.snapMarker.position.set(p.x, y + 0.003, p.y);
     if (from && p.axis) {
       const pos = this.guide.geometry.attributes.position as THREE.BufferAttribute;
-      pos.setXYZ(0, from.x, 0.004, from.y);
-      pos.setXYZ(1, p.x, 0.004, p.y);
+      pos.setXYZ(0, from.x, y + 0.004, from.y);
+      pos.setXYZ(1, p.x, y + 0.004, p.y);
       pos.needsUpdate = true;
       this.guide.computeLineDistances();
       (this.guide.material as THREE.LineDashedMaterial).color.set(p.axis === 'x' ? 0xe5484d : 0x3e9bff);
@@ -524,6 +598,19 @@ export class Viewport {
   }
 
   // ---------- pointer handlers ----------
+
+  /** Plane for drawing: the draft's plane, else the top face under the mouse, else the ground. */
+  private drawPlane(s: AppState): number {
+    const d = s.draft;
+    if (d && (d.kind === 'rect' || d.kind === 'polyline' || d.kind === 'circle')) return d.elevation ?? 0;
+    const hit = this.pick();
+    if (hit?.kind === 'solid' && hit.face === 'y+') return hit.point.y;
+    if (hit?.kind === 'sketch') {
+      const f = findFeature(s.doc, hit.profileId);
+      if (isSketch(f)) return elevationOf(f);
+    }
+    return 0;
+  }
 
   private drawFrom(s: AppState): Vec2 | null {
     const d = s.draft;
@@ -539,6 +626,7 @@ export class Viewport {
     const s = getState();
 
     if (this.isDrawingTool(s.tool)) {
+      this.planeY = this.drawPlane(s);
       const from = this.drawFrom(s);
       const p = this.snapPlan(e, from);
       if (!p) return;
@@ -583,6 +671,17 @@ export class Viewport {
         }
       }
       setState({ draft: { ...s.draft, delta }, snap: label ? { label } : null });
+      return;
+    }
+
+    if (s.draft?.kind === 'offset') {
+      const pt = new THREE.Vector3();
+      this.ground.constant = -this.planeY;
+      if (!this.raycaster.ray.intersectPlane(this.ground, pt)) return;
+      const { anchor, normal } = s.draft;
+      let distance = (pt.x - anchor.x) * normal.x + (pt.z - anchor.y) * normal.y;
+      if (!e.shiftKey) distance = snapTo(distance, snapStepFor(this.camDistance()));
+      setState({ draft: { ...s.draft, distance } });
       return;
     }
 
@@ -633,6 +732,7 @@ export class Viewport {
       const g = this.gripAt(e);
       if (g >= 0) {
         const grip = this.grips[g];
+        this.planeY = grip.elevation;
         this.controls.enabled = false;
         this.renderer.domElement.setPointerCapture(e.pointerId);
         startGrip(grip.featureId, grip.index, grip.p);
@@ -641,27 +741,50 @@ export class Viewport {
     }
 
     if (this.isDrawingTool(s.tool)) {
+      this.planeY = this.drawPlane(s);
+      const elevation = this.planeY > 1e-9 || this.planeY < -1e-9 ? this.planeY : undefined;
       const p = this.snapPlan(e, this.drawFrom(s)) ?? this.lastSnap;
       if (!p) return;
       const pt = { x: p.x, y: p.y };
       const d = s.draft;
       if (s.tool === 'line') {
-        addPolylinePoint(pt);
+        addPolylinePoint(pt, elevation ?? 0);
       } else if (s.tool === 'rect') {
         if (d?.kind === 'rect') {
           if (Math.abs(pt.x - d.start.x) >= MIN_SIZE && Math.abs(pt.y - d.start.y) >= MIN_SIZE) {
             setState({ draft: { ...d, end: pt } });
             finishDraft();
           }
-        } else setState({ draft: { kind: 'rect', start: pt, end: pt }, hint: 'hint.rect.end' });
+        } else setState({ draft: { kind: 'rect', start: pt, end: pt, elevation }, hint: 'hint.rect.end' });
       } else if (s.tool === 'circle') {
         if (d?.kind === 'circle') {
           if (dist(d.center, pt) >= MIN_SIZE) {
             setState({ draft: { ...d, edge: pt } });
             finishDraft();
           }
-        } else setState({ draft: { kind: 'circle', center: pt, edge: pt }, hint: 'hint.circle.edge' });
+        } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation }, hint: 'hint.circle.edge' });
       }
+      return;
+    }
+
+    if (s.tool === 'offset') {
+      if (s.draft?.kind === 'offset') {
+        if (Math.abs(s.draft.distance) >= MIN_SIZE) finishDraft();
+        return;
+      }
+      const hit = this.pick();
+      if (!hit) return;
+      const f = findFeature(s.doc, hit.profileId);
+      if (!isSketch(f)) return;
+      // on the top face of a solid the new contour lies on that face
+      const onTop = hit.kind === 'solid' && hit.face === 'y+';
+      this.planeY = onTop ? hit.point.y : elevationOf(f);
+      this.ground.constant = -this.planeY;
+      const pt = new THREE.Vector3();
+      if (!this.raycaster.ray.intersectPlane(this.ground, pt)) return;
+      const frame = offsetFrame(f, { x: pt.x, y: pt.z });
+      this.hover = null;
+      setState({ draft: { kind: 'offset', targetId: f.id, ...frame, distance: 0, ...(onTop ? { elevation: this.planeY } : {}) }, hint: 'hint.offset.drag', selection: [] });
       return;
     }
 
@@ -689,7 +812,9 @@ export class Viewport {
         return;
       }
       const axis = hit.face === 'side' ? new THREE.Vector3(hit.normal.x, 0, hit.normal.z).normalize() : FACE_NORMAL[hit.face].clone();
-      this.pp = { anchor: hit.point, axis, baseTop: pp ? pp.distance : 0 };
+      const prof = findFeature(s.doc, hit.profileId);
+      const base = isSketch(prof) ? elevationOf(prof) : 0;
+      this.pp = { anchor: hit.point, axis, baseTop: base + (pp ? pp.distance : 0) };
       this.hover = null;
       setState({ draft: { kind: 'pushpull', targetId: hit.profileId, face: hit.face, delta: 0 }, hint: 'hint.pushpull.drag', selection: [] });
     }
@@ -807,5 +932,6 @@ export class Viewport {
     const scale = this.camera.position.distanceTo(this.snapMarker.position) * 0.008;
     this.snapMarker.scale.setScalar(scale);
     this.renderer.render(this.scene, this.camera);
+    if (this.dims.length) this.positionDims();
   };
 }
