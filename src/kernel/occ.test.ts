@@ -309,3 +309,25 @@ describe('free-form: sweep and splines', () => {
     expect(v).toBeLessThan(2 * Math.PI);
   });
 });
+
+describe('single picked edges', () => {
+  it('rounds only the edges that were clicked, also edges created by a cut', () => {
+    // box 4 × 3 × 2: the vertical edge at plan (4, 0) is at world (4, y, 0)
+    const one = plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.5, edges: 'picked', mode: 'round', points: [{ x: 4, y: 1, z: 0 }] }]);
+    const res = buildBody(replicad, allBodySpecs(one)[0]);
+    expect(res.errors).toEqual([]);
+    // one vertical edge rounded: volume loses (1 − π/4) · r² · height
+    expect(volume(res.mesh!)).toBeCloseTo(24 - (1 - Math.PI / 4) * 0.25 * 2, 2);
+    const none = plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.5, edges: 'picked', mode: 'round', points: [] }]);
+    expect(volume(buildBody(replicad, allBodySpecs(none)[0]).mesh!)).toBeCloseTo(24, 3);
+    // the top rim of a drilled hole (radius 0.5 at plan (2, 1.5), top at y = 2)
+    const hole = plate([
+      { id: 'c', type: 'circle', name: 'K', cx: 2, cy: 1.5, r: 0.5, elevation: 2 },
+      { id: 'h', type: 'pushpull', name: 'H', target: 'c', distance: -1 },
+      { id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.1, edges: 'picked', mode: 'chamfer', points: [{ x: 2.5, y: 2, z: 1.5 }] },
+    ]);
+    const h = buildBody(replicad, allBodySpecs(hole)[0]);
+    expect(h.errors).toEqual([]);
+    expect(volume(h.mesh!)).toBeLessThan(24 - Math.PI * 0.25 - 0.01);
+  });
+});

@@ -185,6 +185,23 @@ function MaterialPicker({ featureId, value }: { featureId: string; value?: strin
   );
 }
 
+/** Start/stop picking single edges in the viewport; picking ends when the panel closes. */
+function EdgePicker({ filletId, count }: { filletId: string; count: number }) {
+  const t = useT();
+  const active = useStore((s) => s.edgePick === filletId);
+  useEffect(() => () => setState({ edgePick: null }), [filletId]);
+  return (
+    <div className="field">
+      <span data-testid="edge-count">{t('props.edgesPicked', { n: count })}</span>
+      <div className="chips">
+        <button className={`chip ${active ? 'on' : ''}`} data-testid="pick-edges" onClick={() => setState({ edgePick: active ? null : filletId })}>{t(active ? 'props.pickDone' : 'props.pickEdges')}</button>
+        {count > 0 && <button className="chip" data-testid="pick-clear" onClick={() => editFeature(filletId, { points: [] })}>{t('props.pickClear')}</button>}
+      </div>
+      {active && <p className="field-note">{t('props.pickHint')}</p>}
+    </div>
+  );
+}
+
 function CountField({ value, onCommit, label, testId }: { value: number; onCommit: (v: number) => void; label?: string; testId?: string }) {
   const t = useT();
   const [v, setV] = useState(String(value));
@@ -552,11 +569,15 @@ export function PropertiesPanel() {
           <div className="field">
             <span>{t('props.edges')}</span>
             <div className="chips" role="group">
-              {(['vertical', 'top', 'all'] as const).map((e) => (
-                <button key={e} className={`chip ${fillet.edges === e ? 'on' : ''}`} data-testid={`edges-${e}`} onClick={() => editFeature(fillet.id, { edges: e })}>{t(`edges.${e}`)}</button>
+              {(['vertical', 'top', 'all', 'picked'] as const).map((e) => (
+                <button key={e} className={`chip ${fillet.edges === e ? 'on' : ''}`} data-testid={`edges-${e}`} onClick={() => {
+                  editFeature(fillet.id, { edges: e });
+                  setState({ edgePick: e === 'picked' ? fillet.id : null });
+                }}>{t(`edges.${e}`)}</button>
               ))}
             </div>
           </div>
+          {fillet.edges === 'picked' && <EdgePicker filletId={fillet.id} count={fillet.points?.length ?? 0} />}
           <div className="field">
             <span>{t('props.mode')}</span>
             <div className="chips" role="group">
@@ -604,8 +625,8 @@ export function PropertiesPanel() {
         <>
           <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} bind={{ featureId: sketch.id, key: 'w' }} />
           <LengthField testId="prop-h" label={t('props.h')} value={sketch.h} bind={{ featureId: sketch.id, key: 'h' }} />
-          <LengthField label={t('props.x')} value={sketch.x} bind={{ featureId: sketch.id, key: 'x' }} />
-          <LengthField label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
+          <LengthField testId="prop-x" label={t('props.x')} value={sketch.x} bind={{ featureId: sketch.id, key: 'x' }} />
+          <LengthField testId="prop-y" label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
         </>
       )}
       {(sketch?.type === 'rect' || sketch?.type === 'polyline') && (

@@ -35,6 +35,8 @@ import {
   select,
   addOpening,
   addStair,
+  bodyIdOf,
+  toggleFilletEdge,
   activeElevation,
   setState,
   subscribe,
@@ -131,6 +133,9 @@ export class Viewport {
   private last: Partial<AppState> = {};
   private sun!: THREE.DirectionalLight;
   private photo: PhotoRenderer | null = null;
+  /** highlighted edge while picking single edges for a fillet */
+  private edgeMarks = new THREE.Group();
+  private edgeHover = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false }));
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
   private unsubscribe: () => void;
@@ -193,6 +198,9 @@ export class Viewport {
     this.guide.renderOrder = 9;
     this.guide.visible = false;
     this.scene.add(this.guide);
+    this.edgeHover.renderOrder = 11;
+    this.edgeHover.visible = false;
+    this.scene.add(this.edgeHover, this.edgeMarks);
     this.raycaster.params.Line2 = { threshold: 6 };
 
     const el = this.renderer.domElement;
@@ -219,6 +227,14 @@ export class Viewport {
     });
     this.sync(true);
     this.loop();
+    // for end-to-end tests: screen position of a world point
+    (window as unknown as { __forma?: object }).__forma = {
+      project: (x: number, y: number, z: number) => {
+        const v = new THREE.Vector3(x, y, z).project(this.camera);
+        const r = this.renderer.domElement.getBoundingClientRect();
+        return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+      },
+    };
   }
 
   dispose() {
@@ -270,12 +286,14 @@ export class Viewport {
       this.dimLayer.style.display = s.photo ? 'none' : '';
       this.renderer.domElement.toggleAttribute('data-photo', s.photo);
     }
+    if (!s.edgePick) this.edgeHover.visible = false;
+    if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip') this.controls.enabled = true;
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick };
   }
 
   /**
@@ -710,6 +728,43 @@ export class Viewport {
     this.raycaster.setFromCamera(this.mouse, this.camera);
   }
 
+  /** Dots on the edges picked for the fillet being edited. */
+  private buildEdgeMarks(s: AppState) {
+    this.clearGroup(this.edgeMarks);
+    const f = s.edgePick ? findFeature(s.doc, s.edgePick) : undefined;
+    if (f?.type !== 'fillet') return;
+    const r = Math.max(0.03, this.camDistance() * 0.006);
+    for (const p of f.points ?? []) {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false }));
+      dot.position.set(p.x, p.y, p.z);
+      dot.renderOrder = 12;
+      this.edgeMarks.add(dot);
+    }
+  }
+
+  /** Edge segment of the fillet's body under the mouse (any edge line drawn for it). */
+  private pickEdge(s: AppState): { a: THREE.Vector3; b: THREE.Vector3; p: THREE.Vector3 } | null {
+    const f = findFeature(s.doc, s.edgePick ?? '');
+    if (f?.type !== 'fillet') return null;
+    const bodyId = bodyIdOf(s.doc, f.target);
+    const lines: THREE.LineSegments[] = [];
+    for (const top of this.model.children) {
+      if (top.userData.kind !== 'solid' || top.userData.id !== bodyId) continue;
+      top.traverse((o) => {
+        if (o instanceof THREE.LineSegments) lines.push(o);
+      });
+    }
+    this.raycaster.params.Line = { threshold: this.camDistance() * 0.01 };
+    const hit = this.raycaster.intersectObjects(lines, false)[0] as (THREE.Intersection & { pointOnLine?: THREE.Vector3 }) | undefined;
+    if (!hit || hit.index === undefined) return null;
+    const pos = (hit.object as THREE.LineSegments).geometry.getAttribute('position');
+    const i = hit.index - (hit.index % 2);
+    const a = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld);
+    const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1).applyMatrix4(hit.object.matrixWorld);
+    const p = new THREE.Line3(a, b).closestPointToPoint(hit.pointOnLine ?? hit.point, true, new THREE.Vector3());
+    return { a, b, p };
+  }
+
   private pick(): Hit | null {
     const hits = this.raycaster.intersectObjects(this.model.children, false);
     // Prefer solids and filled sketches over thin lines when both are hit at similar depth
@@ -840,6 +895,13 @@ export class Viewport {
     this.setMouse(e);
     const s = getState();
     if (s.photo) return; // only orbit/zoom while rendering
+    if (s.edgePick) {
+      const h = this.pickEdge(s);
+      this.edgeHover.visible = !!h;
+      if (h) this.edgeHover.geometry.setFromPoints([h.a, h.b]);
+      this.renderer.domElement.style.cursor = h ? 'pointer' : 'default';
+      return;
+    }
 
     if (this.isDrawingTool(s.tool)) {
       this.planeY = this.drawPlane(s);
@@ -944,6 +1006,7 @@ export class Viewport {
     this.setMouse(e);
     const s = getState();
     if (s.photo) return;
+    if (s.edgePick) return; // edges are toggled on pointer up, so dragging still orbits
 
     if (s.tool === 'select' && !s.draft) {
       const g = this.gripAt(e);
@@ -1059,6 +1122,15 @@ export class Viewport {
   private onPointerUp = (e: PointerEvent) => {
     const s = getState();
     if (s.photo) return;
+    if (s.edgePick) {
+      if (e.button === 0 && this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5) {
+        this.setMouse(e);
+        const h = this.pickEdge(s);
+        if (h) toggleFilletEdge(s.edgePick, { x: h.p.x, y: h.p.y, z: h.p.z }, [h.a, h.b]);
+      }
+      this.downAt = null;
+      return;
+    }
     if (s.draft?.kind === 'grip' && e.button === 0) {
       finishDraft();
       this.controls.enabled = true;

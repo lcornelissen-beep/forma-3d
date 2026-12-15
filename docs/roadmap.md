@@ -13,7 +13,7 @@
 | 3a | CAD-Kern OpenCascade (replicad) im Web-Worker: Aussparungen/Bohrungen von der Deckfläche, Kanten verrunden/fasen, STEP- und STL-Export | ✅ |
 | 3b | Körper vereinen/abziehen/Schnittmenge (nachträglich umschaltbar), Variablen und Formeln in jedem Maßfeld (live verknüpft) | ✅ |
 | 3c | Aushöhlen (Wandstärke), Spiegeln, Reihe, Kreismuster – als Schritte mit änderbarer Art, Anzahl und Abständen | ✅ |
-| 3d | Einzelne Kanten anklicken und verrunden | später |
+| 3d | Einzelne Kanten anklicken und verrunden/fasen (auch Kanten von Bohrungen und Booleans) | ✅ |
 | 4a | Wand-Werkzeug (W) mit Stärke, Höhe, Lage zur Achse, geschlossene Räume; Türen (D) und Fenster (N) als Öffnungen per Klick | ✅ |
 | 4b | Geschosse (Höhe, aktives Geschoss, nur aktives zeigen, Höhenänderung verschiebt darüberliegende), Bodenplatte und Decke für Räume | ✅ |
 | 4c | Dach auf Raum (Sattel-, Pult-, Flachdach mit Neigung, Überstand, Giebelwänden), gerade Treppe (T) mit Schrittmaß-Prüfung, Grundriss je Geschoss als SVG 1:100 mit Türaufschlag, Fenstern, Treppe, Raumfläche, Gesamtmaßen | ✅ |
@@ -30,10 +30,10 @@
 
 ## Nächste konkrete Schritte
 
-1. 3d: einzelne Kanten anklicken und verrunden (häufigster Wunsch von SolidWorks-Umsteigern)
-2. 6c: Unterteilungsflächen (SubD) für organische Formen
-3. 4d: Schnitte und Ansichten als SVG, IFC-Export
-4. 5c: Kamerafahrten als Video
+1. 6c: Unterteilungsflächen (SubD) für organische Formen
+2. 4d: Schnitte und Ansichten als SVG, IFC-Export
+3. 5c: Kamerafahrten als Video
+4. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
 
 ## Technik Phase 3a
 
@@ -101,3 +101,9 @@
 - Splines sind Linienzüge mit `smooth: true`. `chainOf()` tastet eine zentripetale Catmull-Rom-Kurve ab (12 Punkte je Abschnitt), dadurch funktionieren Push/Pull, Drehkörper, Ausformen, Versetzen und DXF-Export ohne Sonderfälle.
 - Als Sweep-Pfad interpoliert der Kern die Kontrollpunkte exakt (`drawPointsInterpolation`), Ecken in Linienzügen werden rund übergeblendet (`transitionMode: 'round'`).
 - `SweepFeature {target: Profil, path: Pfad}`: das Profil wird auf seine Mitte zentriert und senkrecht an den Pfadanfang gestellt. Vorschau bis der Kern fertig ist: `TubeGeometry`.
+
+## Technik Phase 3d
+
+- `FilletFeature.edges = 'picked'` mit `points`: Weltpunkte auf den gewählten Kanten. Der Kern sucht die Kanten mit `withinDistance(0.01, Punkt)` und verrundet sie nach Aussparungen und Booleans, damit auch deren Kanten wählbar sind.
+- Viewport: im Kantenmodus (`edgePick`) trifft der Strahl die Kantenlinien des Körpers (Kern-Kanten oder EdgesGeometry), die Kante leuchtet gelb, Klick ohne Ziehen schaltet sie um; Ziehen dreht weiterhin die Ansicht.
+- `window.__forma.project(x, y, z)` liefert Bildschirmkoordinaten für E2E-Tests.

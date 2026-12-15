@@ -123,6 +123,7 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
           : prism(r, spec.profile, spec.y0, spec.y1);
   // Fillets on the base body first: more robust than after the booleans
   for (const f of spec.fillets) {
+    if (f.edges === 'picked') continue; // single edges: after cuts and booleans, see below
     try {
       const filter = (e: Replicad.EdgeFinder) =>
         f.edges === 'vertical' ? e.inDirection('Z') : f.edges === 'top' ? e.inPlane('XY', spec.y1) : e;
@@ -154,6 +155,17 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       shape = (b.op === 'union' ? shape.fuse(tool.shape) : b.op === 'subtract' ? shape.cut(tool.shape) : shape.intersect(tool.shape)) as Shape;
     } catch {
       errors.push({ featureId: b.id, code: 'kernel' });
+    }
+  }
+  // single picked edges, found by a point on them (world → OCC: x, −z, y)
+  for (const f of spec.fillets) {
+    if (f.edges !== 'picked' || !f.points?.length) continue;
+    try {
+      const pts = f.points;
+      const filter = (e: Replicad.EdgeFinder) => e.either(pts.map((p) => (g: Replicad.EdgeFinder) => g.withinDistance(0.01, [p.x, -p.z, p.y])));
+      shape = (f.mode === 'round' ? shape.fillet(f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
+    } catch {
+      errors.push({ featureId: f.id, code: 'fillet-radius' });
     }
   }
   for (const p of spec.patterns) {

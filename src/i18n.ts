@@ -408,6 +408,12 @@ const de = {
   'cmd.sweep': 'Profil entlang Pfad führen (Sweep)',
   'help.spline': 'Spline und Sweep',
   'help.splineText': 'Mit S zeichnest du eine glatte Kurve durch die geklickten Punkte; jeden Linienzug kannst du in den Eigenschaften glätten. Für einen Sweep zeichne ein kleines geschlossenes Profil (z. B. einen Kreis) und einen Pfad, wähle beide mit Umschalt+Klick und klicke „Entlang Pfad“.',
+  'edges.picked': 'Einzelne Kanten',
+  'props.edgesPicked': '{n} Kanten gewählt',
+  'props.pickEdges': 'Kanten wählen',
+  'props.pickDone': 'Fertig',
+  'props.pickClear': 'Auswahl leeren',
+  'props.pickHint': 'Klicke Kanten am Körper an (gelb hervorgehoben). Nochmal klicken entfernt sie. Esc beendet.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -820,6 +826,12 @@ const en: Record<MessageKey, string> = {
   'cmd.sweep': 'Move profile along path (sweep)',
   'help.spline': 'Spline and sweep',
   'help.splineText': 'Press S to draw a smooth curve through the clicked points; any polyline can be smoothed in Properties. For a sweep, draw a small closed profile (e.g. a circle) and a path, select both with Shift+click and click "Along path".',
+  'edges.picked': 'Single edges',
+  'props.edgesPicked': '{n} edges picked',
+  'props.pickEdges': 'Pick edges',
+  'props.pickDone': 'Done',
+  'props.pickClear': 'Clear',
+  'props.pickHint': 'Click edges on the body (highlighted in yellow). Click again to remove. Esc finishes.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

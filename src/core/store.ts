@@ -57,6 +57,8 @@ export interface AppState {
   wallMode: boolean;
   /** line tool draws a smooth spline */
   splineMode: boolean;
+  /** fillet id whose single edges are being picked in the viewport */
+  edgePick: string | null;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
   /** storey new drawings start on */
@@ -108,6 +110,7 @@ export function createInitialState(): AppState {
     activeLayer: DEFAULT_LAYER,
     wallMode: false,
     splineMode: false,
+    edgePick: null,
     wallDefaults: { thickness: 0.24, height: 2.55 },
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,
@@ -887,4 +890,24 @@ export function addSweep(): boolean {
   const f: Feature = { id: newId('sweep'), type: 'sweep', name: `${t('feature.sweep')} ${n}`, target: profile.id, path: path.id };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
   return true;
+}
+
+/** Adds the clicked edge to a "single edges" fillet, or removes it when it was picked already. */
+export function toggleFilletEdge(filletId: string, p: { x: number; y: number; z: number }, segment: [{ x: number; y: number; z: number }, { x: number; y: number; z: number }]) {
+  const f = state.doc.features.find((x) => x.id === filletId);
+  if (f?.type !== 'fillet') return;
+  const pts = f.points ?? [];
+  // a point already lying on this edge segment → remove it
+  const onSegment = (q: { x: number; y: number; z: number }) => {
+    const [a, b] = segment;
+    const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+    const len2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z || 1;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * ab.x + (q.y - a.y) * ab.y + (q.z - a.z) * ab.z) / len2));
+    const c = { x: a.x + ab.x * t - q.x, y: a.y + ab.y * t - q.y, z: a.z + ab.z * t - q.z };
+    return Math.hypot(c.x, c.y, c.z) < 0.01;
+  };
+  const hit = pts.findIndex(onSegment);
+  const round = (v: number) => Math.round(v * 1e5) / 1e5;
+  const points = hit >= 0 ? pts.filter((_, i) => i !== hit) : [...pts, { x: round(p.x), y: round(p.y), z: round(p.z) }];
+  commit({ ...state.doc, features: state.doc.features.map((x) => (x.id === filletId ? { ...x, edges: 'picked', points } as Feature : x)) });
 }

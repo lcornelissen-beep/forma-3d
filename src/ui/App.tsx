@@ -154,6 +154,7 @@ function useShortcuts() {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
         if (inField) return;
         if (s.photo) return setPhoto(false);
+        if (s.edgePick) return setState({ edgePick: null });
         if (s.draft) return escapeDraft();
         if (s.tool !== 'select') return setTool('select');
         return setState({ selection: [] });

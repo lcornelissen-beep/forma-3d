@@ -17,7 +17,8 @@ export interface CutSpec {
 export interface FilletSpec {
   id: string;
   radius: number;
-  edges: 'vertical' | 'top' | 'all';
+  edges: 'vertical' | 'top' | 'all' | 'picked';
+  points?: { x: number; y: number; z: number }[];
   mode: 'round' | 'chamfer';
 }
 
@@ -96,7 +97,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     y0: solid.y0,
     y1: solid.y1,
     cuts,
-    fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode })),
+    fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode, ...(f.edges === 'picked' ? { points: f.points ?? [] } : {}) })),
     shells: solid.shells.map((s) => ({ id: s.id, thickness: s.thickness })),
     patterns: solid.patterns.map((p) => ({ id: p.id, kind: p.kind, count: p.count, dx: p.dx, dy: p.dy, cx: p.cx, cy: p.cy, angle: p.angle, axis: p.axis })),
     booleans: solid.booleans.flatMap((b) => {

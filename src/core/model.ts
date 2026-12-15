@@ -83,7 +83,9 @@ export interface FilletFeature {
   /** id of the push/pull feature whose body is modified */
   target: string;
   radius: number;
-  edges: 'vertical' | 'top' | 'all';
+  edges: 'vertical' | 'top' | 'all' | 'picked';
+  /** picked edges: world points on them (x, y up, z = plan y) */
+  points?: { x: number; y: number; z: number }[];
   mode: 'round' | 'chamfer';
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
