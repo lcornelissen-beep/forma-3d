@@ -1,4 +1,5 @@
 import type { ProjectedView } from '../kernel/occ';
+import type { BomRow } from '../core/bom';
 
 /**
  * Technical drawing sheet (DIN EN ISO 5457 A3 landscape, first-angle projection per ISO 5456-2):
@@ -12,6 +13,9 @@ export interface SheetMeta {
   lang: 'de' | 'en';
   /** bodies left out (e.g. smoothed SubD meshes) */
   skipped?: number;
+  /** parts list printed above the title block */
+  bom?: BomRow[];
+  materialName?: (id: string) => string;
 }
 
 export interface SheetResult {
@@ -29,8 +33,8 @@ const GAP = 28;
 const SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];
 
 const L = {
-  de: { front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt' },
-  en: { front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown' },
+  de: { front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg' },
+  en: { front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg' },
 };
 
 export function scaleLabel(s: number): string {
@@ -147,13 +151,36 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   parts.push(dimension(fx, fyAligned, fx + fw, fyAligned, -9, dimText(fr.w, meta.lang), false));
   parts.push(dimension(fx, fyAligned, fx, fyAligned + fh, -9, dimText(fr.h, meta.lang), true));
   parts.push(dimension(lx, ly, lx + lf.w * scale, ly, -9, dimText(lf.w, meta.lang), false));
+  // parts list (DIN EN ISO 7200 style) directly above the title block, item 1 at the bottom
+  const bomRows = (meta.bom ?? []).slice(0, 14);
+  const rowH = 5;
+  const bomH = bomRows.length ? (bomRows.length + 1) * rowH : 0;
+  if (bomRows.length) {
+    const bx = FRAME.x1 - TITLE.w;
+    const by = FRAME.y1 - TITLE.h - bomH;
+    const cols = [0, 12, 26, 96, 150, TITLE.w];
+    const cell = (i: number, y: number, text: string, cls = 'mid') => `<text x="${f(bx + cols[i] + 1.5)}" y="${f(y + 3.7)}" class="${cls}">${esc(text)}</text>`;
+    const out: string[] = [`<g class="bom"><rect x="${bx}" y="${f(by)}" width="${TITLE.w}" height="${f(bomH)}" fill="none" stroke="#000" stroke-width="0.5"/>`];
+    for (let i = 1; i <= bomRows.length; i++) out.push(`<path d="M ${bx} ${f(by + i * rowH)} H ${FRAME.x1}" stroke="#000" stroke-width="0.25"/>`);
+    for (const c of cols.slice(1, -1)) out.push(`<path d="M ${bx + c} ${f(by)} V ${f(by + bomH)}" stroke="#000" stroke-width="0.25"/>`);
+    const headY = by + bomRows.length * rowH;
+    [t.pos, t.qty, t.name, t.material, t.mass].forEach((h, i) => out.push(cell(i, headY, h, 'small')));
+    bomRows.forEach((r, k) => {
+      const y = headY - (k + 1) * rowH;
+      const mat = r.materials.map((m) => meta.materialName?.(m) ?? m).join(', ');
+      const mass = r.mass === null ? '–' : dimText(r.mass, meta.lang);
+      [String(r.pos), String(r.qty), r.name, mat, mass].forEach((v, i) => out.push(cell(i, y, v.length > 30 ? v.slice(0, 29) + '…' : v)));
+    });
+    out.push('</g>');
+    parts.push(out.join(''));
+  }
   // isometric view in the free corner above the title block, scaled to fit
   if (iso && size(iso).w > 0) {
     const is = size(iso);
     const ax0 = lx;
     const ax1 = FRAME.x1 - 8;
     const ay0 = ty + 4;
-    const ay1 = FRAME.y1 - TITLE.h - 14;
+    const ay1 = FRAME.y1 - TITLE.h - bomH - 14;
     const room = { w: ax1 - ax0, h: ay1 - ay0 };
     if (room.w > 30 && room.h > 30) {
       const s = Math.min(room.w / is.w, room.h / is.h, scale * 1.5);

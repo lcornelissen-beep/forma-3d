@@ -6,6 +6,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './materials';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
+import { explodeOffsets } from '../core/bom';
 import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -238,6 +239,15 @@ export class Viewport {
         const r = this.renderer.domElement.getBoundingClientRect();
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       },
+      /** size of all bodies together (tests) */
+      modelSize: () => {
+        const box = new THREE.Box3();
+        this.model.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.userData.kind === 'solid') box.expandByObject(o);
+        });
+        const v = box.getSize(new THREE.Vector3());
+        return [v.x, v.y, v.z];
+      },
       /** triangles of all bodies (tests) */
       triangles: () => {
         let n = 0;
@@ -282,7 +292,7 @@ export class Viewport {
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
-    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra) {
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.explode !== this.last.explode) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -316,7 +326,7 @@ export class Viewport {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section, zebra: s.zebra };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
   }
 
   /**
@@ -640,11 +650,14 @@ export class Viewport {
     const layers = layerState(doc);
     const st = s.onlyActiveStorey ? storeysOf(doc).find((x) => x.id === s.activeStorey) : undefined;
     const outside = (y: number) => !!st && (y < st.elevation - 1e-6 || y >= st.elevation + st.height - 1e-6);
+    const exploded = explodeOffsets(doc, res.solids, s.explode);
     for (const solid of res.solids) {
       if (layers.hidden.has(solid.profileId)) continue;
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
       if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
+      const off = exploded.get(solid.id);
+      if (off) for (const o of objs) o.position.add(new THREE.Vector3(...off));
       if (s.zebra)
         for (const o of objs) o.traverse((c) => {
           if (c instanceof THREE.Mesh && c.userData.kind === 'solid') c.material = zebraMaterial();

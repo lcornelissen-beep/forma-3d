@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+test('assembly: parts, quantities, exploded view, bill of materials, parts list on the drawing', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  const box = (await page.getByTestId('viewport-canvas').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const history = page.getByTestId('history');
+  const click = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y);
+  };
+  const type = async (v: string) => {
+    await page.keyboard.type(v);
+    await page.keyboard.press('Enter');
+  };
+
+  await page.getByRole('button', { name: 'Oben' }).click();
+  await page.waitForTimeout(600);
+
+  // Ground floor 6 × 4 m, 3 m high
+  await page.keyboard.press('r');
+  await click(cx - 300, cy - 200);
+  await page.mouse.move(cx - 250, cy - 150);
+  await type('6;4');
+  await page.keyboard.press('p');
+  await click(cx - 250, cy - 150);
+  await type('3');
+  await expect(history).toContainText('Push/Pull 1');
+
+  // Second rectangle drawn on the top face → elevation 3 m
+  await page.keyboard.press('r');
+  await click(cx - 220, cy - 120);
+  await page.mouse.move(cx - 150, cy - 50);
+  await type('2;2');
+  await expect(history).toContainText('Rechteck 2');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('prop-elevation')).toHaveValue('3,00 m');
+
+  await page.keyboard.press('p');
+  await click(cx - 160, cy - 60);
+  await type('2');
+  await expect(history).toContainText('Push/Pull 2');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
+  const size = () => page.evaluate(() => (window as any).__forma.modelSize() as number[]);
+
+  // part 1: the lower block in oak
+  await history.getByText('Push/Pull 1').click();
+  await page.getByTestId('material-oak').click();
+  await page.getByTestId('part-add').click();
+  await expect(page.getByTestId('part-name-0')).toHaveValue('Bauteil 1');
+  await page.getByTestId('part-name-0').fill('Sockel');
+  await page.getByTestId('part-name-0').press('Enter');
+  // part 2: the upper block in steel, four of them
+  await history.getByText('Push/Pull 2').click();
+  await page.getByTestId('material-steel').click();
+  await page.getByTestId('part-add').click();
+  await expect(page.getByTestId('part-name-1')).toHaveValue('Bauteil 2');
+  await page.getByTestId('part-qty-1').fill('4');
+  await page.getByTestId('part-qty-1').press('Enter');
+  await expect(page.getByTestId('part-qty-1')).toHaveValue('4');
+
+  // exploded view pulls the parts apart (the model gets taller)
+  const before = await size();
+  await page.getByTestId('explode').fill('1');
+  await expect.poll(async () => (await size())[1]).toBeGreaterThan(before[1] + 1);
+  await page.getByRole('button', { name: 'Iso' }).click();
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: 'test-results/99-explode.png' });
+  await page.getByTestId('explode').fill('0');
+  await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);
+
+  // bill of materials: 6 × 4 × 3 m oak = 72 m³ → 50 400 kg; 2 × 2 × 2 m steel = 8 m³ → 62 800 kg each
+  await page.getByTestId('show-bom').click();
+  const bom = page.getByTestId('bom-dialog');
+  await expect(bom).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('bom-row-1')).toContainText('Sockel');
+  await expect(page.getByTestId('bom-row-1')).toContainText('Eiche');
+  await expect(page.getByTestId('bom-row-1')).toContainText('50.400,00 kg');
+  await expect(page.getByTestId('bom-row-2')).toContainText('Bauteil 2');
+  await expect(page.getByTestId('bom-row-2')).toContainText('62.800,00 kg');
+  await expect(page.getByTestId('bom-total')).toContainText('301.600,00 kg');
+  await page.screenshot({ path: 'test-results/99-bom.png' });
+  const download = page.waitForEvent('download');
+  await page.getByTestId('bom-csv').click();
+  const csv = readFileSync(await (await download).path(), 'utf8');
+  expect(csv).toContain('2;4;Bauteil 2;Stahl;8,0000;62800,00;251200,00');
+  await page.getByTestId('bom-close').click();
+
+  // the technical drawing carries the parts list above the title block
+  await page.getByTestId('make-drawing').click();
+  await expect(page.getByTestId('drawing-dialog')).toBeVisible({ timeout: 60_000 });
+  const d2 = page.waitForEvent('download');
+  await page.getByTestId('drawing-download').click();
+  const svg = readFileSync(await (await d2).path(), 'utf8');
+  expect(svg).toContain('class="bom"');
+  expect(svg).toContain('Werkstoff');
+  expect(svg).toContain('Sockel');
+});

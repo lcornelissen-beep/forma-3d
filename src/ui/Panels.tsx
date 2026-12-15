@@ -5,7 +5,8 @@ import { commands, flyToView, runCommand, searchCommands } from '../app/commands
 import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
-import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { liveParts } from '../core/bom';
+import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -746,6 +747,46 @@ function VariablesSection() {
   );
 }
 
+function PartsSection() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const explode = useStore((s) => s.explode);
+  const parts = useMemo(() => liveParts(doc, rebuild(doc).solids), [doc]);
+  return (
+    <section className="vars" data-testid="parts">
+      <h3>
+        {t('parts.title')}
+        <button className="icon-btn ghost" onClick={() => addPart()} title={t('parts.add')} aria-label={t('parts.add')} data-testid="part-add">+</button>
+      </h3>
+      {!parts.length && <p className="muted small">{t('parts.empty')}</p>}
+      {parts.map((p, i) => (
+        <div key={p.id} className="part-row" title={t('parts.bodies', { n: p.bodies.length })}>
+          <button className="ghost view-go" onClick={() => setState({ selection: p.bodies })} title={t('parts.bodies', { n: p.bodies.length })} data-testid={`part-select-${i}`}>{i + 1}</button>
+          <VarInput testId={`part-name-${i}`} label={t('vars.name')} value={p.name} onCommit={(name) => updatePart(p.id, { name })} />
+          <VarInput testId={`part-qty-${i}`} label={t('parts.qty')} value={String(p.qty ?? 1)} onCommit={(v) => {
+            const n = Math.round(Number(v.replace(',', '.')));
+            if (Number.isFinite(n) && n >= 1 && n <= 100000) updatePart(p.id, { qty: n });
+          }} />
+          <button className="icon-btn ghost small" onClick={() => removePart(p.id)} title={t('history.delete')} aria-label={t('history.delete')}><Icon.trash /></button>
+        </div>
+      ))}
+      {parts.length > 0 && (
+        <>
+          {parts.length > 1 && (
+            <label className="range-row">
+              <span>{t('parts.explode')}</span>
+              <input type="range" min={0} max={1} step={0.05} value={explode} onChange={(e) => setState({ explode: Number(e.target.value) })} data-testid="explode" />
+            </label>
+          )}
+          <div className="view-actions">
+            <button className="chip" onClick={() => runCommand('bom')} data-testid="show-bom">{t('parts.bom')}</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function ViewsSection() {
   const t = useT();
   const views = useStore((s) => s.doc.views) ?? [];
@@ -935,6 +976,7 @@ export function HistoryPanel() {
       </ol>
       <StoreysSection />
       <ViewsSection />
+      <PartsSection />
       <VariablesSection />
       <LayersSection />
     </aside>
@@ -1068,6 +1110,8 @@ export function HelpDialog() {
         <p>{t('help.subdText')}</p>
         <h3>{t('help.drawing')}</h3>
         <p>{t('help.drawingText')}</p>
+        <h3>{t('help.parts')}</h3>
+        <p>{t('help.partsText')}</p>
         <h3>{t('help.freeform')}</h3>
         <p>{t('help.freeformText')}</p>
         <h3>{t('help.spline')}</h3>

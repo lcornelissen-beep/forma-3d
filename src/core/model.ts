@@ -285,6 +285,16 @@ export function isSketch(f: Feature | undefined): f is SketchFeature {
   return !!f && (f.type === 'rect' || f.type === 'polyline' || f.type === 'circle');
 }
 
+/** Part of an assembly: one or more bodies with a name and a quantity for the bill of materials. */
+export interface Part {
+  id: string;
+  name: string;
+  /** body ids (push/pull, wall, revolve … ids as in rebuild().solids) */
+  bodies: string[];
+  /** how many of this part the product needs (bill of materials) */
+  qty?: number;
+}
+
 export interface FormaDocument {
   format: 'forma';
   version: 1;
@@ -299,6 +309,8 @@ export interface FormaDocument {
   storeys?: Storey[];
   /** saved camera views (stations of a camera tour) */
   views?: SavedView[];
+  /** assembly: named parts made of bodies (bill of materials, exploded view) */
+  parts?: Part[];
 }
 
 export interface Storey {

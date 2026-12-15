@@ -1,7 +1,8 @@
+import type { BomRow } from './bom';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
+import { type SavedView, type Part, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -75,6 +76,10 @@ export interface AppState {
   photo: boolean;
   /** technical drawing sheet shown in the drawing dialog */
   drawingSheet: { svg: string; scale: string } | null;
+  /** exploded view of the assembly, 0 = assembled … 1 = fully exploded */
+  explode: number;
+  /** bill of materials shown in its dialog */
+  bom: BomRow[] | null;
   kernelPending: boolean;
 }
 
@@ -125,6 +130,8 @@ export function createInitialState(): AppState {
     sunHour: null,
     photo: false,
     drawingSheet: null,
+    explode: 0,
+    bom: null,
     kernelPending: false,
   };
 }
@@ -931,6 +938,29 @@ export function addView(cam: { pos: [number, number, number]; target: [number, n
 
 export function updateView(id: string, patch: Partial<SavedView>) {
   commit({ ...state.doc, views: (state.doc.views ?? []).map((v) => (v.id === id ? { ...v, ...patch } : v)) });
+}
+
+/** Groups the selected bodies into a new part of the assembly (a body belongs to one part only). */
+export function addPart(): string | null {
+  const doc = state.doc;
+  const bodies = [...new Set(state.selection.map((id) => bodyIdOf(doc, id)).filter((x): x is string => !!x))];
+  if (!bodies.length) {
+    toast(t('parts.selectFirst'));
+    return null;
+  }
+  const parts = (doc.parts ?? []).map((p) => ({ ...p, bodies: p.bodies.filter((b) => !bodies.includes(b)) })).filter((p) => p.bodies.length);
+  const n = (doc.parts ?? []).length + 1;
+  const part: Part = { id: newId('part'), name: t('parts.newName', { n }), bodies };
+  commit({ ...doc, parts: [...parts, part] });
+  return part.id;
+}
+
+export function updatePart(id: string, patch: Partial<Part>) {
+  commit({ ...state.doc, parts: (state.doc.parts ?? []).map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+}
+
+export function removePart(id: string) {
+  commit({ ...state.doc, parts: (state.doc.parts ?? []).filter((p) => p.id !== id) });
 }
 
 export function removeView(id: string) {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
-import { downloadDrawing, printDrawing, registerViewport, runCommand } from '../app/commands';
+import { downloadDrawing, exportBomCsv, printDrawing, registerViewport, runCommand } from '../app/commands';
 import { activeElevation, escapeDraft, setPhoto, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { photoProgress } from '../viewport/photo';
@@ -116,6 +116,49 @@ function DrawingDialog() {
           <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
           <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Bill of materials: parts with quantity, material, volume and mass; CSV export. */
+function BomDialog() {
+  const t = useT();
+  const rows = useStore((s) => s.bom);
+  const lang = useStore((s) => s.lang);
+  if (!rows) return null;
+  const close = () => setState({ bom: null });
+  const num = (v: number | null, d: number, unit: string) => (v === null ? '–' : `${v.toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { minimumFractionDigits: d, maximumFractionDigits: d })} ${unit}`);
+  const total = rows.every((r) => r.mass !== null) ? rows.reduce((s, r) => s + (r.mass ?? 0) * r.qty, 0) : null;
+  return (
+    <div className="overlay" onMouseDown={close}>
+      <div className="dialog bom-dialog" role="dialog" aria-label={t('bom.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="bom-dialog">
+        <h2>{t('bom.title')}</h2>
+        <table className="bom-table">
+          <thead>
+            <tr><th>{t('bom.pos')}</th><th>{t('bom.qty')}</th><th>{t('bom.name')}</th><th>{t('bom.material')}</th><th className="num">{t('bom.volume')}</th><th className="num">{t('bom.mass')}</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.pos} data-testid={`bom-row-${r.pos}`}>
+                <td>{r.pos}</td>
+                <td>{r.qty}</td>
+                <td>{r.name}</td>
+                <td>{r.materials.map((m) => t(`mat.${m}`)).join(', ') || '–'}</td>
+                <td className="num">{r.volume !== null && r.volume >= 1 ? num(r.volume, 3, 'm³') : num(r.volume === null ? null : r.volume * 1000, 2, 'dm³')}</td>
+                <td className="num">{num(r.mass, 2, 'kg')}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td colSpan={5}>{t('bom.total')}</td><td className="num" data-testid="bom-total">{num(total, 2, 'kg')}</td></tr>
+          </tfoot>
+        </table>
+        <p className="muted small">{t('bom.note')}</p>
+        <div className="dialog-actions">
+          <button className="btn" onClick={exportBomCsv} data-testid="bom-csv">{t('bom.csv')}</button>
+          <button className="btn primary" onClick={close} data-testid="bom-close">{t('help.close')}</button>
         </div>
       </div>
     </div>
@@ -329,6 +372,7 @@ export function App() {
       <CommandPalette />
       <HelpDialog />
       <DrawingDialog />
+      <BomDialog />
       <ContextMenu />
       <ToastView />
     </div>

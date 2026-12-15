@@ -215,3 +215,15 @@ input.has-formula { border-color: var(--accent); }
 .drawing-dialog h2 { display: flex; align-items: baseline; gap: var(--space-3); }
 .drawing-sheet { display: block; width: 100%; max-width: calc((100vh - 230px) * 420 / 297); margin-inline: auto; aspect-ratio: 420 / 297; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-s); margin-bottom: var(--space-3); }
 .overlay.overlay-top { padding-top: 4vh; }
+.part-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px 24px; gap: var(--space-1); align-items: center; margin-bottom: 2px; }
+.part-row input { min-width: 0; width: 100%; font-size: var(--text-xs); padding: 2px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); }
+.part-row .icon-btn { width: 24px; height: 24px; opacity: 0.6; }
+.part-row .icon-btn svg { width: 14px; height: 14px; }
+.range-row { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); align-items: center; font-size: var(--text-xs); color: var(--text-muted); margin-top: var(--space-1); }
+.range-row input { accent-color: var(--accent); }
+.bom-dialog { width: min(760px, 94vw); }
+.bom-table { width: 100%; border-collapse: collapse; font-size: var(--text-s); margin-bottom: var(--space-3); }
+.bom-table th { text-align: left; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); }
+.bom-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+.bom-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bom-table tfoot td { font-weight: 600; border-bottom: none; }

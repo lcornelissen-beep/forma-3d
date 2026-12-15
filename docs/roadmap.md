@@ -25,13 +25,13 @@
 | 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
 | 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
 | 6c | Unterteilungsflächen (SubD), Zebra-Analyse ✅ (Einzelkanten: 3d) | ✅ |
-| 7 | Zeichnungen ✅ (A3, drei Ansichten, Isometrie, Gesamtmaße); Baugruppen | teilweise ✅ |
+| 7 | Zeichnungen ✅ (A3, drei Ansichten, Isometrie, Gesamtmaße); Baugruppen ✅ (Bauteile, Stückliste, Explosionsansicht) | ✅ |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
 ## Nächste konkrete Schritte
 
-1. 7b: Baugruppen (Bauteile, Verknüpfungen, Stückliste)
+1. Baugruppen ausbauen: Bauteile verschieben/drehen, Verknüpfungen (Mates), mehrfach eingesetzte Bauteile
 2. Zeichnungen ausbauen: Einzelmaße per Klick, Schnittansichten, Mittellinien
 3. SubD ausbauen: Käfig-Punkte und -Flächen direkt ziehen, Umwandlung in Volumenkörper (STEP)
 
@@ -135,3 +135,11 @@
 - `src/io/drawing.ts` `buildSheet()`: A3 quer, Rahmen nach DIN EN ISO 5457, Anordnung nach Projektionsmethode 1 (ISO 5456-2), Normmaßstab aus 10:1 … 1:1000, Gesamtmaße (ISO 129, Pfeile, Maßzahlen in mm), Schriftfeld mit Projektionssymbol.
 - Dialog mit Vorschau, „Als SVG speichern“ und „Drucken / PDF“ (Druck über unsichtbares iframe, `@page A3 landscape`). Geglättete SubD-Körper werden ausgelassen und auf dem Blatt vermerkt.
 - Tests: `src/io/drawing.test.ts` (Ansichtsrichtungen, verdeckte Kanten, Maßstab), `e2e/drawing.spec.ts`.
+
+## Technik Phase 7b
+
+- `FormaDocument.parts` (`Part { id, name, bodies, qty }`): ein Körper gehört zu höchstens einem Bauteil; `addPart()` fasst die Auswahl zusammen und nimmt die Körper aus anderen Bauteilen heraus. Verschwundene Körper (z. B. per Boolean verschmolzen) fallen über `liveParts()` heraus.
+- `src/core/bom.ts`: `bomRows()` (Bauteile, danach lose Körper), Masse aus `MaterialDef.density`, `bomCsv()` (Semikolon und Dezimalkomma für deutsches Excel, BOM-Zeichen), `explodeOffsets()` (jedes Bauteil wandert vom Baugruppen-Mittelpunkt weg).
+- Volumen exakt über `kernel.meshNow()` (SubD über das glatte Netz), auf 1 cm³ gerundet.
+- UI: Abschnitt „Bauteile“ (Name, Menge, Explosion-Regler, Stückliste), Dialog mit Tabelle und CSV-Export, Stückliste auf der technischen Zeichnung über dem Schriftfeld.
+- Tests: `src/core/bom.test.ts`, `e2e/assembly.spec.ts`.

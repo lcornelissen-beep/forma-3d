@@ -9,6 +9,8 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { subdMeshData } from '../core/subd';
 import { meshesToStl } from '../io/stl';
 import { buildSheet } from '../io/drawing';
+import { bomCsv, bomRows, liveParts, type BomRow } from '../core/bom';
+import type { SolidShape } from '../core/rebuild';
 import type { MeshData } from '../kernel/occ';
 import { storeysOf } from '../core/model';
 import { formatLength } from '../core/units';
@@ -127,6 +129,56 @@ async function exportCad(format: 'step' | 'stl') {
   }
 }
 
+function triVolume(m: { positions: ArrayLike<number>; indices: ArrayLike<number> }): number {
+  const p = m.positions;
+  let v = 0;
+  for (let i = 0; i + 2 < m.indices.length; i += 3) {
+    const [a, b, c] = [m.indices[i] * 3, m.indices[i + 1] * 3, m.indices[i + 2] * 3];
+    v += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
+  }
+  // float32 meshes: round to 1 cm³ so 8 m³ stays 8 m³
+  return Math.round(Math.abs(v) * 1e6) / 1e6;
+}
+
+/** Exact volume of every body (CAD kernel; SubD bodies from their smooth mesh). */
+async function bodyVolumes(solids: SolidShape[]): Promise<Map<string, number>> {
+  const doc = store.getState().doc;
+  const out = new Map<string, number>();
+  for (const s of solids) {
+    if (s.subd && !needsKernel(s)) {
+      out.set(s.id, triVolume(subdMeshData(s.outline, s.y0, s.y1, s.subd)));
+      continue;
+    }
+    const spec = bodySpec(doc, s);
+    const res = spec ? await kernel.meshNow(spec) : null;
+    if (res?.mesh) out.set(s.id, triVolume(res.mesh));
+  }
+  return out;
+}
+
+async function currentBom(): Promise<BomRow[]> {
+  const doc = store.getState().doc;
+  const solids = rebuild(doc).solids;
+  return bomRows(doc, solids, await bodyVolumes(solids));
+}
+
+async function showBom() {
+  if (!rebuild(store.getState().doc).solids.length) {
+    store.toast(store.t('drawing.empty'), 'error');
+    return;
+  }
+  store.setState({ bom: await currentBom() });
+}
+
+export function exportBomCsv() {
+  const rows = store.getState().bom;
+  if (!rows) return;
+  const lang = store.getState().lang;
+  const name = `${fileBase()}-stueckliste.csv`;
+  download(bomCsv(rows, lang, (id) => store.t(`mat.${id}`)), name, 'text/csv');
+  store.toast(store.t('toast.exportedCad', { name }));
+}
+
 async function makeDrawing() {
   const doc = store.getState().doc;
   const solids = rebuild(doc).solids;
@@ -144,7 +196,8 @@ async function makeDrawing() {
     const views = await kernel.project(specs);
     const lang = store.getState().lang;
     const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
-    const sheet = buildSheet(views, { title: doc.name || 'FORMA', date, lang, skipped: smooth.length });
+    const bom = liveParts(doc, solids).length ? await currentBom() : undefined;
+    const sheet = buildSheet(views, { title: doc.name || 'FORMA', date, lang, skipped: smooth.length, bom, materialName: (id) => store.t(`mat.${id}`) });
     store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel } });
   } catch (e) {
     store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
@@ -292,6 +345,12 @@ export const commands: Command[] = [
     },
   },
   { id: 'drawing', title: 'cmd.drawing', keywords: 'zeichnung technische zeichnung werkstattzeichnung ansichten blatt drawing sheet blueprint 2d drucken pdf vorderansicht draufsicht', run: () => void makeDrawing() },
+  { id: 'addPart', title: 'cmd.addPart', keywords: 'bauteil baugruppe part assembly gruppe group komponente component zusammenfassen', run: () => void store.addPart() },
+  { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },
+  {
+    id: 'explode', title: 'cmd.explode', keywords: 'explosionsansicht explode exploded view auseinander baugruppe',
+    run: () => store.setState({ explode: store.getState().explode > 0 ? 0 : 0.6 }),
+  },
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
   { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },
