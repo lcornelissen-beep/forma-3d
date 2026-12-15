@@ -43,6 +43,7 @@ function validFeature(f: unknown): f is Feature {
     );
   if (o.type === 'opening')
     return typeof o.target === 'string' && (o.kind === 'door' || o.kind === 'window') && [o.segment, o.offset, o.width, o.height, o.sill].every(isNum);
+  if (o.type === 'slab') return typeof o.target === 'string' && (o.kind === 'floor' || o.kind === 'ceiling') && isNum(o.thickness);
   if (o.type === 'shell') return typeof o.target === 'string' && isNum(o.thickness);
   if (o.type === 'pattern')
     return (
@@ -91,5 +92,11 @@ export function deserialize(text: string): FormaDocument {
   const doc: FormaDocument = { format: 'forma', version: 1, name: typeof o.name === 'string' ? o.name : 'Unbenannt', units, features: o.features };
   if (variables?.length) doc.variables = variables;
   if (layers?.length) doc.layers = layers;
+  const storeys = o.storeys;
+  if (storeys !== undefined) {
+    if (!(Array.isArray(storeys) && storeys.every((st) => !!st && typeof st.id === 'string' && typeof st.name === 'string' && isNum(st.height))))
+      throw new Error('error.file.corrupt');
+    if (storeys.length) doc.storeys = storeys;
+  }
   return doc;
 }

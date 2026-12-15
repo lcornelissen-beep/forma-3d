@@ -165,11 +165,23 @@ export interface OpeningFeature {
   params?: Record<string, ParamExpr>;
 }
 
+/** Floor slab under or ceiling slab on top of a closed room (wall). */
+export interface SlabFeature {
+  id: string;
+  type: 'slab';
+  name: string;
+  /** wall id (closed room) */
+  target: string;
+  kind: 'floor' | 'ceiling';
+  thickness: number;
+  params?: Record<string, ParamExpr>;
+}
+
 /** Features that modify an existing body (by its push/pull id). */
 export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -189,6 +201,35 @@ export interface FormaDocument {
   variables?: Variable[];
   /** drawing layers; the default layer '0' always exists */
   layers?: Layer[];
+  /** storeys from bottom to top; elevations follow from the heights */
+  storeys?: Storey[];
+}
+
+export interface Storey {
+  id: string;
+  name: string;
+  /** floor-to-floor height */
+  height: number;
+}
+
+export const GROUND_STOREY = 's0';
+
+/** Storeys with their elevations (first storey at 0). There is always at least one. */
+export function storeysOf(doc: FormaDocument): (Storey & { elevation: number })[] {
+  const list = doc.storeys?.length ? doc.storeys : [{ id: GROUND_STOREY, name: '', height: 2.75 }];
+  let e = 0;
+  return list.map((s) => {
+    const out = { ...s, elevation: e };
+    e += s.height;
+    return out;
+  });
+}
+
+/** The storey a height belongs to (below the first: first; above the last: last). */
+export function storeyAt(doc: FormaDocument, elevation: number): Storey & { elevation: number } {
+  const list = storeysOf(doc);
+  for (let i = list.length - 1; i >= 0; i--) if (elevation >= list[i].elevation - 1e-6) return list[i];
+  return list[0];
 }
 
 export interface Layer {
@@ -282,7 +323,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab'
           ? removed.has(f.target)
           : f.type === 'boolean' && (removed.has(f.target) || removed.has(f.tool));
       if (dependsOnRemoved && !removed.has(f.id)) {

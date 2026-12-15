@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
+import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -56,6 +56,10 @@ export interface AppState {
   wallMode: boolean;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
+  /** storey new drawings start on */
+  activeStorey: string;
+  /** hide everything outside the active storey */
+  onlyActiveStorey: boolean;
   kernelPending: boolean;
 }
 
@@ -96,7 +100,9 @@ export function createInitialState(): AppState {
     kernelErrors: {},
     activeLayer: DEFAULT_LAYER,
     wallMode: false,
-    wallDefaults: { thickness: 0.24, height: 2.5 },
+    wallDefaults: { thickness: 0.24, height: 2.55 },
+    activeStorey: GROUND_STOREY,
+    onlyActiveStorey: false,
     kernelPending: false,
   };
 }
@@ -446,7 +452,7 @@ export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
   if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening') return bodyIdOf(doc, f.target);
-  if (f.type !== 'pushpull' && f.type !== 'wall') {
+  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab') {
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
     return pp ? bodyIdOf(doc, pp.id) : undefined;
   }
@@ -701,4 +707,63 @@ export function editWall(id: string, key: 'thickness' | 'height', text: string):
   const w = state.doc.features.find((f) => f.id === id);
   if (ok && w?.type === 'wall') setState({ wallDefaults: { ...state.wallDefaults, [key]: w[key] } });
   return ok;
+}
+
+// ---------- storeys ----------
+
+/** Base elevation for new drawings (active storey). */
+export function activeElevation(s: AppState = state): number {
+  const list = storeysOf(s.doc);
+  return (list.find((x) => x.id === s.activeStorey) ?? list[0]).elevation;
+}
+
+export function addStorey(): string {
+  const list = storeysOf(state.doc).map(({ elevation: _e, ...rest }) => rest as Storey);
+  const top = list[list.length - 1];
+  const st: Storey = { id: newId('storey'), name: t('storey.newName', { n: list.length }), height: top.height };
+  commit({ ...state.doc, storeys: [...list, st] }, { activeStorey: st.id });
+  return st.id;
+}
+
+/** Changes name or height. A new height moves everything in the storeys above by the difference. */
+export function updateStorey(id: string, patch: Partial<Pick<Storey, 'name' | 'height'>>) {
+  const before = storeysOf(state.doc);
+  const idx = before.findIndex((x) => x.id === id);
+  if (idx < 0) return;
+  const storeys = before.map(({ elevation: _e, ...rest }) => (rest.id === id ? { ...rest, ...patch } : rest) as Storey);
+  let features = state.doc.features;
+  const delta = patch.height !== undefined ? patch.height - before[idx].height : 0;
+  if (Math.abs(delta) > 1e-9 && idx < before.length - 1) {
+    const from = before[idx + 1].elevation - 1e-6;
+    features = features.map((f) => {
+      if ((isSketch(f) || f.type === 'wall') && (f.elevation ?? 0) >= from) return { ...f, elevation: (f.elevation ?? 0) + delta } as Feature;
+      return f;
+    });
+  }
+  commit({ ...state.doc, storeys, features });
+}
+
+export function removeStorey(id: string) {
+  const list = storeysOf(state.doc);
+  if (list.length < 2) return;
+  const storeys = list.filter((x) => x.id !== id).map(({ elevation: _e, ...rest }) => rest as Storey);
+  commit({ ...state.doc, storeys }, { activeStorey: state.activeStorey === id ? storeys[0].id : state.activeStorey });
+}
+
+export function setActiveStorey(id: string) {
+  setState({ activeStorey: id, draft: null });
+}
+
+/** Floor slab or ceiling for a closed room (selected wall). */
+export function addSlab(kind: 'floor' | 'ceiling'): boolean {
+  const w = state.doc.features.find((f) => state.selection.includes(f.id) && f.type === 'wall');
+  if (!w || w.type !== 'wall' || !w.closed) {
+    toast(t('toast.slab.noRoom'), 'error');
+    return false;
+  }
+  const label = t(kind === 'floor' ? 'feature.slab.floor' : 'feature.slab.ceiling');
+  const n = state.doc.features.filter((f) => f.type === 'slab' && f.kind === kind).length + 1;
+  const f: Feature = { id: newId('slab'), type: 'slab', name: `${label} ${n}`, target: w.id, kind, thickness: kind === 'floor' ? 0.25 : 0.2 };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
 }

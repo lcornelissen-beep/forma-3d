@@ -26,6 +26,7 @@ export const Icon = {
   wall: () => <Svg><path d="M3 18V8l6-3 12 4v10l-6 2z" /><path d="M9 5v13M15 9v12M3 8l12 4 6-3" /></Svg>,
   door: () => <Svg><path d="M5 21V4h10v17" /><path d="M3 21h18" /><circle cx="12" cy="13" r="0.8" /></Svg>,
   window: () => <Svg><rect x="4" y="5" width="16" height="14" rx="1" /><path d="M12 5v14M4 12h16" /></Svg>,
+  slab: () => <Svg><path d="M2 14l10-5 10 5-10 5z" /><path d="M2 14v2l10 5 10-5v-2" /></Svg>,
   boolean: () => <Svg><rect x="3" y="3" width="12" height="12" rx="1" /><circle cx="15" cy="15" r="6" /></Svg>,
   undo: () => <Svg><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></Svg>,
   redo: () => <Svg><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 000 12h3" /></Svg>,

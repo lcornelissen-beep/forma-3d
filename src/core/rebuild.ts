@@ -63,6 +63,7 @@ export type RebuildErrorCode =
   | 'shell-thickness'
   | 'wall-geometry'
   | 'opening-fit'
+  | 'slab-open'
   | 'pattern-count'
   | 'kernel';
 
@@ -154,6 +155,37 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       res.solids.push(solid);
       bodies.set(f.id, solid);
       walls.set(f.id, f);
+      continue;
+    }
+    if (f.type === 'slab') {
+      const w = walls.get(f.target);
+      if (!w) {
+        res.errors.push({ featureId: f.id, code: 'fillet-target' });
+        continue;
+      }
+      const g = wallGeometry(w);
+      if (!g || !w.closed || !(f.thickness > 0)) {
+        res.errors.push({ featureId: f.id, code: 'slab-open' });
+        continue;
+      }
+      const e = w.elevation ?? 0;
+      const y0 = f.kind === 'floor' ? e - f.thickness : e + w.height;
+      const slab: SolidShape = {
+        id: f.id,
+        profileId: f.id,
+        profileType: 'polyline',
+        outline: expandChain(g.outer),
+        profile: g.outer,
+        y0,
+        y1: y0 + f.thickness,
+        cuts: [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+      };
+      res.solids.push(slab);
+      bodies.set(f.id, slab);
       continue;
     }
     if (f.type === 'opening') {

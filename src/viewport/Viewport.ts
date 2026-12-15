@@ -6,7 +6,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, elevationOf, findFeature, isSketch, layerState, pushPullFor, type Vec2 } from '../core/model';
+import { MIN_SIZE, elevationOf, findFeature, isSketch, layerState, pushPullFor, storeysOf, type Vec2 } from '../core/model';
 import { dimensionsFor, type Dimension } from '../core/dimensions';
 import { formatLength } from '../core/units';
 import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
@@ -30,6 +30,7 @@ import {
   previewDoc,
   select,
   addOpening,
+  activeElevation,
   setState,
   subscribe,
 } from '../core/store';
@@ -225,7 +226,9 @@ export class Viewport {
     const s = getState();
     if (force || s.theme !== this.last.theme) this.buildGrid(s.theme);
     if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
-    if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
+    const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
+    this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -237,7 +240,7 @@ export class Viewport {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang };
+    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey };
   }
 
   /**
@@ -496,15 +499,19 @@ export class Viewport {
 
     const doc = previewDoc(s);
     const layers = layerState(doc);
+    const st = s.onlyActiveStorey ? storeysOf(doc).find((x) => x.id === s.activeStorey) : undefined;
+    const outside = (y: number) => !!st && (y < st.elevation - 1e-6 || y >= st.elevation + st.height - 1e-6);
     for (const solid of res.solids) {
       if (layers.hidden.has(solid.profileId)) continue;
+      // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
+      if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
       if (layers.locked.has(solid.profileId)) for (const o of objs) o.traverse((c) => (c.userData = { ...c.userData, locked: true }));
       this.model.add(...objs);
     }
 
     for (const sk of res.sketches) {
-      if (layers.hidden.has(sk.id)) continue;
+      if (layers.hidden.has(sk.id) || outside(sk.elevation)) continue;
       const isSel = selected.has(sk.id);
       const isHover = hover?.kind === 'sketch' && hover.id === sk.id;
       const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
@@ -743,13 +750,14 @@ export class Viewport {
   private drawPlane(s: AppState): number {
     const d = s.draft;
     if (d && (d.kind === 'rect' || d.kind === 'polyline' || d.kind === 'circle')) return d.elevation ?? 0;
+    if (s.tool === 'line' && s.wallMode) return activeElevation(s); // walls always start on the storey floor
     const hit = this.pick();
     if (hit?.kind === 'solid' && hit.face === 'y+') return hit.point.y;
     if (hit?.kind === 'sketch') {
       const f = findFeature(s.doc, hit.profileId);
       if (isSketch(f)) return elevationOf(f);
     }
-    return 0;
+    return activeElevation(s);
   }
 
   private drawFrom(s: AppState): Vec2 | null {

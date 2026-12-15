@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { commands, runCommand, searchCommands } from '../app/commands';
-import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, type Feature } from '../core/model';
+import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addLayer, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import type { MessageKey } from '../i18n';
@@ -334,6 +334,28 @@ export function PropertiesPanel() {
         <div className="chips">
           <button className="chip" data-testid="wall-add-door" onClick={() => setTool('door')}><Icon.door /> {t('tool.door')}</button>
           <button className="chip" data-testid="wall-add-window" onClick={() => setTool('window')}><Icon.window /> {t('tool.window')}</button>
+          {f.closed && (
+            <>
+              <button className="chip" data-testid="wall-add-floor" onClick={() => addSlab('floor')}><Icon.slab /> {t('props.makeFloor')}</button>
+              <button className="chip" data-testid="wall-add-ceiling" onClick={() => addSlab('ceiling')}><Icon.slab /> {t('props.makeCeiling')}</button>
+            </>
+          )}
+        </div>
+      </aside>
+    );
+  if (f.type === 'slab')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-thickness" label={t('props.slabThickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
+        <div className="field">
+          <span>{t('props.slabKind')}</span>
+          <div className="chips" role="group">
+            {(['floor', 'ceiling'] as const).map((k) => (
+              <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} data-testid={`slab-${k}`} onClick={() => editFeature(f.id, { kind: k, name: f.name.replace(t(`feature.slab.${f.kind}`), t(`feature.slab.${k}`)) })}>{t(`feature.slab.${k}`)}</button>
+            ))}
+          </div>
         </div>
       </aside>
     );
@@ -538,6 +560,52 @@ function VariablesSection() {
   );
 }
 
+function StoreysSection() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const active = useStore((s) => s.activeStorey);
+  const only = useStore((s) => s.onlyActiveStorey);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const list = storeysOf(doc);
+  return (
+    <section className="vars" data-testid="storeys">
+      <h3>
+        {t('storey.title')}
+        <button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>
+      </h3>
+      {[...list].reverse().map((st) => {
+        const i = list.indexOf(st);
+        return (
+          <div key={st.id} className={`storey-row ${st.id === active ? 'active' : ''}`}>
+            <input type="radio" name="active-storey" checked={st.id === active} onChange={() => setActiveStorey(st.id)} title={t('storey.active')} aria-label={t('storey.active')} data-testid={`storey-active-${i}`} />
+            <VarInput testId={`storey-name-${i}`} label={t('vars.name')} value={st.name || t('storey.ground')} onCommit={(name) => updateStorey(st.id, { name })} />
+            <VarInput
+              testId={`storey-height-${i}`}
+              label={t('storey.height')}
+              value={formatLength(st.height, unit, lang)}
+              onCommit={(txt) => {
+                const v = parseLength(txt, unit, evalVariables(doc).values);
+                if (v && v > 0) updateStorey(st.id, { height: v });
+              }}
+            />
+            <span className="var-value" title={t('storey.elevation')}>{formatLength(st.elevation, unit, lang)}</span>
+            {list.length > 1 ? (
+              <button className="icon-btn ghost small" onClick={() => removeStorey(st.id)} title={t('history.delete')} aria-label={t('history.delete')}><Icon.trash /></button>
+            ) : (
+              <span />
+            )}
+          </div>
+        );
+      })}
+      <label className="check">
+        <input type="checkbox" checked={only} onChange={(e) => setState({ onlyActiveStorey: e.target.checked })} data-testid="storey-only" />
+        {t('storey.only')}
+      </label>
+    </section>
+  );
+}
+
 function LayersSection() {
   const t = useT();
   const doc = useStore((s) => s.doc);
@@ -614,8 +682,10 @@ export function HistoryPanel() {
                             ? `${fmt(f.thickness)} · ${fmt(f.height)}`
                             : f.type === 'opening'
                               ? `${fmt(f.width)} × ${fmt(f.height)}`
+                              : f.type === 'slab'
+                                ? fmt(f.thickness)
                               : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -632,6 +702,7 @@ export function HistoryPanel() {
           );
         })}
       </ol>
+      <StoreysSection />
       <VariablesSection />
       <LayersSection />
     </aside>
@@ -755,6 +826,8 @@ export function HelpDialog() {
         <p>{t('help.patternText')}</p>
         <h3>{t('help.arch')}</h3>
         <p>{t('help.archText')}</p>
+        <h3>{t('help.storeys')}</h3>
+        <p>{t('help.storeysText')}</p>
         <h3>{t('help.layers')}</h3>
         <p>{t('help.layersText')}</p>
         <h3>{t('help.dxf')}</h3>

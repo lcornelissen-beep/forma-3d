@@ -72,7 +72,7 @@ describe('walls', () => {
     store.addPolylinePoint({ x: 4, y: 0 });
     store.addPolylinePoint({ x: 4, y: 0 }); // double click ends
     const w = store.getState().doc.features[0];
-    expect(w).toMatchObject({ type: 'wall', name: 'Wand 1', thickness: 0.24, height: 2.5, closed: false });
+    expect(w).toMatchObject({ type: 'wall', name: 'Wand 1', thickness: 0.24, height: 2.55, closed: false });
     expect(store.addOpening(w.id, 'door', { x: 0.2, y: 0.1 })).toBe(true);
     const d = store.getState().doc.features[1];
     expect(d).toMatchObject({ type: 'opening', kind: 'door', segment: 0, sill: 0, name: 'Tür 1' });

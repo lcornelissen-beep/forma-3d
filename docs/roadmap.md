@@ -15,20 +15,22 @@
 | 3c | Aushöhlen (Wandstärke), Spiegeln, Reihe, Kreismuster – als Schritte mit änderbarer Art, Anzahl und Abständen | ✅ |
 | 3d | Einzelne Kanten anklicken und verrunden | später |
 | 4a | Wand-Werkzeug (W) mit Stärke, Höhe, Lage zur Achse, geschlossene Räume; Türen (D) und Fenster (N) als Öffnungen per Klick | ✅ |
-| 4b | Geschosse, Decken/Bodenplatten aus Räumen | ⏭ als Nächstes |
+| 4b | Geschosse (Höhe, aktives Geschoss, nur aktives zeigen, Höhenänderung verschiebt darüberliegende), Bodenplatte und Decke für Räume | ✅ |
 | 4c | Dächer, Treppen, Pläne/Schnitte, IFC | |
-| 5 | Rendering: Materialien, Licht, Echtzeit-PBR, Pathtracer, Bild/Video | |
+| 5a | Materialien (Bibliothek, Zuweisung je Körper/Ebene), Sonnenstand, Bild-Export in hoher Auflösung | ⏭ als Nächstes |
+| 5b | Pathtracer, Video/Kamerafahrten | |
 | 6 | Freiform: NURBS-Flächen, SubD, Analyse | |
 | 7 | Zeichnungen & Baugruppen | |
 | 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
 | 9 | Kollaboration & KI-Assistent | |
 
-## Nächste konkrete Schritte (Phase 4b)
+## Nächste konkrete Schritte (Phase 5a Rendering)
 
-1. Geschosse: Liste mit Name und Höhe, aktives Geschoss = Zeichenebene (Elevation) für Skizzen und Wände
-2. Andere Geschosse ein-/ausblenden
-3. Decke/Bodenplatte: Klick in einen geschlossenen Raum erzeugt eine Platte unter/über den Wänden
-4. Danach 4c: Dächer, Treppen, Grundriss-/Schnittpläne, IFC
+1. Materialbibliothek (Beton, Holz, Putz, Glas, Metall, Ziegel …) als PBR-Parameter, Zuweisung per Eigenschaften an Körper, Wände, Platten
+2. Fenster als Glas darstellen, Türen mit Rahmen optional
+3. Sonnenstand (Uhrzeit, Himmelsrichtung) mit Schatten
+4. Bild-Export (PNG, 2×/4× Auflösung) der aktuellen Ansicht
+5. Danach 4c (Dächer, Treppen, Pläne) und 5b (Pathtracer)
 
 ## Technik Phase 3a
 
@@ -57,3 +59,9 @@
 - `WallFeature` (Achse als Linienzug, Stärke, Höhe, `justify`) → `wallGeometry()` in `src/core/walls.ts` bildet die Kontur per Versatz (offene Wände: rechte Seite + umgekehrte linke Seite; geschlossene: Außen- und Innenring, der Innenring wird exakt ausgeschnitten).
 - `OpeningFeature` (Tür/Fenster: Segment, Abstand, Breite, Höhe, Brüstung) wird als exakter Schnitt (`CutShape.exact`) durch die Wand gerechnet.
 - Wand-Werkzeug = Linien-Werkzeug im Wand-Modus (`wallMode`), gleiche Eingabe (Klicks, getippte Längen, Bögen mit Tab).
+
+## Technik Phase 4b
+
+- `doc.storeys` (Name, Höhe); Höhen über `storeysOf()` abgeleitet. Aktives Geschoss und „nur aktives zeigen“ sind App-Zustand.
+- Zeichenebene ohne Treffer = Höhe des aktiven Geschosses; Wände starten immer auf dem Geschossboden.
+- `SlabFeature` (Boden/Decke) nimmt die Außenkontur eines geschlossenen Raums; Standard: Geschoss 2,75 m, Wand 2,55 m, Decke 0,20 m.
