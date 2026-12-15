@@ -3,6 +3,9 @@ import { serialize } from '../core/persistence';
 import * as store from '../core/store';
 import { allBodySpecs } from '../kernel/spec';
 import { exportDxf } from '../io/dxf';
+import { exportPlanSvg } from '../io/plan';
+import { storeysOf } from '../core/model';
+import { formatLength } from '../core/units';
 import { kernel } from '../kernel/client';
 import type { Viewport, ViewName } from '../viewport/Viewport';
 
@@ -125,6 +128,27 @@ export const commands: Command[] = [
       store.toast(store.t('toast.saved', { name }));
     },
   },
+  {
+    id: 'exportPlan', title: 'cmd.exportPlan', keywords: 'grundriss plan floor plan svg zeichnung drucken print 1:100 architektur',
+    run: () => {
+      const s = store.getState();
+      const st = storeysOf(s.doc).find((x) => x.id === s.activeStorey) ?? storeysOf(s.doc)[0];
+      const stName = st.name || store.t('storey.ground');
+      const name = `${fileBase()}-${stName}.svg`.replace(/\s+/g, '-');
+      const svg = exportPlanSvg(s.doc, st.id, {
+        title: s.doc.name || store.t('app.untitled'),
+        storey: `${store.t('plan.floorPlan')} ${stName}`,
+        scale: 'M 1:100',
+        date: new Date().toLocaleDateString(s.lang === 'de' ? 'de-DE' : 'en-GB'),
+        area: (m2) => `${s.lang === 'de' ? m2.replace('.', ',') : m2} m²`,
+        length: (m) => formatLength(m, 'm', s.lang),
+      });
+      download(svg, name, 'image/svg+xml');
+      store.toast(store.t('toast.saved', { name }));
+    },
+  },
+  { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
+  { id: 'tool.stair', title: 'cmd.stair', keywords: 'treppe stair stairs stufen steps aufgang', shortcut: 'T', run: () => store.setTool('stair') },
   { id: 'importDxf', title: 'cmd.importDxf', keywords: 'import dxf dwg autocad grundriss einlesen laden 2d plan', run: openFileDialog },
   {
     id: 'exportImage', title: 'cmd.exportImage', keywords: 'bild image png rendering foto screenshot export visualisierung',

@@ -1,6 +1,7 @@
 import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
+import { roofInfills, roofProfile, sideFootprint, sideHeights, stairProfile, type SideProfile } from './arch';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
 export interface CutShape {
@@ -49,6 +50,10 @@ export interface SolidShape {
   wall?: boolean;
   /** material id */
   material?: string;
+  /** roofs and stairs: profile in a vertical plane, swept horizontally (outline is the footprint) */
+  side?: SideProfile;
+  /** roofs and stairs: no push/pull, sizes are edited in Properties */
+  fixed?: boolean;
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
 }
@@ -68,6 +73,8 @@ export type RebuildErrorCode =
   | 'wall-geometry'
   | 'opening-fit'
   | 'slab-open'
+  | 'roof-geometry'
+  | 'stair-geometry'
   | 'pattern-count'
   | 'kernel';
 
@@ -192,6 +199,51 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       };
       res.solids.push(slab);
       bodies.set(f.id, slab);
+      continue;
+    }
+    if (f.type === 'roof' || f.type === 'stair') {
+      let side: SideProfile | null = null;
+      if (f.type === 'roof') {
+        const w = walls.get(f.target);
+        if (!w) {
+          res.errors.push({ featureId: f.id, code: 'fillet-target' });
+          continue;
+        }
+        side = roofProfile(f, w);
+        if (!side) {
+          res.errors.push({ featureId: f.id, code: w.closed ? 'roof-geometry' : 'slab-open' });
+          continue;
+        }
+      } else {
+        side = stairProfile(f);
+        if (!side) {
+          res.errors.push({ featureId: f.id, code: 'stair-geometry' });
+          continue;
+        }
+      }
+      const solid: SolidShape = {
+        id: f.id,
+        profileId: f.id,
+        profileType: 'polyline',
+        outline: sideFootprint(side),
+        side,
+        fixed: true,
+        material: f.material,
+        ...sideHeights(side),
+        cuts: [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+      };
+      res.solids.push(solid);
+      bodies.set(f.id, solid);
+      if (f.type === 'roof') {
+        const w = walls.get(f.target)!;
+        roofInfills(f, w).forEach((fill, i) =>
+          res.solids.push({ ...solid, id: `${f.id}:fill${i}`, side: fill, outline: sideFootprint(fill), material: w.material, ...sideHeights(fill), cuts: [], fillets: [], shells: [], patterns: [], booleans: [] }),
+        );
+      }
       continue;
     }
     if (f.type === 'opening') {

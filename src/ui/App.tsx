@@ -167,6 +167,7 @@ function useShortcuts() {
       else if (k === 'w') setTool('line', 'line', true);
       else if (k === 'd') setTool('door');
       else if (k === 'n') setTool('window');
+      else if (k === 't') setTool('stair');
       else if (k === 'f') runCommand('zoomFit');
       else if (e.key === '?') runCommand('help');
       else if (e.key === 'Delete' || e.key === 'Backspace') runCommand('delete');

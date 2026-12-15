@@ -32,6 +32,7 @@ import {
   previewDoc,
   select,
   addOpening,
+  addStair,
   activeElevation,
   setState,
   subscribe,
@@ -343,7 +344,7 @@ export class Viewport {
   }
 
   private isDrawingTool(tool: AppState['tool']) {
-    return tool === 'rect' || tool === 'line' || tool === 'circle';
+    return tool === 'rect' || tool === 'line' || tool === 'circle' || tool === 'stair';
   }
 
   private fatLine(points: Vec2[], closed: boolean, color: number, width: number, y = 0.003) {
@@ -369,7 +370,18 @@ export class Viewport {
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
     let geo: THREE.BufferGeometry;
-    if (solid.box) {
+    if (solid.side) {
+      const sd = solid.side;
+      const shape = new THREE.Shape(sd.points.map((q) => new THREE.Vector2(q.x, q.y)));
+      geo = new THREE.ExtrudeGeometry(shape, { depth: sd.length, bevelEnabled: false });
+      // local x → u, local y → up, local z → w = (−u.y, u.x) in plan (plan y = world z)
+      const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(sd.u.x, 0, sd.u.y), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-sd.u.y, 0, sd.u.x));
+      m.setPosition(sd.origin.x, 0, sd.origin.y);
+      geo.applyMatrix4(m);
+      geo.computeVertexNormals();
+      boxProjectUVs(geo);
+      mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
+    } else if (solid.box) {
       const b = solid.box;
       geo = new THREE.BoxGeometry(b.w, h, b.d);
       boxProjectUVs(geo, new THREE.Vector3(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2));
@@ -767,7 +779,7 @@ export class Viewport {
   private drawPlane(s: AppState): number {
     const d = s.draft;
     if (d && (d.kind === 'rect' || d.kind === 'polyline' || d.kind === 'circle')) return d.elevation ?? 0;
-    if (s.tool === 'line' && s.wallMode) return activeElevation(s); // walls always start on the storey floor
+    if ((s.tool === 'line' && s.wallMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
     const hit = this.pick();
     if (hit?.kind === 'solid' && hit.face === 'y+') return hit.point.y;
     if (hit?.kind === 'sketch') {
@@ -912,7 +924,9 @@ export class Viewport {
       if (!p) return;
       const pt = { x: p.x, y: p.y };
       const d = s.draft;
-      if (s.tool === 'line') {
+      if (s.tool === 'stair') {
+        addStair(pt);
+      } else if (s.tool === 'line') {
         addPolylinePoint(pt, elevation ?? 0);
       } else if (s.tool === 'rect') {
         if (d?.kind === 'rect') {
@@ -978,8 +992,9 @@ export class Viewport {
         setState({ hint: f?.type === 'polyline' && !f.closed ? 'hint.pushpull.open' : 'hint.pushpull.selfIntersecting' });
         return;
       }
-      if (findFeature(s.doc, hit.profileId)?.type === 'wall') {
-        setState({ hint: 'hint.pushpull.wall', selection: [hit.profileId] });
+      const ft = findFeature(s.doc, hit.profileId)?.type;
+      if (ft === 'wall' || ft === 'roof' || ft === 'stair') {
+        setState({ hint: ft === 'wall' ? 'hint.pushpull.wall' : 'hint.pushpull.props', selection: [hit.profileId] });
         return;
       }
       const pp = pushPullFor(s.doc, hit.profileId);

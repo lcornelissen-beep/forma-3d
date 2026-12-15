@@ -5,10 +5,11 @@ import { commands, runCommand, searchCommands } from '../app/commands';
 import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature } from '../core/model';
 import { dist, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addLayer, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addRoof, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
+import { stairComfort, stairRun } from '../core/arch';
 import type { MessageKey } from '../i18n';
 
 const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean }[] = [
@@ -22,6 +23,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true },
   { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door' },
   { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window' },
+  { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair' },
 ];
 
 export function Toolbar() {
@@ -68,6 +70,7 @@ export function HintBar() {
     offset: ['hint.offset.start', 'hint.offset.drag'],
     door: ['hint.door', 'hint.door'],
     window: ['hint.window', 'hint.window'],
+    stair: ['hint.stair', 'hint.stair'],
   };
   const wallMode = useStore((s) => s.wallMode);
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
@@ -366,6 +369,7 @@ export function PropertiesPanel() {
             <>
               <button className="chip" data-testid="wall-add-floor" onClick={() => addSlab('floor')}><Icon.slab /> {t('props.makeFloor')}</button>
               <button className="chip" data-testid="wall-add-ceiling" onClick={() => addSlab('ceiling')}><Icon.slab /> {t('props.makeCeiling')}</button>
+              <button className="chip" data-testid="wall-add-roof" onClick={() => addRoof('gable')}><Icon.roof /> {t('props.makeRoof')}</button>
             </>
           )}
         </div>
@@ -388,6 +392,66 @@ export function PropertiesPanel() {
         </div>
       </aside>
     );
+  if (f.type === 'roof')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <div className="field">
+          <span>{t('props.roofKind')}</span>
+          <div className="chips" role="group">
+            {(['flat', 'shed', 'gable'] as const).map((k) => (
+              <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} data-testid={`roof-${k}`} onClick={() => editFeature(f.id, { kind: k, ...(k === 'shed' && f.pitch === 35 ? { pitch: 15 } : k === 'gable' && f.pitch === 15 ? { pitch: 35 } : {}) })}>{t(`roof.${k}`)}</button>
+            ))}
+          </div>
+        </div>
+        {f.kind !== 'flat' && <CountField label={t('props.pitch')} testId="prop-pitch" value={f.pitch} onCommit={(pitch) => editFeature(f.id, { pitch })} />}
+        <LengthField testId="prop-overhang" label={t('props.overhang')} value={f.overhang} bind={{ featureId: f.id, key: 'overhang' }} />
+        <LengthField testId="prop-thickness" label={t('props.roofThickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
+        {f.kind !== 'flat' && (
+          <div className="field">
+            <span>{t('props.ridge')}</span>
+            <div className="chips" role="group">
+              {(['x', 'y'] as const).map((r) => (
+                <button key={r} className={`chip ${f.ridge === r ? 'on' : ''}`} data-testid={`ridge-${r}`} onClick={() => editFeature(f.id, { ridge: r })}>{t(`ridge.${r}`)}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <MaterialPicker featureId={f.id} value={f.material} />
+      </aside>
+    );
+  if (f.type === 'stair') {
+    const c = stairComfort(f);
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-width" label={t('props.stairWidth')} value={f.width} bind={{ featureId: f.id, key: 'width' }} />
+        <LengthField testId="prop-stair-height" label={t('props.stairHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
+        <CountField label={t('props.steps')} testId="prop-steps" value={f.steps} onCommit={(steps) => Number.isInteger(steps) && steps >= 2 && steps <= 60 && editFeature(f.id, { steps })} />
+        <LengthField testId="prop-going" label={t('props.going')} value={f.going} bind={{ featureId: f.id, key: 'going' }} />
+        <div className="field">
+          <span>{t('props.direction')}</span>
+          <div className="chips" role="group">
+            {[0, 90, 180, 270].map((a) => (
+              <button key={a} className={`chip ${((f.angle % 360) + 360) % 360 === a ? 'on' : ''}`} data-testid={`stair-dir-${a}`} onClick={() => editFeature(f.id, { angle: a })} aria-label={t(`dir.${a}` as MessageKey)}>{['→', '↓', '←', '↑'][a / 90]}</button>
+            ))}
+          </div>
+        </div>
+        <dl className="readonly">
+          <dt>{t('props.rise')}</dt>
+          <dd>{fmt(c.rise)}</dd>
+          <dt>{t('props.stepRule')}</dt>
+          <dd data-testid="stair-rule" className={c.ok ? 'ok' : 'warn'}>{fmt(c.rule)} {c.ok ? '✓' : '⚠'}</dd>
+          <dt>{t('props.run')}</dt>
+          <dd>{fmt(stairRun(f) + f.going)}</dd>
+        </dl>
+        <p className="field-note">{t(c.ok ? 'stair.ok' : 'stair.warn')}</p>
+        <MaterialPicker featureId={f.id} value={f.material} />
+      </aside>
+    );
+  }
   if (f.type === 'opening')
     return (
       <aside className="panel right floating" data-testid="properties">
@@ -602,7 +666,10 @@ function StoreysSection() {
     <section className="vars" data-testid="storeys">
       <h3>
         {t('storey.title')}
-        <button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>
+        <span className="h3-actions">
+          <button className="icon-btn ghost" onClick={() => runCommand('exportPlan')} title={t('cmd.exportPlan')} aria-label={t('cmd.exportPlan')} data-testid="storey-plan"><Icon.plan /></button>
+          <button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>
+        </span>
       </h3>
       {[...list].reverse().map((st) => {
         const i = list.indexOf(st);
@@ -714,8 +781,12 @@ export function HistoryPanel() {
                               ? `${fmt(f.width)} × ${fmt(f.height)}`
                               : f.type === 'slab'
                                 ? fmt(f.thickness)
-                              : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+                                : f.type === 'roof'
+                                  ? f.kind === 'flat' ? t('roof.flat') : `${String(Math.round(f.pitch * 10) / 10).replace('.', lang === 'de' ? ',' : '.')}°`
+                                  : f.type === 'stair'
+                                    ? `${f.steps} × ${fmt(f.height / f.steps)}`
+                                    : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, polyline: Icon.line, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -858,6 +929,8 @@ export function HelpDialog() {
         <p>{t('help.archText')}</p>
         <h3>{t('help.render')}</h3>
         <p>{t('help.renderText')}</p>
+        <h3>{t('help.arch2')}</h3>
+        <p>{t('help.arch2Text')}</p>
         <h3>{t('help.storeys')}</h3>
         <p>{t('help.storeysText')}</p>
         <h3>{t('help.layers')}</h3>

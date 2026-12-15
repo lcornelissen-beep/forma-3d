@@ -156,3 +156,38 @@ describe('CAD kernel (OpenCascade)', () => {
     expect(volume(room.mesh!)).toBeCloseTo(14 * 0.2 * 2.5 - 0.2, 2);
   });
 });
+
+describe('roofs and stairs in the kernel', () => {
+  const room: FormaDocument['features'][number] = {
+    id: 'w', type: 'wall', name: 'W', points: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 5 }, { x: 0, y: 5 }], closed: true, thickness: 0.2, height: 2.5, justify: 'center',
+  };
+  it('a gable roof sweeps its cross section along the ridge, in the same place as the viewport', () => {
+    const d = emptyDocument();
+    d.features = [room, { id: 'r', type: 'roof', name: 'D', target: 'w', kind: 'gable', pitch: 45, overhang: 0, thickness: 0.2, ridge: 'x' }];
+    const spec = allBodySpecs(d).find((s) => s.id === 'r')!;
+    const res = buildBody(replicad, spec);
+    expect(res.errors).toEqual([]);
+    const pos = Array.from(res.mesh!.positions);
+    const xs = pos.filter((_, i) => i % 3 === 0);
+    const ys = pos.filter((_, i) => i % 3 === 1);
+    const zs = pos.filter((_, i) => i % 3 === 2);
+    expect(Math.min(...xs)).toBeCloseTo(-0.1);
+    expect(Math.max(...xs)).toBeCloseTo(8.1);
+    expect(Math.min(...zs)).toBeCloseTo(-0.1);
+    expect(Math.max(...zs)).toBeCloseTo(5.1);
+    expect(Math.min(...ys)).toBeCloseTo(2.5);
+    // cross section area × ridge length
+    const tv = 0.2 / Math.cos(Math.PI / 4);
+    expect(Math.abs(volume(res.mesh!))).toBeCloseTo(5.2 * tv * 8.2, 1);
+  });
+
+  it('a stair builds as a valid solid', () => {
+    const d = emptyDocument();
+    d.features = [{ id: 's', type: 'stair', name: 'T', start: { x: 0, y: 0 }, angle: 90, width: 1, height: 2.75, steps: 16, going: 0.28 }];
+    const res = buildBody(replicad, allBodySpecs(d)[0]);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeGreaterThan(0.5);
+    const zs = Array.from(res.mesh!.positions).filter((_, i) => i % 3 === 2);
+    expect(Math.max(...zs)).toBeCloseTo(16 * 0.28);
+  });
+});

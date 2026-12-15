@@ -25,6 +25,8 @@ export interface FilletSpec {
 export interface BodySpec {
   id: string;
   profile: ProfileSpec;
+  /** roofs and stairs: vertical profile swept horizontally instead of the plan prism */
+  side?: import('../core/arch').SideProfile;
   y0: number;
   y1: number;
   cuts: CutSpec[];
@@ -50,7 +52,13 @@ export function profileOf(f: SketchFeature): ProfileSpec {
 
 export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null {
   const prof = findFeature(doc, solid.profileId);
-  const profile: ProfileSpec | null = solid.profile ? { kind: 'poly', ...solid.profile } : isSketch(prof) ? profileOf(prof) : null;
+  const profile: ProfileSpec | null = solid.profile
+    ? { kind: 'poly', ...solid.profile }
+    : isSketch(prof)
+      ? profileOf(prof)
+      : solid.side
+        ? { kind: 'poly', points: solid.outline, bulges: solid.outline.map(() => 0) }
+        : null;
   if (!profile) return null;
   const cuts: CutSpec[] = [];
   for (const c of solid.cuts) {
@@ -65,6 +73,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
   return {
     id: solid.id,
     profile,
+    ...(solid.side ? { side: solid.side } : {}),
     y0: solid.y0,
     y1: solid.y1,
     cuts,

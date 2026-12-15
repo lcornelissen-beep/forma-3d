@@ -183,11 +183,51 @@ export interface SlabFeature {
   material?: string;
 }
 
+/** Roof over a closed room (wall): flat, shed (one slope) or gable (two slopes). */
+export interface RoofFeature {
+  id: string;
+  type: 'roof';
+  name: string;
+  /** wall id (closed room) */
+  target: string;
+  kind: 'flat' | 'shed' | 'gable';
+  /** slope in degrees (ignored for flat roofs) */
+  pitch: number;
+  /** eave overhang beyond the outer wall face */
+  overhang: number;
+  thickness: number;
+  /** ridge direction in plan: along x or along y */
+  ridge: 'x' | 'y';
+  params?: Record<string, ParamExpr>;
+  material?: string;
+}
+
+/** Straight stair: starts at `start` (middle of the first step) and climbs in direction `angle`. */
+export interface StairFeature {
+  id: string;
+  type: 'stair';
+  name: string;
+  start: Vec2;
+  /** run direction in plan, degrees (0 = +x, 90 = +y) */
+  angle: number;
+  width: number;
+  /** total rise (usually the storey height) */
+  height: number;
+  /** number of risers */
+  steps: number;
+  /** tread depth (going) */
+  going: number;
+  elevation?: number;
+  layer?: string;
+  params?: Record<string, ParamExpr>;
+  material?: string;
+}
+
 /** Features that modify an existing body (by its push/pull id). */
 export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature;
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;
@@ -259,14 +299,14 @@ export function layerState(doc: FormaDocument): { hidden: Set<string>; locked: S
   const hidden = new Set<string>();
   const locked = new Set<string>();
   for (const f of doc.features) {
-    if (!isSketch(f) && f.type !== 'wall') continue;
+    if (!isSketch(f) && f.type !== 'wall' && f.type !== 'stair') continue;
     const l = layers.get(f.layer ?? DEFAULT_LAYER) ?? layers.get(DEFAULT_LAYER);
     if (l && !l.visible) hidden.add(f.id);
     if (l?.locked) locked.add(f.id);
   }
-  // push/pulls (bodies) share the state of their profile sketch
+  // push/pulls (bodies), slabs and roofs share the state of their profile sketch or wall
   for (const f of doc.features) {
-    if (f.type !== 'pushpull') continue;
+    if (f.type !== 'pushpull' && f.type !== 'slab' && f.type !== 'roof') continue;
     if (hidden.has(f.target)) hidden.add(f.id);
     if (locked.has(f.target)) locked.add(f.id);
   }
@@ -329,7 +369,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof'
           ? removed.has(f.target)
           : f.type === 'boolean' && (removed.has(f.target) || removed.has(f.tool));
       if (dependsOnRemoved && !removed.has(f.id)) {

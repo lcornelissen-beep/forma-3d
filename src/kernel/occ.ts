@@ -56,9 +56,21 @@ function prism(r: R, p: ProfileSpec, y0: number, y1: number): Shape {
   return drawing(r, p).sketchOnPlane('XY', y0).extrude(y1 - y0) as Shape;
 }
 
+/** Vertical profile (u, height) swept along w = (−u.y, u.x) in plan. OCC: plan (x, y) → (x, −y, height). */
+function sweptSide(r: R, side: NonNullable<BodySpec['side']>): Shape {
+  const pts = side.points;
+  let pen = r.draw([pts[0].x, pts[0].y]);
+  for (let i = 1; i < pts.length; i++) pen = pen.lineTo([pts[i].x, pts[i].y]);
+  const xDir: [number, number, number] = [side.u.x, -side.u.y, 0];
+  // normal = xDir × up, so the local y axis (normal × xDir) is world up
+  const normal: [number, number, number] = [-side.u.y, -side.u.x, 0];
+  const plane = new r.Plane([side.origin.x, -side.origin.y, 0], xDir, normal);
+  return pen.close().sketchOnPlane(plane).extrude(side.length) as Shape;
+}
+
 export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
-  let shape = prism(r, spec.profile, spec.y0, spec.y1);
+  let shape = spec.side ? sweptSide(r, spec.side) : prism(r, spec.profile, spec.y0, spec.y1);
   // Fillets on the base body first: more robust than after the booleans
   for (const f of spec.fillets) {
     try {

@@ -8,10 +8,11 @@ import { parseDims, parseLength, type LengthUnit } from './units';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
 import { importDxf, type ImportedSketch } from '../io/dxf';
-import { nearestSegment } from './walls';
+import { expandChain, nearestSegment, wallGeometry } from './walls';
+import { defaultStair } from './arch';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -455,7 +456,7 @@ export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
   if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening') return bodyIdOf(doc, f.target);
-  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab') {
+  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair') {
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
     return pp ? bodyIdOf(doc, pp.id) : undefined;
   }
@@ -769,4 +770,55 @@ export function addSlab(kind: 'floor' | 'ceiling'): boolean {
   const f: Feature = { id: newId('slab'), type: 'slab', name: `${label} ${n}`, target: w.id, kind, thickness: kind === 'floor' ? 0.25 : 0.2 };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
   return true;
+}
+
+/** Roof over a closed room (selected wall); the ridge runs along the longer side. */
+export function addRoof(kind: 'flat' | 'shed' | 'gable'): boolean {
+  const w = state.doc.features.find((f) => state.selection.includes(f.id) && f.type === 'wall');
+  const g = w?.type === 'wall' ? wallGeometry(w) : null;
+  if (!w || w.type !== 'wall' || !w.closed || !g) {
+    toast(t('toast.roof.noRoom'), 'error');
+    return false;
+  }
+  const pts = expandChain(g.outer);
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const ridge = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys) ? 'x' : 'y';
+  const n = state.doc.features.filter((f) => f.type === 'roof').length + 1;
+  const f: Feature = {
+    id: newId('roof'),
+    type: 'roof',
+    name: `${t('feature.roof')} ${n}`,
+    target: w.id,
+    kind,
+    pitch: kind === 'shed' ? 15 : 35,
+    overhang: kind === 'flat' ? 0.1 : 0.5,
+    thickness: kind === 'flat' ? 0.3 : 0.25,
+    ridge,
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
+}
+
+/** Straight stair on the active storey, climbing to the next floor; starts at p and runs along +x. The tool stays active (like doors). */
+export function addStair(p: Vec2): string {
+  const list = storeysOf(state.doc);
+  const st = list.find((x) => x.id === state.activeStorey) ?? list[0];
+  const { steps, going } = defaultStair(st.height);
+  const n = state.doc.features.filter((f) => f.type === 'stair').length + 1;
+  const f: Feature = {
+    id: newId('stair'),
+    type: 'stair',
+    name: `${t('feature.stair')} ${n}`,
+    start: p,
+    angle: 0,
+    width: 1,
+    height: st.height,
+    steps,
+    going,
+    ...(st.elevation ? { elevation: st.elevation } : {}),
+    ...(state.activeLayer !== DEFAULT_LAYER ? { layer: state.activeLayer } : {}),
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], draft: null, hint: null });
+  return f.id;
 }
