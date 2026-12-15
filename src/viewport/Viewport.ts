@@ -133,6 +133,7 @@ export class Viewport {
   private last: Partial<AppState> = {};
   private sun!: THREE.DirectionalLight;
   private photo: PhotoRenderer | null = null;
+  private tour: { pos: THREE.CatmullRomCurve3; tgt: THREE.CatmullRomCurve3; start: number; ms: number; resolve: () => void } | null = null;
   /** highlighted edge while picking single edges for a fillet */
   private edgeMarks = new THREE.Group();
   private capMaterial = new THREE.MeshBasicMaterial({ color: 0x33302c, side: THREE.BackSide });
@@ -1184,6 +1185,56 @@ export class Viewport {
     return box;
   }
 
+  /** Current camera as a saveable view. */
+  cameraView(): { pos: [number, number, number]; target: [number, number, number] } {
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    const p = this.camera.position;
+    const t = this.controls.target;
+    return { pos: [r(p.x), r(p.y), r(p.z)], target: [r(t.x), r(t.y), r(t.z)] };
+  }
+
+  flyTo(v: { pos: [number, number, number]; target: [number, number, number] }) {
+    this.animateTo(new THREE.Vector3(...v.pos), new THREE.Vector3(...v.target));
+  }
+
+  /** Smooth flight through the stations (Catmull-Rom through positions and targets). */
+  playTour(views: { pos: [number, number, number]; target: [number, number, number] }[], secondsPerLeg = 3): Promise<void> {
+    if (views.length < 2) return Promise.resolve();
+    const pos = new THREE.CatmullRomCurve3(views.map((v) => new THREE.Vector3(...v.pos)), false, 'centripetal');
+    const tgt = new THREE.CatmullRomCurve3(views.map((v) => new THREE.Vector3(...v.target)), false, 'centripetal');
+    return new Promise((resolve) => {
+      this.tour = { pos, tgt, start: performance.now(), ms: secondsPerLeg * 1000 * (views.length - 1), resolve };
+      this.renderer.domElement.setAttribute('data-tour', 'playing');
+    });
+  }
+
+  /** Records the tour as a WebM video of the canvas. */
+  async recordTour(views: { pos: [number, number, number]; target: [number, number, number] }[], fileName: string, secondsPerLeg = 3): Promise<boolean> {
+    const canvas = this.renderer.domElement;
+    if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) return false;
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+    if (!type) return false;
+    this.gripGroup.visible = false;
+    this.dimLayer.style.visibility = 'hidden';
+    const rec = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8_000_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const stopped = new Promise<void>((r) => (rec.onstop = () => r()));
+    rec.start(250);
+    await this.playTour(views, secondsPerLeg);
+    rec.stop();
+    await stopped;
+    this.gripGroup.visible = true;
+    this.dimLayer.style.visibility = '';
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return true;
+  }
+
   setView(view: ViewName) {
     const box = this.modelBounds();
     const center = box.getCenter(new THREE.Vector3());
@@ -1284,6 +1335,18 @@ export class Viewport {
       this.camera.position.lerpVectors(this.anim.from, this.anim.to, e);
       this.controls.target.lerpVectors(this.anim.tFrom, this.anim.tTo, e);
       if (k >= 1) this.anim = null;
+    }
+    if (this.tour) {
+      const k = Math.min(1, (performance.now() - this.tour.start) / this.tour.ms);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // ease in and out
+      this.camera.position.copy(this.tour.pos.getPoint(e));
+      this.controls.target.copy(this.tour.tgt.getPoint(e));
+      if (k >= 1) {
+        const done = this.tour.resolve;
+        this.tour = null;
+        this.renderer.domElement.setAttribute('data-tour', 'done');
+        done();
+      }
     }
     this.controls.update();
     if (this.gridMaterial) this.gridMaterial.uniforms.uFade.value = Math.max(40, this.camDistance() * 5);

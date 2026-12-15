@@ -424,6 +424,21 @@ const de = {
   'cmd.section': 'Schnitt ein/aus',
   'help.section': 'Schnitt und IFC',
   'help.sectionText': 'Das Schnitt-Symbol oben rechts schneidet das Modell waagerecht (Grundriss-Blick) oder senkrecht; mit dem Regler verschiebst du die Schnittebene, Schnittflächen erscheinen dunkel. „IFC“ bei den Geschossen exportiert das Modell für Revit, ArchiCAD, Allplan und andere BIM-Programme: Wände, Decken, Dächer, Treppen, Türen und Fenster mit Geschossen.',
+  'views.title': 'Ansichten',
+  'views.newName': 'Ansicht {n}',
+  'views.add': 'Aktuelle Ansicht speichern',
+  'views.empty': 'Speichere mit + Kamera-Ansichten. Ab zwei Ansichten fliegt die Kamera als Video durch alle hindurch.',
+  'views.play': 'Abspielen',
+  'views.video': 'Video exportieren',
+  'views.needTwo': 'Speichere zuerst mindestens zwei Ansichten.',
+  'views.recording': 'Video wird aufgenommen …',
+  'views.noVideo': 'Dieser Browser kann kein Video aufnehmen.',
+  'toast.videoExported': '{name} gespeichert',
+  'cmd.saveView': 'Ansicht speichern',
+  'cmd.playTour': 'Kamerafahrt abspielen',
+  'cmd.exportVideo': 'Kamerafahrt als Video exportieren',
+  'help.tour': 'Kamerafahrten und Video',
+  'help.tourText': 'Drehe das Modell in eine schöne Ansicht und klicke links bei „Ansichten“ auf +. Wiederhole das für weitere Blickwinkel. Ein Klick auf eine Ansicht fliegt dorthin. „Abspielen“ fliegt weich durch alle Ansichten, „Video exportieren“ speichert die Fahrt als WebM-Video.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -852,6 +867,21 @@ const en: Record<MessageKey, string> = {
   'cmd.section': 'Section on/off',
   'help.section': 'Section and IFC',
   'help.sectionText': 'The section icon at the top right cuts the model horizontally (plan view) or vertically; the slider moves the cutting plane, cut faces appear dark. "IFC" next to the storeys exports the model for Revit, ArchiCAD, Allplan and other BIM programs: walls, slabs, roofs, stairs, doors and windows with storeys.',
+  'views.title': 'Views',
+  'views.newName': 'View {n}',
+  'views.add': 'Save current view',
+  'views.empty': 'Save camera views with +. With two or more, the camera flies through all of them as a video.',
+  'views.play': 'Play',
+  'views.video': 'Export video',
+  'views.needTwo': 'Save at least two views first.',
+  'views.recording': 'Recording video …',
+  'views.noVideo': 'This browser cannot record video.',
+  'toast.videoExported': 'Saved {name}',
+  'cmd.saveView': 'Save view',
+  'cmd.playTour': 'Play camera tour',
+  'cmd.exportVideo': 'Export camera tour as video',
+  'help.tour': 'Camera tours and video',
+  'help.tourText': 'Orbit the model to a nice view and click + under "Views" on the left. Repeat for more angles. Clicking a view flies there. "Play" flies smoothly through all views, "Export video" saves the tour as a WebM video.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

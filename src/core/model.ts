@@ -295,6 +295,8 @@ export interface FormaDocument {
   layers?: Layer[];
   /** storeys from bottom to top; elevations follow from the heights */
   storeys?: Storey[];
+  /** saved camera views (stations of a camera tour) */
+  views?: SavedView[];
 }
 
 export interface Storey {
@@ -357,6 +359,13 @@ export function layerState(doc: FormaDocument): { hidden: Set<string>; locked: S
     if (locked.has(f.target)) locked.add(f.id);
   }
   return { hidden, locked };
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  pos: [number, number, number];
+  target: [number, number, number];
 }
 
 export interface Variable {

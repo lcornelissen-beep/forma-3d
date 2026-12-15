@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
-import { commands, runCommand, searchCommands } from '../app/commands';
+import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
 import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { rebuild } from '../core/rebuild';
-import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -712,6 +712,33 @@ function VariablesSection() {
   );
 }
 
+function ViewsSection() {
+  const t = useT();
+  const views = useStore((s) => s.doc.views) ?? [];
+  return (
+    <section className="vars" data-testid="views">
+      <h3>
+        {t('views.title')}
+        <button className="icon-btn ghost" onClick={() => runCommand('saveView')} title={t('views.add')} aria-label={t('views.add')} data-testid="view-add">+</button>
+      </h3>
+      {!views.length && <p className="muted small">{t('views.empty')}</p>}
+      {views.map((v, i) => (
+        <div key={v.id} className="view-row">
+          <button className="ghost view-go" onClick={() => flyToView(v.id)} title={v.name} data-testid={`view-go-${i}`}>{i + 1}</button>
+          <VarInput testId={`view-name-${i}`} label={t('vars.name')} value={v.name} onCommit={(name) => updateView(v.id, { name })} />
+          <button className="icon-btn ghost small" onClick={() => removeView(v.id)} title={t('history.delete')} aria-label={t('history.delete')}><Icon.trash /></button>
+        </div>
+      ))}
+      {views.length > 1 && (
+        <div className="view-actions">
+          <button className="chip" onClick={() => runCommand('playTour')} data-testid="tour-play">{t('views.play')}</button>
+          <button className="chip" onClick={() => runCommand('exportVideo')} data-testid="tour-video">{t('views.video')}</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function StoreysSection() {
   const t = useT();
   const doc = useStore((s) => s.doc);
@@ -873,6 +900,7 @@ export function HistoryPanel() {
         })}
       </ol>
       <StoreysSection />
+      <ViewsSection />
       <VariablesSection />
       <LayersSection />
     </aside>
@@ -1000,6 +1028,8 @@ export function HelpDialog() {
         <p>{t('help.renderText')}</p>
         <h3>{t('help.section')}</h3>
         <p>{t('help.sectionText')}</p>
+        <h3>{t('help.tour')}</h3>
+        <p>{t('help.tourText')}</p>
         <h3>{t('help.freeform')}</h3>
         <p>{t('help.freeformText')}</p>
         <h3>{t('help.spline')}</h3>

@@ -93,6 +93,26 @@ async function exportCad(format: 'step' | 'stl') {
   }
 }
 
+async function playTour() {
+  const views = store.getState().doc.views ?? [];
+  if (views.length < 2) return store.toast(store.t('views.needTwo'));
+  await viewport?.playTour(views);
+}
+
+async function exportVideo() {
+  const views = store.getState().doc.views ?? [];
+  if (views.length < 2) return store.toast(store.t('views.needTwo'));
+  const name = `${fileBase()}.webm`;
+  store.toast(store.t('views.recording'));
+  const ok = await viewport?.recordTour(views, name);
+  store.toast(store.t(ok ? 'toast.videoExported' : 'views.noVideo', { name }));
+}
+
+export function flyToView(id: string) {
+  const v = (store.getState().doc.views ?? []).find((x) => x.id === id);
+  if (v) viewport?.flyTo(v);
+}
+
 const view = (v: ViewName) => () => viewport?.setView(v);
 
 export const commands: Command[] = [
@@ -188,6 +208,9 @@ export const commands: Command[] = [
       void viewport?.exportImage(name, 2).then(() => store.toast(store.t('toast.imageExported', { name })));
     },
   },
+  { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
+  { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
+  { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },
   { id: 'photo', title: 'cmd.photo', keywords: 'rendern render fotorealistisch raytracing pathtracing vray enscape lumion twinmotion keyshot foto', run: () => store.setPhoto(!store.getState().photo) },
   { id: 'sun', title: 'cmd.sun', keywords: 'sonne sun licht schatten uhrzeit light shadow tageszeit', run: () => store.setState({ sunHour: store.getState().sunHour === null ? 14 : null }) },
   {

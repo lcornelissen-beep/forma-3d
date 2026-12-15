@@ -21,7 +21,7 @@
 | 4e | Ansichten/Schnitte als SVG-Plan, Treppen mit Podest/gewendelt, Dächer für L-Grundrisse, IFC-Import | später |
 | 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
 | 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
-| 5c | Kamerafahrten als Video, HDR-Umgebungen, Entrauschen | später |
+| 5c | Kamerafahrten als Video ✅; HDR-Umgebungen, Entrauschen | teilweise ✅ |
 | 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
 | 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
 | 6c | Unterteilungsflächen (SubD), Krümmungsanalyse, Kanten einzeln verrunden | ⏭ als Nächstes |
@@ -32,8 +32,7 @@
 ## Nächste konkrete Schritte
 
 1. 6c: Unterteilungsflächen (SubD) für organische Formen
-2. 5c: Kamerafahrten als Video
-3. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
+2. 7: technische Zeichnungen (Ansichten mit Bemaßung) und Baugruppen
 
 ## Technik Phase 3a
 
@@ -113,3 +112,10 @@
 - `src/io/ifc.ts`: IFC4 ReferenceView, von Hand geschriebenes STEP-Format. Jeder Körper geht mit seinem exakten Kern-Netz als `IfcTriangulatedFaceSet` hinaus und wird nach Herkunft klassifiziert (Wand, Giebel → IfcWall, Platte → IfcSlab, Dach, Treppe, sonst IfcBuildingElementProxy). Türen/Fenster als Quader mit Gesamtmaßen. Geschosse mit Höhe, Elemente per `IfcRelContainedInSpatialStructure`.
 - Test liest die Datei mit `web-ifc` (nur Dev-Abhängigkeit, MPL-2.0) zurück und zählt Elementtypen und Geometrien.
 - Schnitt: `renderer.clippingPlanes` mit einer Ebene; jede Körperfläche bekommt eine Rückseiten-Kopie in Dunkel, die als Schnittfläche sichtbar wird.
+
+## Technik Phase 5c
+
+- `FormaDocument.views` speichert Kamera-Stationen (`SavedView`: Name, Position, Ziel); Anlegen, Umbenennen und Löschen laufen über `commit()` und sind rückgängig machbar.
+- `Viewport.playTour()` legt je eine zentripetale Catmull-Rom-Kurve durch Positionen und Ziele und fährt sie mit Ein-/Ausblendung ab (`data-tour` = playing/done).
+- `Viewport.recordTour()` nimmt die Fahrt mit `canvas.captureStream(30)` und `MediaRecorder` als WebM (VP9/VP8, 8 Mbit/s) auf; Griffe und Maße sind dabei ausgeblendet.
+- Befehle `saveView`, `playTour`, `exportVideo`; Abschnitt „Ansichten“ in der linken Leiste. Test: `e2e/tour-video.spec.ts`.

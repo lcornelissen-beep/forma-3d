@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
+import { type SavedView, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -913,4 +913,20 @@ export function toggleFilletEdge(filletId: string, p: { x: number; y: number; z:
   const round = (v: number) => Math.round(v * 1e5) / 1e5;
   const points = hit >= 0 ? pts.filter((_, i) => i !== hit) : [...pts, { x: round(p.x), y: round(p.y), z: round(p.z) }];
   commit({ ...state.doc, features: state.doc.features.map((x) => (x.id === filletId ? { ...x, edges: 'picked', points } as Feature : x)) });
+}
+
+/** Saves a camera view as a station of the camera tour. */
+export function addView(cam: { pos: [number, number, number]; target: [number, number, number] }): string {
+  const views = state.doc.views ?? [];
+  const v: SavedView = { id: newId('view'), name: t('views.newName', { n: views.length + 1 }), ...cam };
+  commit({ ...state.doc, views: [...views, v] });
+  return v.id;
+}
+
+export function updateView(id: string, patch: Partial<SavedView>) {
+  commit({ ...state.doc, views: (state.doc.views ?? []).map((v) => (v.id === id ? { ...v, ...patch } : v)) });
+}
+
+export function removeView(id: string) {
+  commit({ ...state.doc, views: (state.doc.views ?? []).filter((v) => v.id !== id) });
 }
