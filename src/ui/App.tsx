@@ -62,7 +62,7 @@ function TopBar() {
       {kernelPending && <span className="kernel-pending" data-testid="kernel-pending" role="status">{t('kernel.pending')}</span>}
       <button className="chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
       <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
-      <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')}><Icon.help /></button>
+      <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
     </header>
   );
 }

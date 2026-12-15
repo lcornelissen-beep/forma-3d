@@ -14,7 +14,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .floating { position: absolute; background: var(--surface); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--border); border-radius: var(--radius-l); box-shadow: var(--shadow); }
 
 /* top bar */
-.topbar { top: var(--space-3); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+.topbar { top: var(--space-3); left: var(--space-3); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
 .brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; letter-spacing: 0.08em; padding: 0 var(--space-2); color: var(--accent); }
 .docname { background: transparent; border: 1px solid transparent; border-radius: var(--radius-s); color: var(--text); font: inherit; padding: 6px 8px; width: 160px; }
 .docname:hover, .docname:focus { border-color: var(--border); background: var(--surface-hover); outline: none; }
@@ -23,7 +23,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .icon-btn:hover:not(:disabled) { background: var(--surface-hover); }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
 .icon-btn.ghost { width: 28px; height: 28px; opacity: 0; color: var(--text-muted); }
-.search-btn { display: flex; align-items: center; gap: var(--space-2); height: 34px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text-muted); cursor: pointer; min-width: 190px; }
+.search-btn { display: flex; align-items: center; gap: var(--space-2); height: 34px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text-muted); cursor: pointer; min-width: 160px; }
 .search-btn span { flex: 1; text-align: left; }
 .chip { height: 28px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: 999px; background: transparent; cursor: pointer; font-size: var(--text-s); color: var(--text); }
 .chips.compact { flex-wrap: nowrap; }
@@ -227,3 +227,21 @@ input.has-formula { border-color: var(--accent); }
 .bom-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
 .bom-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .bom-table tfoot td { font-weight: 600; border-bottom: none; }
+.help-center { width: min(880px, 94vw); max-height: 86vh; display: flex; flex-direction: column; }
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.help-head h2 { margin: 0; }
+.help-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-5); min-height: 0; flex: 1; overflow: hidden; }
+.help-nav { overflow-y: auto; padding-right: var(--space-2); max-height: 62vh; }
+.help-search { position: sticky; top: 0; z-index: 1; width: 100%; height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-m); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); font-size: var(--text-s); margin-bottom: var(--space-2); }
+.help-cat { margin-bottom: var(--space-2); }
+.help-link { display: block; width: 100%; text-align: left; border: none; background: transparent; color: var(--text); font-size: var(--text-s); padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); cursor: pointer; }
+.help-link:hover { background: var(--surface-hover); }
+.help-link.on { background: var(--surface-active); color: var(--accent); }
+.help-article { overflow-y: auto; max-height: 62vh; }
+.help-article h3 { margin-top: 0; }
+.help-article p { margin-bottom: var(--space-4); font-size: var(--text-m); }
+.tutorial-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.tutorial-card { border: 1px solid var(--border); border-radius: var(--radius-m); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.tutorial-card p { flex: 1; }
+.tutorial-card-foot { display: flex; align-items: center; justify-content: space-between; }
+.help-keys { overflow-y: auto; max-height: 62vh; }

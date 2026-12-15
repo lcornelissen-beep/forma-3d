@@ -6,6 +6,7 @@ import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf,
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
+import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
 import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
@@ -1043,112 +1044,126 @@ export function CommandPalette() {
   );
 }
 
-const TUTORIAL_STEPS = 5;
-
 export function Tutorial() {
   const t = useT();
   const step = useStore((s) => s.tutorialStep);
-  const tool = useStore((s) => s.tool);
-  const doc = useStore((s) => s.doc);
-  const edited = useStore((s) => s.editedParameter);
+  const id = useStore((s) => s.tutorialId);
+  const st = useStore((s) => s);
+  const tut = tutorialById(id);
   useEffect(() => {
     if (step === null) return;
-    const done = [
-      tool === 'rect',
-      doc.features.some((f) => f.type === 'rect'),
-      doc.features.some((f) => f.type === 'pushpull'),
-      edited,
-    ][step];
-    if (done) setTutorialStep(step + 1);
-  }, [step, tool, doc, edited]);
+    const check = tut.done[step];
+    if (check && check(st)) setTutorialStep(step + 1);
+  }, [step, st, tut]);
   if (step === null) return null;
-  const last = step >= TUTORIAL_STEPS - 1;
+  const n = tut.steps.length;
+  const last = step >= n - 1;
   return (
-    <div className="tutorial floating" data-testid="tutorial">
+    <div className="tutorial floating" data-testid="tutorial" data-tutorial={tut.id}>
       <div className="tutorial-head">
-        <strong>{t('tutorial.title')}</strong>
-        <span className="muted">{t('tutorial.step', { i: step + 1, n: TUTORIAL_STEPS })}</span>
+        <strong>{t(tut.title)}</strong>
+        <span className="muted">{t('tutorial.step', { i: Math.min(step, n - 1) + 1, n })}</span>
       </div>
-      <div className="progress"><div style={{ width: `${((step + 1) / TUTORIAL_STEPS) * 100}%` }} /></div>
-      <p>{t(`tutorial.${step + 1}`)}</p>
+      <div className="progress"><div style={{ width: `${((Math.min(step, n - 1) + 1) / n) * 100}%` }} /></div>
+      <p>{t(tut.steps[Math.min(step, n - 1)])}</p>
       <button className="btn" onClick={() => setTutorialStep(null)}>{t(last ? 'tutorial.done' : 'tutorial.skip')}</button>
     </div>
   );
 }
 
+type HelpTab = 'topics' | 'tutorials' | 'keys';
+
 export function HelpDialog() {
   const t = useT();
   const open = useStore((s) => s.helpOpen);
   const nav = useStore((s) => s.navPreset);
+  const [tab, setTab] = useState<HelpTab>('topics');
+  const [query, setQuery] = useState('');
+  const [topicId, setTopicId] = useState(HELP_TOPICS[0].id);
+  const found = useMemo(() => searchHelp(query, (k) => t(k)), [query, t]);
   if (!open) return null;
   const close = () => setState({ helpOpen: false });
+  const topic = found.find((x) => x.id === topicId) ?? found[0];
   return (
-    <div className="overlay" onMouseDown={close}>
-      <div className="dialog" role="dialog" aria-label={t('help.title')} onMouseDown={(e) => e.stopPropagation()}>
-        <h2>{t('help.title')}</h2>
-        <h3>{t('help.input')}</h3>
-        <p>{t('help.inputText')}</p>
-        <h3>{t('help.faces')}</h3>
-        <p>{t('help.facesText')}</p>
-        <h3>{t('help.dims')}</h3>
-        <p>{t('help.dimsText')}</p>
-        <h3>{t('help.cad')}</h3>
-        <p>{t('help.cadText')}</p>
-        <h3>{t('help.boolean')}</h3>
-        <p>{t('help.booleanText')}</p>
-        <h3>{t('help.pattern')}</h3>
-        <p>{t('help.patternText')}</p>
-        <h3>{t('help.arch')}</h3>
-        <p>{t('help.archText')}</p>
-        <h3>{t('help.render')}</h3>
-        <p>{t('help.renderText')}</p>
-        <h3>{t('help.section')}</h3>
-        <p>{t('help.sectionText')}</p>
-        <h3>{t('help.tour')}</h3>
-        <p>{t('help.tourText')}</p>
-        <h3>{t('help.subd')}</h3>
-        <p>{t('help.subdText')}</p>
-        <h3>{t('help.drawing')}</h3>
-        <p>{t('help.drawingText')}</p>
-        <h3>{t('help.parts')}</h3>
-        <p>{t('help.partsText')}</p>
-        <h3>{t('help.freeform')}</h3>
-        <p>{t('help.freeformText')}</p>
-        <h3>{t('help.spline')}</h3>
-        <p>{t('help.splineText')}</p>
-        <h3>{t('help.photo')}</h3>
-        <p>{t('help.photoText')}</p>
-        <h3>{t('help.arch2')}</h3>
-        <p>{t('help.arch2Text')}</p>
-        <h3>{t('help.storeys')}</h3>
-        <p>{t('help.storeysText')}</p>
-        <h3>{t('help.layers')}</h3>
-        <p>{t('help.layersText')}</p>
-        <h3>{t('help.dxf')}</h3>
-        <p>{t('help.dxfText')}</p>
-        <h3>{t('help.vars')}</h3>
-        <p>{t('help.varsText')}</p>
-        <h3>{t('help.navigation')}</h3>
-        <p>{t(`nav.${nav}`)}</p>
-        <div className="chips">
-          {(['forma', 'solidworks', 'fusion', 'autocad', 'blender', 'sketchup'] as const).map((p) => (
-            <button key={p} className={`chip ${nav === p ? 'on' : ''}`} onClick={() => runCommand(`nav.${p}`)}>
-              {p === 'forma' ? 'FORMA' : p === 'solidworks' ? 'SolidWorks' : p === 'autocad' ? 'AutoCAD' : p[0].toUpperCase() + p.slice(1)}
-            </button>
-          ))}
+    <div className="overlay overlay-top" onMouseDown={close}>
+      <div className="dialog help-center" role="dialog" aria-label={t('help.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="help-center">
+        <div className="help-head">
+          <h2>{t('help.title')}</h2>
+          <div className="chips" role="tablist">
+            {(['topics', 'tutorials', 'keys'] as const).map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={`chip ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)} data-testid={`help-tab-${k}`}>
+                {t(k === 'topics' ? 'help.tabTopics' : k === 'tutorials' ? 'help.tabTutorials' : 'help.tabKeys')}
+              </button>
+            ))}
+          </div>
         </div>
-        <h3>{t('help.shortcuts')}</h3>
-        <ul className="shortcut-list">
-          {[...commands.filter((c) => c.shortcut), { id: 'palette', title: 'top.commands' as MessageKey, shortcut: 'Ctrl+K' }].map((c) => (
-            <li key={c.id}>
-              <span>{t(c.title)}</span>
-              <kbd>{c.shortcut}</kbd>
-            </li>
-          ))}
-        </ul>
+        {tab === 'topics' && (
+          <div className="help-body">
+            <nav className="help-nav">
+              <input className="help-search" type="search" placeholder={t('help.search')} aria-label={t('help.search')} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus data-testid="help-search" />
+              {HELP_CATEGORIES.map((cat) => {
+                const list = found.filter((x) => x.cat === cat);
+                if (!list.length) return null;
+                return (
+                  <div key={cat} className="help-cat">
+                    <div className="section-label">{t(`help.cat.${cat}`)}</div>
+                    {list.map((x) => (
+                      <button key={x.id} className={`help-link ${topic?.id === x.id ? 'on' : ''}`} onClick={() => setTopicId(x.id)} data-testid={`help-topic-${x.id}`}>{t(x.title)}</button>
+                    ))}
+                  </div>
+                );
+              })}
+              {!found.length && <p className="muted small" data-testid="help-empty">{t('help.noResults')}</p>}
+            </nav>
+            {topic && (
+              <article className="help-article" data-testid="help-article">
+                <h3>{t(topic.title)}</h3>
+                <p>{t(topic.text)}</p>
+                {topic.command && (
+                  <button className="btn" onClick={() => { close(); runCommand(topic.command!); }} data-testid="help-try">{t('help.tryIt')}: {t(commands.find((c) => c.id === topic.command)?.title ?? 'help.tryIt')}</button>
+                )}
+              </article>
+            )}
+          </div>
+        )}
+        {tab === 'tutorials' && (
+          <div className="tutorial-cards">
+            {TUTORIALS.map((tu) => (
+              <div key={tu.id} className="tutorial-card" data-testid={`tutorial-card-${tu.id}`}>
+                <strong>{t(tu.title)}</strong>
+                <p>{t(tu.intro)}</p>
+                <div className="tutorial-card-foot">
+                  <span className="muted small">{t('tutorials.steps', { n: tu.steps.length - 1 })}</span>
+                  <button className="btn primary" onClick={() => setTutorialStep(0, tu.id)} data-testid={`tutorial-start-${tu.id}`}>{t('tutorials.start')}</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'keys' && (
+          <div className="help-keys">
+            <h3>{t('help.navigation')}</h3>
+            <p>{t(`nav.${nav}`)}</p>
+            <div className="chips">
+              {(['forma', 'solidworks', 'fusion', 'autocad', 'blender', 'sketchup'] as const).map((p) => (
+                <button key={p} className={`chip ${nav === p ? 'on' : ''}`} onClick={() => runCommand(`nav.${p}`)}>
+                  {p === 'forma' ? 'FORMA' : p === 'solidworks' ? 'SolidWorks' : p === 'autocad' ? 'AutoCAD' : p[0].toUpperCase() + p.slice(1)}
+                </button>
+              ))}
+            </div>
+            <h3>{t('help.shortcuts')}</h3>
+            <ul className="shortcut-list">
+              {[...commands.filter((c) => c.shortcut), { id: 'palette', title: 'top.commands' as MessageKey, shortcut: 'Ctrl+K' }].map((c) => (
+                <li key={c.id}>
+                  <span>{t(c.title)}</span>
+                  <kbd>{c.shortcut}</kbd>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="dialog-actions">
-          <button className="btn" onClick={() => { close(); setTutorialStep(0); }}>{t('cmd.tutorial')}</button>
-          <button className="btn primary" onClick={close}>{t('help.close')}</button>
+          <button className="btn primary" onClick={close} data-testid="help-close">{t('help.close')}</button>
         </div>
       </div>
     </div>

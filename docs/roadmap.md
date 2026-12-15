@@ -26,7 +26,7 @@
 | 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
 | 6c | Unterteilungsflächen (SubD), Zebra-Analyse ✅ (Einzelkanten: 3d) | ✅ |
 | 7 | Zeichnungen ✅ (A3, drei Ansichten, Isometrie, Gesamtmaße); Baugruppen ✅ (Bauteile, Stückliste, Explosionsansicht) | ✅ |
-| 8 | Hilfe-Center & Tutorials (laufend) | 🟡 Basis-Tutorial + Hilfe |
+| 8 | Hilfe-Center mit Suche (umlaut-tolerant), Kategorien, „Ausprobieren“-Knöpfen; 4 interaktive Tutorials (Erste Schritte, Erstes Haus, Bauteil mit Bohrung, Organische Form), die das Modell prüfen | ✅ (weitere Tutorials laufend) |
 | 9 | Kollaboration & KI-Assistent | |
 
 ## Nächste konkrete Schritte
@@ -143,3 +143,11 @@
 - Volumen exakt über `kernel.meshNow()` (SubD über das glatte Netz), auf 1 cm³ gerundet.
 - UI: Abschnitt „Bauteile“ (Name, Menge, Explosion-Regler, Stückliste), Dialog mit Tabelle und CSV-Export, Stückliste auf der technischen Zeichnung über dem Schriftfeld.
 - Tests: `src/core/bom.test.ts`, `e2e/assembly.spec.ts`.
+
+## Technik Phase 8
+
+- `src/ui/help.ts`: `HELP_TOPICS` (Kategorie, Titel, Text, optionaler Befehl), `searchHelp()` mit `fold()` (Groß/Klein, Umlaute, ß), `TUTORIALS` mit je einer Prüffunktion pro Schritt auf den `AppState` (z. B. „geschlossene Wand vorhanden“, „Zeichnung geöffnet“).
+- Store: `tutorialId` neben `tutorialStep`; `setTutorialStep(step, id)` schließt die Hilfe beim Start.
+- Hilfe-Dialog mit Reitern Themen / Tutorials / Tasten & Navigation. Neue Hilfeartikel: Eintrag in `HELP_TOPICS` plus Texte in `src/i18n.ts` (DE und EN; `help.test.ts` prüft beides).
+- Kopfleiste sitzt jetzt links, damit sie sich bei 1440 px Breite nicht mit den Ansichts-Knöpfen überlappt.
+- Tests: `src/ui/help.test.ts`, `e2e/help-center.spec.ts`.

@@ -1,0 +1,131 @@
+import type { AppState } from '../core/store';
+import type { MessageKey } from '../i18n';
+
+/** Help center: articles grouped by category, searchable; interactive tutorials that check the model. */
+
+export type HelpCategory = 'basics' | 'cad' | 'arch' | 'freeform' | 'render' | 'output';
+
+export interface HelpTopic {
+  id: string;
+  cat: HelpCategory;
+  title: MessageKey;
+  text: MessageKey;
+  /** related command to try it right away */
+  command?: string;
+}
+
+export const HELP_CATEGORIES: HelpCategory[] = ['basics', 'cad', 'arch', 'freeform', 'render', 'output'];
+
+export const HELP_TOPICS: HelpTopic[] = [
+  { id: 'input', cat: 'basics', title: 'help.input', text: 'help.inputText' },
+  { id: 'faces', cat: 'basics', title: 'help.faces', text: 'help.facesText' },
+  { id: 'dims', cat: 'basics', title: 'help.dims', text: 'help.dimsText' },
+  { id: 'vars', cat: 'basics', title: 'help.vars', text: 'help.varsText', command: 'addVariable' },
+  { id: 'layers', cat: 'basics', title: 'help.layers', text: 'help.layersText' },
+  { id: 'cad', cat: 'cad', title: 'help.cad', text: 'help.cadText' },
+  { id: 'boolean', cat: 'cad', title: 'help.boolean', text: 'help.booleanText' },
+  { id: 'pattern', cat: 'cad', title: 'help.pattern', text: 'help.patternText' },
+  { id: 'parts', cat: 'cad', title: 'help.parts', text: 'help.partsText', command: 'bom' },
+  { id: 'arch', cat: 'arch', title: 'help.arch', text: 'help.archText' },
+  { id: 'storeys', cat: 'arch', title: 'help.storeys', text: 'help.storeysText' },
+  { id: 'arch2', cat: 'arch', title: 'help.arch2', text: 'help.arch2Text' },
+  { id: 'section', cat: 'arch', title: 'help.section', text: 'help.sectionText', command: 'section' },
+  { id: 'freeform', cat: 'freeform', title: 'help.freeform', text: 'help.freeformText' },
+  { id: 'spline', cat: 'freeform', title: 'help.spline', text: 'help.splineText' },
+  { id: 'subd', cat: 'freeform', title: 'help.subd', text: 'help.subdText', command: 'zebra' },
+  { id: 'render', cat: 'render', title: 'help.render', text: 'help.renderText', command: 'sun' },
+  { id: 'photo', cat: 'render', title: 'help.photo', text: 'help.photoText', command: 'photo' },
+  { id: 'tour', cat: 'render', title: 'help.tour', text: 'help.tourText', command: 'saveView' },
+  { id: 'drawing', cat: 'output', title: 'help.drawing', text: 'help.drawingText', command: 'drawing' },
+  { id: 'dxf', cat: 'output', title: 'help.dxf', text: 'help.dxfText' },
+];
+
+/** Lower case without accents, ß → ss, so "groesse" finds "Größe" and "flache" finds "Fläche". */
+export function fold(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/ä/g, 'a')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+}
+
+/** Topics whose title or text contain every word of the query; title hits first. */
+export function searchHelp(query: string, tr: (k: MessageKey) => string, topics = HELP_TOPICS): HelpTopic[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return topics;
+  const scored = topics
+    .map((tp) => {
+      const title = fold(tr(tp.title));
+      const text = fold(tr(tp.text));
+      if (!words.every((w) => title.includes(w) || text.includes(w))) return null;
+      return { tp, score: words.filter((w) => title.includes(w)).length };
+    })
+    .filter((x): x is { tp: HelpTopic; score: number } => !!x);
+  return scored.sort((a, b) => b.score - a.score).map((x) => x.tp);
+}
+
+export interface TutorialDef {
+  id: string;
+  title: MessageKey;
+  intro: MessageKey;
+  /** text of every step; the last one is the closing message */
+  steps: MessageKey[];
+  /** checks for every step but the last one */
+  done: ((s: AppState) => boolean)[];
+}
+
+const has = (s: AppState, pred: (f: AppState['doc']['features'][number]) => boolean) => s.doc.features.some(pred);
+
+export const TUTORIALS: TutorialDef[] = [
+  {
+    id: 'basics',
+    title: 'tutorial.title',
+    intro: 'tutorials.basics.intro',
+    steps: ['tutorial.1', 'tutorial.2', 'tutorial.3', 'tutorial.4', 'tutorial.5'],
+    done: [(s) => s.tool === 'rect', (s) => has(s, (f) => f.type === 'rect'), (s) => has(s, (f) => f.type === 'pushpull'), (s) => s.editedParameter],
+  },
+  {
+    id: 'house',
+    title: 'tutorials.house.title',
+    intro: 'tutorials.house.intro',
+    steps: ['tutorials.house.1', 'tutorials.house.2', 'tutorials.house.3', 'tutorials.house.4', 'tutorials.house.5', 'tutorials.house.6'],
+    done: [
+      (s) => s.tool === 'line' && s.wallMode,
+      (s) => has(s, (f) => f.type === 'wall' && f.closed),
+      (s) => has(s, (f) => f.type === 'opening' && f.kind === 'door'),
+      (s) => has(s, (f) => f.type === 'opening' && f.kind === 'window'),
+      (s) => has(s, (f) => f.type === 'roof'),
+    ],
+  },
+  {
+    id: 'part',
+    title: 'tutorials.part.title',
+    intro: 'tutorials.part.intro',
+    steps: ['tutorials.part.1', 'tutorials.part.2', 'tutorials.part.3', 'tutorials.part.4', 'tutorials.part.5', 'tutorials.part.6'],
+    done: [
+      (s) => has(s, (f) => f.type === 'pushpull' && f.distance > 0),
+      (s) => has(s, (f) => f.type === 'circle' && (f.elevation ?? 0) > 0),
+      (s) => has(s, (f) => f.type === 'pushpull' && f.distance < 0),
+      (s) => has(s, (f) => f.type === 'fillet'),
+      (s) => s.drawingSheet !== null,
+    ],
+  },
+  {
+    id: 'organic',
+    title: 'tutorials.organic.title',
+    intro: 'tutorials.organic.intro',
+    steps: ['tutorials.organic.1', 'tutorials.organic.2', 'tutorials.organic.3', 'tutorials.organic.4'],
+    done: [
+      (s) => has(s, (f) => f.type === 'pushpull' && f.distance > 0),
+      (s) => has(s, (f) => f.type === 'pushpull' && (f.subd?.levels ?? 0) > 0),
+      (s) => s.zebra,
+    ],
+  },
+];
+
+export function tutorialById(id: string): TutorialDef {
+  return TUTORIALS.find((t) => t.id === id) ?? TUTORIALS[0];
+}

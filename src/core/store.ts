@@ -43,6 +43,8 @@ export interface AppState {
   paletteOpen: boolean;
   helpOpen: boolean;
   tutorialStep: number | null;
+  /** which interactive tutorial runs (see src/ui/help.ts) */
+  tutorialId: string;
   /** set when a parameter was edited after creation (tutorial step 4) */
   editedParameter: boolean;
   toast: Toast | null;
@@ -112,6 +114,7 @@ export function createInitialState(): AppState {
     paletteOpen: false,
     helpOpen: false,
     tutorialStep: p.tutorialDone ? null : 0,
+    tutorialId: 'basics',
     editedParameter: false,
     toast: null,
     segmentMode: 'line',
@@ -460,9 +463,9 @@ export function cycleUnit() {
   setState({ displayUnit: unit });
 }
 
-export function setTutorialStep(step: number | null) {
+export function setTutorialStep(step: number | null, id?: string) {
   if (step === null) localStorage.setItem('forma.tutorialDone', '1');
-  setState({ tutorialStep: step, editedParameter: step === null ? state.editedParameter : false });
+  setState({ tutorialStep: step, tutorialId: id ?? state.tutorialId, editedParameter: step === null ? state.editedParameter : false, helpOpen: step === null ? state.helpOpen : false });
 }
 
 /** Typed value on a dimension label in the viewport. */
