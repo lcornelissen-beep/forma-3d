@@ -48,3 +48,15 @@ docs/          Analyse, Design-System, Architektur, Roadmap, Master-Prompt
 .claude/agents Sub-Agenten für Claude Code
 e2e/           Playwright-Tests
 ```
+
+## Ausprobieren ohne Installation (GitHub Codespaces)
+
+1. Auf GitHub im Repository auf den grünen Knopf **Code** klicken, Reiter **Codespaces**, dann **Create codespace on main**.
+2. Etwa 3 bis 5 Minuten warten, bis alles installiert ist. FORMA öffnet sich danach von selbst in einem neuen Browser-Tab.
+3. Öffnet sich kein Tab: unten im Reiter **Ports** bei „FORMA“ (4173) auf das Globus-Symbol klicken.
+
+Den Codespace danach unter https://github.com/codespaces stoppen, damit keine Freistunden verbraucht werden.
+
+## Lokal starten
+
+Node.js 22 installieren (https://nodejs.org), dann im Projektordner: `npm ci`, `npm run build`, `npx vite preview` und http://localhost:4173 öffnen.

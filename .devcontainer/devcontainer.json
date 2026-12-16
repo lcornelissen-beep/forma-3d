@@ -1,0 +1,11 @@
+{
+  "name": "FORMA",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm ci && npm run build",
+  "postAttachCommand": "npx vite preview --host --port 4173",
+  "forwardPorts": [4173],
+  "portsAttributes": {
+    "4173": { "label": "FORMA", "onAutoForward": "openBrowser" }
+  },
+  "hostRequirements": { "cpus": 2 }
+}
