@@ -7,6 +7,7 @@
  */
 import type * as Replicad from 'replicad';
 import { segmentMid } from '../core/sketch';
+import { parseStl } from '../io/stl';
 import type { BodySpec, PatternSpec, ProfileSpec } from './spec';
 
 type R = typeof Replicad;
@@ -157,9 +158,61 @@ export function meshSolid(r: R, mesh: NonNullable<BodySpec['mesh']>): Shape {
   return r.makeSolid(faces) as unknown as Shape;
 }
 
+/** Shapes read from STEP/STL files, by content hash (already in metres). */
+const imported = new Map<string, Shape>();
+
+function base64Bytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Reads a STEP or STL file (millimetres, Z up) into a shape in metres and remembers it by hash. */
+export async function readImported(r: R, imp: NonNullable<BodySpec['imported']>): Promise<Shape> {
+  const hit = imported.get(imp.hash);
+  if (hit) return hit;
+  let shape: Shape;
+  if (imp.format === 'step') {
+    const raw = (await r.importSTEP(new Blob([imp.payload], { type: 'application/step' }))) as unknown as Shape;
+    shape = raw.scale(0.001, [0, 0, 0]) as Shape;
+  } else {
+    const mesh = parseStl(base64Bytes(imp.payload));
+    if (mesh.indices.length / 3 > 40000) throw new Error('stl-too-large');
+    shape = meshSolid(r, mesh);
+  }
+  imported.set(imp.hash, shape);
+  return shape;
+}
+
+/** Makes sure every imported file used by these bodies (also inside booleans) has been read. */
+export async function loadImports(r: R, specs: BodySpec[]): Promise<void> {
+  for (const s of specs) {
+    if (s.imported) await readImported(r, s.imported);
+    if (s.booleans.length) await loadImports(r, s.booleans.map((b) => b.body));
+  }
+}
+
+/** Bounding box in world metres (x, y up, z = plan y) and volume in m³ of an imported file. */
+export async function inspectImport(r: R, imp: NonNullable<BodySpec['imported']>): Promise<{ min: [number, number, number]; max: [number, number, number]; volume: number }> {
+  const shape = await readImported(r, imp);
+  const [a, b] = shape.boundingBox.bounds;
+  let volume = 0;
+  try {
+    volume = r.measureVolume(shape);
+  } catch {
+    /* open shells have no volume */
+  }
+  return { min: [a[0], a[2], -b[1]], max: [b[0], b[2], -a[1]], volume };
+}
+
 export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
-  let shape = spec.mesh
+  const fromFile = spec.imported ? imported.get(spec.imported.hash) : undefined;
+  if (spec.imported && !fromFile) throw new Error('import not loaded');
+  let shape = fromFile
+    ? (fromFile.clone() as Shape)
+    : spec.mesh
     ? meshSolid(r, spec.mesh)
     : spec.side
     ? sweptSide(r, spec.side)

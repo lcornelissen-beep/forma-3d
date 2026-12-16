@@ -44,6 +44,8 @@ export interface BodySpec {
   holes?: HoleSpec[];
   /** smooth (SubD) body as triangles in world coordinates (x, height, plan y): becomes a faceted solid for STEP */
   mesh?: { positions: number[]; indices: number[] };
+  /** body from a STEP/STL file; `payload` is the file (left out of the cache key, `hash` stands for it) */
+  imported?: { format: 'step' | 'stl'; hash: string; payload: string };
   /** assembly placement: only used for STEP/STL and drawings (the viewport moves the mesh itself) */
   place?: import('../core/placement').Placement;
 }
@@ -115,6 +117,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
       return body ? [{ id: b.feature.id, op: b.feature.op, body }] : [];
     }),
     ...(solid.place ? { place: solid.place } : {}),
+    ...(solid.imported ? { imported: { format: solid.imported.format, hash: solid.imported.hash, payload: solid.imported.data } } : {}),
   };
 }
 
@@ -132,5 +135,5 @@ export function allBodySpecs(doc: FormaDocument): BodySpec[] {
 
 export function specKey(spec: BodySpec): string {
   // moving a part does not change its shape: same mesh, no new kernel run
-  return JSON.stringify({ ...spec, place: undefined });
+  return JSON.stringify({ ...spec, place: undefined }, (k, v) => (k === 'payload' ? undefined : v));
 }

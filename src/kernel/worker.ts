@@ -2,7 +2,7 @@
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
-import { buildBody, exportBodies, projectBodies, type DrawingViewName, type SectionCut } from './occ';
+import { buildBody, exportBodies, inspectImport, loadImports, projectBodies, type DrawingViewName, type SectionCut } from './occ';
 import type { BodySpec } from './spec';
 
 const ready = (async () => {
@@ -13,12 +13,18 @@ const ready = (async () => {
 export type KernelRequest =
   | { id: number; type: 'mesh'; key: string; spec: BodySpec }
   | { id: number; type: 'export'; specs: BodySpec[]; format: 'step' | 'stl' }
-  | { id: number; type: 'project'; specs: BodySpec[]; views?: DrawingViewName[]; cut?: SectionCut };
+  | { id: number; type: 'project'; specs: BodySpec[]; views?: DrawingViewName[]; cut?: SectionCut }
+  | { id: number; type: 'inspect'; imported: NonNullable<BodySpec['imported']> };
 
 self.onmessage = async (e: MessageEvent<KernelRequest>) => {
   const msg = e.data;
   try {
     await ready;
+    if (msg.type === 'inspect') {
+      self.postMessage({ id: msg.id, ok: true, data: await inspectImport(replicad, msg.imported) });
+      return;
+    }
+    await loadImports(replicad, msg.type === 'mesh' ? [msg.spec] : msg.specs);
     if (msg.type === 'mesh') {
       const result = buildBody(replicad, msg.spec);
       const m = result.mesh;

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import { fileURLToPath } from 'node:url';
-import { buildBody, exportBodies, meshSolid } from './occ';
+import { buildBody, exportBodies, inspectImport, loadImports, meshSolid } from './occ';
 import { subdMeshData } from '../core/subd';
 import { allBodySpecs } from './spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
@@ -35,6 +35,30 @@ function plate(extra: FormaDocument['features'] = []): FormaDocument {
 }
 
 describe('CAD kernel (OpenCascade)', () => {
+  it('imports its own STEP and STL again: same box, same volume, and the body can be drilled', async () => {
+    const step = new TextDecoder().decode(await exportBodies(replicad, allBodySpecs(plate()), 'step'));
+    const info = await inspectImport(replicad, { format: 'step', hash: 'plate-step', payload: step });
+    expect(info.volume).toBeCloseTo(24, 3);
+    info.min.forEach((v, i) => expect(v).toBeCloseTo([0, 0, 0][i], 4));
+    info.max.forEach((v, i) => expect(v).toBeCloseTo([4, 2, 3][i], 4));
+    const doc = emptyDocument();
+    doc.features = [
+      { id: 'i', type: 'import', name: 'Teil', format: 'step', data: step, hash: 'plate-step', file: 'plate.step', box: { min: info.min, max: info.max } },
+      { id: 'c', type: 'circle', name: 'K', cx: 2, cy: 1.5, r: 0.5, elevation: 2 },
+      { id: 'h', type: 'pushpull', name: 'H', target: 'c', distance: -2 },
+    ];
+    const specs = allBodySpecs(doc);
+    expect(specs).toHaveLength(1);
+    await loadImports(replicad, specs);
+    const res = buildBody(replicad, specs[0]);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeCloseTo(24 - Math.PI * 0.25 * 2, 1);
+    const stl = await exportBodies(replicad, allBodySpecs(plate()), 'stl');
+    const b64 = Buffer.from(new Uint8Array(stl)).toString('base64');
+    const back = await inspectImport(replicad, { format: 'stl', hash: 'plate-stl', payload: b64 });
+    back.max.forEach((v, i) => expect(v).toBeCloseTo([4, 2, 3][i], 3));
+  }, 60000);
+
   it('builds a plain box with the right volume and orientation', () => {
     const [spec] = allBodySpecs(plate());
     const res = buildBody(replicad, spec);

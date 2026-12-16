@@ -785,6 +785,14 @@ const de = {
   'palette.help': 'Hilfe',
   'help.interface': 'Die Oberfläche',
   'help.interfaceText': 'Oben: links Datei und Verlauf (die Uhr zeigt alle Schritte mit Namen, Strg+Alt+Z), in der Mitte die Befehlssuche (Strg+K, versteht auch Fragen), rechts Standardansichten, Schnitt, Sonne, Zebra, Foto, Einheit und Hilfe. Das Achsenkreuz unten links zeigt, wie das Modell gedreht ist; ein Klick auf eine Achse wechselt die Ansicht. Links stehen die Zeitleiste und einklappbare Bereiche mit Zähler. Nach einer Auswahl erscheinen die passenden Aktionen direkt darüber. Mit dem Panel-Knopf oder Strg+. blendest du alle Panels aus. In Zahlenfeldern ändern Pfeiltasten den Wert (Umschalt ×10, Alt ÷10), oder du ziehst am Feldnamen.',
+  'cmd.importCad': "STEP/STL importieren",
+  'feature.import': "Importiertes Teil",
+  'cad.reading': "{name} wird gelesen …",
+  'cad.done': "{name} importiert ({size}). Du kannst bohren, verrunden, kombinieren und wieder exportieren.",
+  'cad.failed': "{name} ließ sich nicht lesen. Ist es eine gültige STEP-Datei (AP203/AP214/AP242) oder ein geschlossenes STL?",
+  'cad.tooLarge': "{name} ist größer als 25 MB. Bitte vereinfachen oder in Teile aufteilen.",
+  'help.cadImport': "STEP und STL importieren",
+  'help.cadImportText': "Teile aus SolidWorks, Inventor, Fusion, Creo, CATIA oder von Zulieferern liest du als STEP (.step, .stp) oder STL ein: Datei öffnen oder Befehl „STEP/STL importieren“. Das Teil erscheint als Körper an seiner Originalposition (Millimeter, Z nach oben). Du kannst darauf skizzieren, bohren, Kanten verrunden, es mit anderen Körpern kombinieren und wieder als STEP oder STL ausgeben. Die Datei bleibt im Modell gespeichert. STL-Netze bis 40.000 Dreiecke werden zu einem Volumenkörper vernäht.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1574,6 +1582,14 @@ const en: Record<MessageKey, string> = {
   'palette.help': 'Help',
   'help.interface': 'The interface',
   'help.interfaceText': 'At the top: file and history on the left (the clock lists every step by name, Ctrl+Alt+Z), the command search in the middle (Ctrl+K, it also understands questions), standard views, section, sun, zebra, photo, unit and help on the right. The axis triad at the bottom left shows how the model is turned; click an axis to change the view. On the left are the timeline and foldable sections with counts. After a selection, the fitting actions appear right above it. The panels button or Ctrl+. hides all panels. In number fields, arrow keys change the value (Shift ×10, Alt ÷10), or drag the field name.',
+  'cmd.importCad': "Import STEP/STL",
+  'feature.import': "Imported part",
+  'cad.reading': "Reading {name} …",
+  'cad.done': "{name} imported ({size}). You can drill, fillet, combine and export it again.",
+  'cad.failed': "{name} could not be read. Is it a valid STEP file (AP203/AP214/AP242) or a closed STL?",
+  'cad.tooLarge': "{name} is larger than 25 MB. Please simplify it or split it into parts.",
+  'help.cadImport': "Import STEP and STL",
+  'help.cadImportText': "Read parts from SolidWorks, Inventor, Fusion, Creo, CATIA or suppliers as STEP (.step, .stp) or STL: open the file or use “Import STEP/STL”. The part appears as a body at its original position (millimetres, Z up). You can sketch on it, drill, fillet edges, combine it with other bodies and export it again as STEP or STL. The file stays stored in the model. STL meshes up to 40,000 triangles are sewn into a solid.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

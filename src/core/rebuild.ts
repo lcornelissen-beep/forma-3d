@@ -85,6 +85,8 @@ export interface SolidShape {
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
   /** assembly part moved/turned (display, STEP/STL, drawings) */
   place?: Placement;
+  /** body from a STEP/STL file (always built by the CAD kernel) */
+  imported?: { format: 'step' | 'stl'; hash: string; data: string };
 }
 
 export type RebuildErrorCode =
@@ -378,6 +380,34 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       bodies.set(f.id, solid);
       continue;
     }
+    if (f.type === 'import') {
+      const { min, max } = f.box;
+      const outline: Vec2[] = [
+        { x: min[0], y: min[2] },
+        { x: max[0], y: min[2] },
+        { x: max[0], y: max[2] },
+        { x: min[0], y: max[2] },
+      ];
+      const solid: SolidShape = {
+        id: f.id,
+        profileId: f.id,
+        profileType: 'polyline',
+        outline,
+        y0: min[1],
+        y1: max[1],
+        fixed: true,
+        material: f.material,
+        imported: { format: f.format, hash: f.hash, data: f.data },
+        cuts: [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+      };
+      res.solids.push(solid);
+      bodies.set(f.id, solid);
+      continue;
+    }
     if (f.type === 'revolve' || f.type === 'loft') {
       const a = sketches.get(f.target);
       const b = f.type === 'loft' ? sketches.get(f.tool) : undefined;
@@ -545,5 +575,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.imported || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }

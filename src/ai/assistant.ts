@@ -115,7 +115,9 @@ export interface StateSnapshot {
 export function stateText(s: StateSnapshot): string {
   const errors = [...rebuild(s.doc).errors.map((e) => `${e.featureId}: ${e.code}`), ...Object.entries(s.kernelErrors).map(([id, c]) => `${id}: ${c}`)];
   const { features, variables, storeys, parts, layers, name } = s.doc;
-  const model = { name, features, variables, storeys, parts, layers };
+  // imported CAD files can be megabytes: the assistant sees only what they are, not their content
+  const shown = features.map((f) => (f.type === 'import' ? { ...f, data: `(${f.format.toUpperCase()} file ${f.file}, ${f.data.length} characters, not shown)` } : f));
+  const model = { name, features: shown, variables, storeys, parts, layers };
   return [
     '<forma_state>',
     `lang: ${s.lang}`,
@@ -164,6 +166,7 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown): Too
     const patch = { ...(changes as Record<string, unknown>) };
     delete patch.id;
     delete patch.type;
+    if (f.type === 'import') for (const k of ['data', 'hash', 'format', 'box', 'file']) delete (patch as Record<string, unknown>)[k];
     const next = { ...f, ...patch } as Record<string, unknown>;
     // a number set directly replaces a formula on the same field, unless params were given too
     if (!('params' in patch) && next.params && typeof next.params === 'object') {
@@ -183,6 +186,7 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown): Too
     const added: Feature[] = [];
     for (const [i, raw] of list.entries()) {
       if (!raw || typeof raw !== 'object') return fail(`features[${i}] is not an object.`);
+      if ((raw as { type?: unknown }).type === 'import') return fail('Imported parts come only from files the user opens (STEP/STL), they cannot be added here.');
       const f = { ...(raw as Record<string, unknown>) };
       if (typeof f.id !== 'string' || !f.id) f.id = newId(typeof f.type === 'string' ? f.type : 'f');
       if (ids.has(f.id as string)) return fail(`features[${i}]: id ${f.id} is already used.`);

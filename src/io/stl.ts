@@ -47,3 +47,45 @@ export function stlVolume(buf: ArrayBuffer): number {
   }
   return vol;
 }
+
+/**
+ * Reads a binary or ASCII STL (millimetres, Z up) into a welded triangle mesh in viewport coordinates
+ * (metres, Y up): CAD (x, y, z) → (x, z, −y). Equal corners are merged so the mesh can be sewn into a solid.
+ */
+export function parseStl(bytes: Uint8Array): { positions: number[]; indices: number[] } {
+  const raw: number[] = [];
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const binary = bytes.byteLength >= 84 && (84 + dv.getUint32(80, true) * 50 === bytes.byteLength || !new TextDecoder().decode(bytes.subarray(0, 5)).startsWith('solid'));
+  if (binary) {
+    const n = dv.getUint32(80, true);
+    for (let t = 0; t < n; t++) {
+      const o = 84 + t * 50 + 12;
+      for (let k = 0; k < 9; k++) raw.push(dv.getFloat32(o + k * 4, true));
+    }
+  } else {
+    const text = new TextDecoder().decode(bytes);
+    const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+    for (let m = re.exec(text); m; m = re.exec(text)) raw.push(+m[1], +m[2], +m[3]);
+  }
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const seen = new Map<string, number>();
+  for (let i = 0; i + 2 < raw.length; i += 3) {
+    const [x, y, z] = [raw[i], raw[i + 1], raw[i + 2]];
+    const key = `${Math.round(x * 1e4)}|${Math.round(y * 1e4)}|${Math.round(z * 1e4)}`;
+    let idx = seen.get(key);
+    if (idx === undefined) {
+      idx = positions.length / 3;
+      seen.set(key, idx);
+      positions.push(x / 1000, z / 1000, -y / 1000);
+    }
+    indices.push(idx);
+  }
+  // drop triangles that collapsed when welding
+  const clean: number[] = [];
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
+    if (a !== b && b !== c && a !== c) clean.push(a, b, c);
+  }
+  return { positions, indices: clean };
+}

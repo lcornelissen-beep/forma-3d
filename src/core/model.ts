@@ -287,6 +287,28 @@ export interface SweepFeature {
   material?: string;
 }
 
+/**
+ * Body imported from another CAD program (STEP or STL). The file stays in the document, so the body can be
+ * rebuilt, drilled, filleted, combined and exported again. Coordinates: millimetres in the file, Z up.
+ */
+export interface ImportFeature {
+  id: string;
+  type: 'import';
+  name: string;
+  format: 'step' | 'stl';
+  /** STEP text, or STL as base64 */
+  data: string;
+  /** short content hash (cache key of the kernel shape) */
+  hash: string;
+  /** file name it came from */
+  file: string;
+  /** world bounding box in metres (x, y up, z = plan y), measured by the kernel at import */
+  box: { min: [number, number, number]; max: [number, number, number] };
+  material?: string;
+  layer?: string;
+  params?: Record<string, ParamExpr>;
+}
+
 /** Features that modify an existing body (by its push/pull id). */
 export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature;
 
@@ -319,7 +341,7 @@ export interface HoleFeature {
 }
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature | ImportFeature;
 
 /**
  * Vertical sketch plane on a side face of a body. Sketch coordinates (x, y): x runs along `u` (plan,

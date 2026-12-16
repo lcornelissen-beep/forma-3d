@@ -73,6 +73,11 @@ export function validFeature(f: unknown): f is Feature {
   if (o.type === 'revolve') return typeof o.target === 'string' && isNum(o.angle);
   if (o.type === 'loft') return typeof o.target === 'string' && typeof o.tool === 'string';
   if (o.type === 'sweep') return typeof o.target === 'string' && typeof o.path === 'string';
+  if (o.type === 'import') {
+    const box = o.box as { min?: unknown; max?: unknown } | undefined;
+    const v = (a: unknown) => Array.isArray(a) && a.length === 3 && a.every(isNum);
+    return (o.format === 'step' || o.format === 'stl') && typeof o.data === 'string' && typeof o.hash === 'string' && typeof o.file === 'string' && !!box && v(box.min) && v(box.max);
+  }
   if (o.type === 'hole') {
     const v3 = (v: unknown) => !!v && typeof v === 'object' && [(v as { x: unknown }).x, (v as { y: unknown }).y, (v as { z: unknown }).z].every(isNum);
     return (

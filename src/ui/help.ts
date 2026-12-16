@@ -50,6 +50,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'tour', cat: 'render', title: 'help.tour', text: 'help.tourText', command: 'saveView' },
   { id: 'drawing', cat: 'output', title: 'help.drawing', text: 'help.drawingText', command: 'drawing' },
   { id: 'dxf', cat: 'output', title: 'help.dxf', text: 'help.dxfText' },
+  { id: 'cadImport', cat: 'output', title: 'help.cadImport', text: 'help.cadImportText', command: 'importCad' },
 ];
 
 /** Lower case without accents, ß → ss, so "groesse" finds "Größe" and "flache" finds "Fläche". */

@@ -5,7 +5,7 @@ import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -1014,6 +1014,15 @@ export function addIfcModel(features: Feature[], storeys: { elevation: number; h
   const list = keys.filter((k) => counts[k]).map((k) => t(`ifc.${k}`, { n: counts[k] }));
   toast(t('ifc.done', { list: list.join(', ') }) + (counts.skipped ? ' ' + t('ifc.skipped', { n: counts.skipped }) : ''));
   return true;
+}
+
+/** Body from a STEP/STL file (already read by the kernel: bounding box known). */
+export function addImport(f: Omit<ImportFeature, 'id' | 'name' | 'type'>): string {
+  const base = f.file.replace(/\.[^.]+$/, '') || t('feature.import');
+  const imp: ImportFeature = { ...f, id: newId('import'), type: 'import', name: base, ...(state.activeLayer !== DEFAULT_LAYER ? { layer: state.activeLayer } : {}) };
+  if (state.workspace !== 'model') setWorkspace('model');
+  commit({ ...state.doc, features: [...state.doc.features, imp] }, { selection: [imp.id], tool: 'select', draft: null });
+  return imp.id;
 }
 
 /** Turns automatic floor slab + ceiling for closed wall loops on or off. */

@@ -53,16 +53,64 @@ function fileBase() {
 export function openFileDialog() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.forma,.json,.dxf,application/json';
+  input.accept = '.forma,.json,.dxf,.step,.stp,.stl,application/json';
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;
-    if (/\.dxf$/i.test(f.name)) {
+    if (/\.(step|stp|stl)$/i.test(f.name)) void importCadFile(f);
+    else if (/\.dxf$/i.test(f.name)) {
       if (store.importDxfText(await f.text(), f.name)) setTimeout(() => viewport?.zoomToFit(), 50);
     } else {
       const text = await f.text();
       if (store.loadDocumentText(text, f.name)) rememberRecent(f.name, text);
     }
+  };
+  input.click();
+}
+
+async function contentHash(bytes: Uint8Array): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  return Array.from(d.slice(0, 10), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** STEP or STL from another CAD program → body in the model (drill, fillet, combine, export like any other). */
+export async function importCadFile(f: File): Promise<boolean> {
+  const format = /\.stl$/i.test(f.name) ? 'stl' : 'step';
+  if (f.size > 25 * 1024 * 1024) {
+    store.toast(store.t('cad.tooLarge', { name: f.name }), 'error');
+    return false;
+  }
+  store.toast(store.t('cad.reading', { name: f.name }));
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const data = format === 'step' ? new TextDecoder().decode(bytes) : toBase64(bytes);
+  const hash = await contentHash(bytes);
+  try {
+    const info = await kernel.inspect({ format, hash, payload: data });
+    const size = info.max.map((v, i) => v - info.min[i]);
+    if (!size.every((v) => Number.isFinite(v)) || Math.max(...size) <= 0) throw new Error('empty');
+    store.addImport({ format, data, hash, file: f.name, box: { min: info.min, max: info.max } });
+    store.toast(store.t('cad.done', { name: f.name, size: size.map((v) => formatLength(v, store.getState().displayUnit, store.getState().lang)).join(' × ') }));
+    setTimeout(() => viewport?.zoomToFit(), 50);
+    return true;
+  } catch {
+    store.toast(store.t('cad.failed', { name: f.name }), 'error');
+    return false;
+  }
+}
+
+export function importCadDialog() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.step,.stp,.stl';
+  input.onchange = () => {
+    const f = input.files?.[0];
+    if (f) void importCadFile(f);
   };
   input.click();
 }
@@ -482,6 +530,7 @@ export const commands: Command[] = [
   { id: 'loft', title: 'cmd.loft', keywords: 'loft ausformen ausformung übergang skin blend verbinden', run: () => void store.addLoft() },
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
   { id: 'tool.stair', title: 'cmd.stair', keywords: 'treppe stair stairs stufen steps aufgang', shortcut: 'T', run: () => store.setTool('stair') },
+  { id: 'importCad', title: 'cmd.importCad', keywords: 'step stp stl import einlesen laden öffnen solidworks inventor fusion creo catia nx zulieferer bauteil cad modell 3d datei', run: importCadDialog },
   { id: 'importDxf', title: 'cmd.importDxf', keywords: 'import dxf dwg autocad grundriss einlesen laden 2d plan', run: openFileDialog },
   {
     id: 'exportImage', title: 'cmd.exportImage', keywords: 'bild image png rendering foto screenshot export visualisierung',
@@ -557,7 +606,8 @@ export function searchCommands(query: string, translate: (k: MessageKey) => stri
       const title = translate(c.title).toLowerCase();
       const hay = `${title} ${c.keywords}`;
       if (!words.every((w) => hay.includes(w))) return null;
-      const score = title.startsWith(q) ? 0 : title.includes(q) ? 1 : 2;
+      // whole query in the title first, then commands whose title holds more of the words
+      const score = (title.startsWith(q) ? 0 : title.includes(q) ? 1 : 2) + words.filter((w) => !title.includes(w)).length / (words.length + 1);
       return { c, score };
     })
     .filter((x): x is { c: Command; score: number } => x !== null)

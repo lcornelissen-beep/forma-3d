@@ -100,6 +100,11 @@ class KernelClient {
     return this.send<ProjectedView[]>({ type: 'project', specs, views, cut });
   }
 
+  /** Reads a STEP/STL file once: world bounding box (metres) and volume (m³). */
+  inspect(imported: NonNullable<BodySpec['imported']>): Promise<{ min: [number, number, number]; max: [number, number, number]; volume: number }> {
+    return this.send({ type: 'inspect', imported });
+  }
+
   export(specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
     return this.send<ArrayBuffer>({ type: 'export', specs, format });
   }
