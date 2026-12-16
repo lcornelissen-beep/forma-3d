@@ -11,7 +11,7 @@ const store = await import('./store');
 
 beforeEach(() => {
   mem.clear();
-  store.resetStore({ ...store.createInitialState(), lang: 'de' });
+  store.resetStore({ ...store.createInitialState(), lang: 'de', displayUnit: 'm' }); // typed sizes below are meters
 });
 
 describe('store: rectangle → push/pull → edit → undo/redo', () => {

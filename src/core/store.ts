@@ -92,6 +92,8 @@ export interface AppState {
   photo: boolean;
   /** technical drawing sheet shown in the drawing dialog */
   drawingSheet: { svg: string; scale: string } | null;
+  /** architect's PDF plan waiting in the import dialog */
+  pdfPlan: { name: string; data: ArrayBuffer } | null;
   /** exploded view of the assembly, 0 = assembled … 1 = fully exploded */
   explode: number;
   /** bill of materials shown in its dialog */
@@ -101,11 +103,24 @@ export interface AppState {
 
 const HISTORY_LIMIT = 200;
 
+/** Units per area: modelling in mm, architecture in cm (each can be switched and is remembered). */
+const UNIT_DEFAULT: Record<Workspace, LengthUnit> = { model: 'mm', arch: 'cm' };
+function unitFor(ws: Workspace): LengthUnit {
+  try {
+    const v = localStorage.getItem(`forma.unit.${ws}`) as LengthUnit | null;
+    if (v === 'mm' || v === 'cm' || v === 'm') return v;
+  } catch {
+    /* no storage */
+  }
+  return UNIT_DEFAULT[ws];
+}
+
 function initialPrefs() {
   const ls = typeof localStorage !== 'undefined' ? localStorage : null;
   const theme = (ls?.getItem('forma.theme') as Theme | null) ?? 'dark';
   const lang = (ls?.getItem('forma.lang') as Lang | null) ?? (typeof navigator !== 'undefined' && navigator.language.startsWith('en') ? 'en' : 'de');
-  const unit = (ls?.getItem('forma.unit') as LengthUnit | null) ?? 'm';
+  const wsPref = (ls?.getItem('forma.workspace') as Workspace | null) === 'arch' ? 'arch' : 'model';
+  const unit = unitFor(wsPref);
   const tutorialDone = ls?.getItem('forma.tutorialDone') === '1';
   const nav = (ls?.getItem('forma.nav') as NavPreset | null) ?? 'forma';
   const workspace = (ls?.getItem('forma.workspace') as Workspace | null) === 'arch' ? 'arch' : 'model';
@@ -154,6 +169,7 @@ export function createInitialState(): AppState {
     sunHour: null,
     photo: false,
     drawingSheet: null,
+    pdfPlan: null,
     explode: 0,
     bom: null,
     kernelPending: false,
@@ -245,6 +261,8 @@ export function setWorkspace(workspace: Workspace) {
   } catch {
     /* private mode */
   }
+  const unit = unitFor(workspace);
+  if (unit !== state.displayUnit) setState({ displayUnit: unit });
   const archTool = state.tool === 'door' || state.tool === 'window' || state.tool === 'stair' || state.wallMode || state.roomMode;
   const modelTool = state.tool === 'hole' || state.splineMode;
   setState({ workspace, ...((workspace === 'model' && archTool) || (workspace === 'arch' && modelTool) ? { tool: 'select' as Tool, draft: null, wallMode: false, splineMode: false, roomMode: false } : {}) });
@@ -565,7 +583,11 @@ export function setLang(lang: Lang) {
 export function cycleUnit() {
   const order: LengthUnit[] = ['m', 'cm', 'mm'];
   const unit = order[(order.indexOf(state.displayUnit) + 1) % order.length];
-  localStorage.setItem('forma.unit', unit);
+  try {
+    localStorage.setItem(`forma.unit.${state.workspace}`, unit);
+  } catch {
+    /* private mode */
+  }
   setState({ displayUnit: unit });
 }
 
@@ -906,6 +928,16 @@ export function roomSlabs(doc: FormaDocument, wall: Extract<Feature, { type: 'wa
     out.push({ id: newId('slab'), type: 'slab', name: `${t('feature.slab.floor')} ${count('floor')}`, target: wall.id, kind: 'floor', thickness: 0.25, material: 'concrete' });
   out.push({ id: newId('slab'), type: 'slab', name: `${t('feature.slab.ceiling')} ${count('ceiling')}`, target: wall.id, kind: 'ceiling', thickness: 0.2, material: 'concrete' });
   return out;
+}
+
+/** Walls generated from an imported floor plan: one undo step, architecture area. */
+export function addPlanWalls(walls: Feature[]) {
+  if (!walls.length) return;
+  setWorkspace('arch');
+  // closed outlines are rooms: floor slab and ceiling like a closed wall loop drawn by hand
+  const slabs = state.roomAuto ? walls.flatMap((w) => (w.type === 'wall' && w.closed ? roomSlabs(state.doc, w) : [])) : [];
+  commit({ ...state.doc, features: [...state.doc.features, ...walls, ...slabs] }, { selection: walls.map((w) => w.id), tool: 'select', draft: null, pdfPlan: null });
+  toast(t('pdf.done', { n: walls.length }));
 }
 
 /** Turns automatic floor slab + ceiling for closed wall loops on or off. */

@@ -6,6 +6,8 @@ test('line tool closes a triangle, circle with typed radius, both pulled up', as
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const box = (await page.getByTestId('viewport-canvas').boundingBox())!;

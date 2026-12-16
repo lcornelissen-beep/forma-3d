@@ -6,6 +6,8 @@ test('help center: search topics, try a command, start the "first house" tutoria
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   await page.getByTestId('open-help').click();

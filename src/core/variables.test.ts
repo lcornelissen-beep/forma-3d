@@ -14,7 +14,7 @@ const store = await import('./store');
 
 beforeEach(() => {
   mem.clear();
-  store.resetStore({ ...store.createInitialState(), lang: 'de' });
+  store.resetStore({ ...store.createInitialState(), lang: 'de', displayUnit: 'm' }); // typed sizes below are meters
 });
 
 const rectDoc = (): FormaDocument => ({ ...emptyDocument('T'), features: [{ id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 2, h: 1 }] });

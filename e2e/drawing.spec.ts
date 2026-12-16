@@ -8,6 +8,8 @@ test('technical drawing: A3 sheet with three views, iso, dimensions; save as SVG
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const canvas = page.getByTestId('viewport-canvas');

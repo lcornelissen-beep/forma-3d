@@ -7,6 +7,8 @@ test('sketch relations: square up a sloppy outline, fully define it, driving dim
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const box = (await page.getByTestId('viewport-canvas').boundingBox())!;

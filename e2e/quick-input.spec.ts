@@ -10,6 +10,8 @@ test('pop-ups ask for height, wall thickness and fillet size; corners pick all t
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const box = (await page.getByTestId('viewport-canvas').boundingBox())!;

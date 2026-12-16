@@ -58,6 +58,20 @@ export function openFileDialog() {
   input.click();
 }
 
+/** Architect's floor plan as PDF → walls (opens the import dialog). */
+export function openPdfDialog() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.pdf,application/pdf';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    store.setWorkspace('arch');
+    store.setState({ pdfPlan: { name: f.name, data: await f.arrayBuffer() } });
+  };
+  input.click();
+}
+
 async function exportIfcFile() {
   const doc = store.getState().doc;
   const solids = rebuild(doc).solids;
@@ -269,6 +283,7 @@ export const commands: Command[] = [
   { id: 'tool.wall', title: 'cmd.wall', keywords: 'wand wall mauer wände raum grundriss architektur revit archicad', shortcut: 'W', run: () => store.setTool('line', 'line', true) },
   { id: 'tool.room', title: 'cmd.room', keywords: 'raum room zimmer fläche grundfläche bodenplatte decke beton architektur', shortcut: 'G', run: () => store.setTool('rect', 'line', false, false, true) },
   { id: 'roiguard', title: 'cmd.roiguard', keywords: 'roiguard rollguard flächengenerator dachflächen dachbahn vorkonfektion bestellen traufe sparren', run: () => { store.setWorkspace('arch'); const faces = allRoofFaces(store.getState().doc); if (!faces.length) return store.toast(store.t('roiguard.empty')); void navigator.clipboard?.writeText(roofFacesText(faces, (s) => store.t(`roiguard.side.${s}`))).then(() => store.toast(store.t('roiguard.copied')), () => store.toast(store.t('roiguard.copyFailed'), 'error')); } },
+  { id: 'importPdf', title: 'cmd.importPdf', keywords: 'pdf grundriss plan architekt importieren hochladen upload haus erzeugen floor plan import', run: openPdfDialog },
   { id: 'tool.door', title: 'cmd.door', keywords: 'tür door öffnung eingang architektur', shortcut: 'D', run: () => store.setTool('door') },
   { id: 'tool.window', title: 'cmd.window', keywords: 'fenster window öffnung verglasung architektur', shortcut: 'N', run: () => store.setTool('window') },
   { id: 'addStorey', title: 'cmd.addStorey', keywords: 'geschoss etage stockwerk ebene obergeschoss storey level floor', run: () => void store.addStorey() },

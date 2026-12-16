@@ -273,3 +273,13 @@ input.has-formula { border-color: var(--accent); }
 .roof-faces td:first-child { font-family: inherit; }
 .roiguard-link { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
 .roiguard-link input { min-width: 0; width: 100%; font-size: var(--text-xs); padding: 4px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); }
+.pdf-dialog { width: min(980px, 94vw); }
+
+.pdf-sheet { position: relative; }
+.pdf-preview { position: relative; max-height: 58vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-m); background: #fff; }
+.pdf-preview img { display: block; width: 100%; height: auto; }
+.pdf-preview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pdf-preview line { stroke: var(--danger); stroke-opacity: 0.55; stroke-linecap: butt; }
+.pdf-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0 var(--space-2); }
+.pdf-controls label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-s); color: var(--text-muted); }
+.pdf-controls select, .pdf-controls input { height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-solid); color: var(--text); font-size: var(--text-s); width: 90px; }

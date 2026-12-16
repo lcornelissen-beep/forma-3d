@@ -10,6 +10,8 @@ test('round single picked edges of a box', async ({ page }) => {
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const canvas = page.getByTestId('viewport-canvas');

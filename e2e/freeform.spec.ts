@@ -7,6 +7,8 @@ test('free-form: revolve a sketch into a cup, loft a square into a circle', asyn
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const canvas = page.getByTestId('viewport-canvas');

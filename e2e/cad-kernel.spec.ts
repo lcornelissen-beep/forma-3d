@@ -7,6 +7,8 @@ test('cut a hole, round the edges and export STEP/STL with the CAD kernel', asyn
     localStorage.clear();
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
   });
   await page.reload();
   const canvas = page.getByTestId('viewport-canvas');

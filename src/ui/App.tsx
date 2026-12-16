@@ -5,6 +5,7 @@ import { activeElevation, escapeDraft, setPhoto, toggleSegmentMode, getState, re
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
+import { PdfImportDialog } from './PdfImportDialog';
 import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 
@@ -377,6 +378,7 @@ export function App() {
       <CommandPalette />
       <HelpDialog />
       <DrawingDialog />
+      <PdfImportDialog />
       <BomDialog />
       <ContextMenu />
       <ToastView />

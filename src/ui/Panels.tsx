@@ -485,12 +485,19 @@ function LengthField({
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
   const doc = useStore((s) => s.doc);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditingState] = useState<string | null>(null);
+  // the latest typed text: Enter can arrive before React re-renders after the last keystroke
+  const editingRef = useRef<string | null>(null);
+  const setEditing = (v: string | null) => {
+    editingRef.current = v;
+    setEditingState(v);
+  };
   const [error, setError] = useState(false);
   const feature = bind ? findFeature(doc, bind.featureId) : undefined;
   const formula = bind && feature && 'params' in feature ? feature.params?.[bind.key]?.expr : undefined;
   const shown = editing ?? formatLength(value, unit, lang);
   const commit = () => {
+    const editing = editingRef.current;
     if (editing === null) return;
     if (bind) {
       if (editing === (formula ?? formatLength(value, unit, lang))) {
@@ -1156,6 +1163,7 @@ function StoreysSection() {
       <h3>
         {t('storey.title')}
         <span className="h3-actions">
+          <button className="icon-btn ghost small-text" onClick={() => runCommand('importPdf')} title={t('cmd.importPdf')} aria-label={t('cmd.importPdf')} data-testid="import-pdf">PDF</button>
           <button className="icon-btn ghost small-text" onClick={() => runCommand('exportIfc')} title={t('cmd.exportIfc')} aria-label={t('cmd.exportIfc')} data-testid="export-ifc">IFC</button>
           <button className="icon-btn ghost" onClick={() => runCommand('exportPlan')} title={t('cmd.exportPlan')} aria-label={t('cmd.exportPlan')} data-testid="storey-plan"><Icon.plan /></button>
           <button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>

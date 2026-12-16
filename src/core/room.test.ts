@@ -64,3 +64,23 @@ describe('rooms', () => {
     expect(store.getState().doc.features.at(-1)!.type).toBe('wall');
   });
 });
+
+describe('units per area', () => {
+  it('modelling starts in mm, architecture in cm; a switched unit is remembered per area', () => {
+    mem.clear();
+    store.resetStore({ ...store.createInitialState(), lang: 'de' });
+    expect(store.getState().workspace).toBe('model');
+    expect(store.getState().displayUnit).toBe('mm');
+    store.setWorkspace('arch');
+    expect(store.getState().displayUnit).toBe('cm');
+    store.cycleUnit(); // cm → mm
+    expect(store.getState().displayUnit).toBe('mm');
+    store.setWorkspace('model');
+    expect(store.getState().displayUnit).toBe('mm');
+    store.cycleUnit(); // mm → m
+    store.setWorkspace('arch');
+    expect(store.getState().displayUnit).toBe('mm');
+    store.setWorkspace('model');
+    expect(store.getState().displayUnit).toBe('m');
+  });
+});
