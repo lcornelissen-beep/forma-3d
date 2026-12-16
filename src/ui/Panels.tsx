@@ -34,6 +34,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door', only: 'arch' },
   { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window', only: 'arch' },
   { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair', only: 'arch' },
+  { id: 'measure', icon: Icon.measure, key: 'M', label: 'tool.measure' },
 ];
 
 /** Sketch plane like in SolidWorks: pick Oben/Vorne/Rechts before drawing, or let FORMA use the face under the mouse. */
@@ -72,7 +73,7 @@ export function Toolbar() {
         ))}
       </div>
       {TOOLS.filter((x) => !x.only || x.only === workspace).map((x, i, list) => {
-        const group = (y: (typeof TOOLS)[number]) => (y.id === 'select' ? 0 : ['line', 'rect', 'circle'].includes(y.id) && !y.wall && !y.room ? 1 : y.only === 'arch' ? 3 : 2);
+        const group = (y: (typeof TOOLS)[number]) => (y.id === 'select' ? 0 : y.id === 'measure' ? 4 : ['line', 'rect', 'circle'].includes(y.id) && !y.wall && !y.room ? 1 : y.only === 'arch' ? 3 : 2);
         const newGroup = i > 0 && group(list[i - 1]) !== group(x);
         const active = tool === x.id && (x.id !== 'rect' || roomMode === !!x.room) && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
         return (
@@ -120,6 +121,7 @@ export function HintBar() {
     stair: ['hint.stair', 'hint.stair'],
     trim: ['hint.trim', 'hint.trim'],
     hole: ['hint.hole', 'hint.hole'],
+    measure: ['hint.measure.first', 'hint.measure.second'],
   };
   const wallMode = useStore((s) => s.wallMode);
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
@@ -654,7 +656,8 @@ export function PropertiesPanel() {
   const quickOpen = useStore((s) => s.quick?.kind === 'hole' && s.selection[0] === s.quick.featureId);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
-  if (!selection.length) return null;
+  const measuring = useStore((s) => s.tool === 'measure');
+  if (!selection.length || measuring) return null;
   if (selection.length > 1)
     return (
       <aside className="panel right floating">

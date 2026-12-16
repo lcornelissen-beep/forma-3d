@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import { fileURLToPath } from 'node:url';
-import { buildBody, exportBodies, inspectImport, loadImports, meshSolid } from './occ';
+import { bodyProps, buildBody, exportBodies, inspectImport, loadImports, meshSolid } from './occ';
 import { subdMeshData } from '../core/subd';
 import { allBodySpecs } from './spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
@@ -35,6 +35,16 @@ function plate(extra: FormaDocument['features'] = []): FormaDocument {
 }
 
 describe('CAD kernel (OpenCascade)', () => {
+  it('mass properties of a box: volume, area, centre and inertia about the centre', () => {
+    const [spec] = allBodySpecs(plate());
+    const k = bodyProps(replicad, spec);
+    expect(k.volume).toBeCloseTo(24, 6);
+    expect(k.area).toBeCloseTo(2 * (12 + 8 + 6), 6);
+    k.center.forEach((v, i) => expect(v).toBeCloseTo([2, -1.5, 1][i], 6));
+    expect(k.inertia[8]).toBeCloseTo((24 * (16 + 9)) / 12, 4);
+    expect(k.inertia[1]).toBeCloseTo(0, 6);
+  });
+
   it('imports its own STEP and STL again: same box, same volume, and the body can be drilled', async () => {
     const step = new TextDecoder().decode(await exportBodies(replicad, allBodySpecs(plate()), 'step'));
     const info = await inspectImport(replicad, { format: 'step', hash: 'plate-step', payload: step });

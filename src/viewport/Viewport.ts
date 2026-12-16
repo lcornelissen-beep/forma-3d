@@ -46,6 +46,7 @@ import {
   toggleFilletEdge,
   toggleFilletCorner,
   addHole,
+  addMeasurePick,
   notePointer,
   activeElevation,
   setState,
@@ -230,6 +231,8 @@ export class Viewport {
   private tour: { pos: THREE.CatmullRomCurve3; tgt: THREE.CatmullRomCurve3; start: number; ms: number; resolve: () => void } | null = null;
   /** highlighted edge while picking single edges for a fillet */
   private edgeMarks = new THREE.Group();
+  /** measure tool: points and the line between them */
+  private measureGroup = new THREE.Group();
   private capMaterial = new THREE.MeshBasicMaterial({ color: 0x33302c, side: THREE.BackSide });
   private edgeHover = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false }));
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
@@ -309,7 +312,7 @@ export class Viewport {
     this.scene.add(this.guide);
     this.edgeHover.renderOrder = 11;
     this.edgeHover.visible = false;
-    this.scene.add(this.edgeHover, this.edgeMarks);
+    this.scene.add(this.edgeHover, this.edgeMarks, this.measureGroup);
     this.raycaster.params.Line2 = { threshold: 6 };
 
     const el = this.renderer.domElement;
@@ -412,6 +415,7 @@ export class Viewport {
       this.sun.intensity = s.sunHour === null ? 2.2 : 2.6;
       this.fitShadow();
     }
+    if (force || s.measure !== this.last.measure) this.buildMeasure(s);
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
     if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.explode !== this.last.explode) {
@@ -476,7 +480,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
+    this.last = { fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, explode: s.explode };
   }
 
   /**
@@ -1062,6 +1066,49 @@ export class Viewport {
 
   // ---------- picking & snapping ----------
 
+  /** Point for the measure tool: on a body face or sketch line; corners and edge points within 12 px snap. */
+  private measurePick(e: PointerEvent, s: AppState): import('../core/measure').MeasurePick | null {
+    const hits = this.raycaster.intersectObjects(this.model.children, false);
+    const h = hits.find((x) => (x.object.userData as { kind?: string }).kind);
+    if (!h) return null;
+    const ud = h.object.userData as { kind: 'sketch' | 'solid'; id: string };
+    const p = h.point.clone();
+    const n = ud.kind === 'solid' && h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize() : null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let best = 12;
+    const v = new THREE.Vector3();
+    h.object.traverse((o) => {
+      if (!(o instanceof THREE.LineSegments) || o === h.object) return;
+      const pos = o.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        const q = v.clone().project(this.camera);
+        const d = Math.hypot(r.left + ((q.x + 1) / 2) * r.width - e.clientX, r.top + ((1 - q.y) / 2) * r.height - e.clientY);
+        if (d < best) {
+          best = d;
+          p.copy(v);
+        }
+      }
+    });
+    const body = ud.kind === 'solid' ? (bodyIdOf(s.doc, ud.id) ?? ud.id) : undefined;
+    return { p: [p.x, p.y, p.z], n: n ? [n.x, n.y, n.z] : null, ...(body ? { body } : {}) };
+  }
+
+  private buildMeasure(s: AppState) {
+    this.clearGroup(this.measureGroup);
+    if (!s.measure.length) return;
+    const pts = s.measure.map((m) => new THREE.Vector3(...m.p));
+    const color = 0xffb020;
+    const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ color, size: 9, sizeAttenuation: false, depthTest: false }));
+    dots.renderOrder = 10;
+    this.measureGroup.add(dots);
+    if (pts.length === 2) {
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, depthTest: false }));
+      line.renderOrder = 10;
+      this.measureGroup.add(line);
+    }
+  }
+
   private setMouse(e: PointerEvent) {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -1577,6 +1624,12 @@ export class Viewport {
           }
         } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation, ...(face ? { face } : {}) }, hint: 'hint.circle.edge' });
       }
+      return;
+    }
+
+    if (s.tool === 'measure') {
+      const m = this.measurePick(e, s);
+      if (m) addMeasurePick(m);
       return;
     }
 

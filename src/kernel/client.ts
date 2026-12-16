@@ -105,6 +105,11 @@ class KernelClient {
     return this.send({ type: 'inspect', imported });
   }
 
+  /** Mass properties for density 1 (OCC axes, metres). */
+  props(spec: BodySpec): Promise<import('../core/measure').KernelProps> {
+    return this.send({ type: 'props', spec });
+  }
+
   export(specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
     return this.send<ArrayBuffer>({ type: 'export', specs, format });
   }

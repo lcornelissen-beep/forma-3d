@@ -50,6 +50,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'tour', cat: 'render', title: 'help.tour', text: 'help.tourText', command: 'saveView' },
   { id: 'drawing', cat: 'output', title: 'help.drawing', text: 'help.drawingText', command: 'drawing' },
   { id: 'dxf', cat: 'output', title: 'help.dxf', text: 'help.dxfText' },
+  { id: 'measure', cat: 'cad', title: 'help.measure', text: 'help.measureText', command: 'tool.measure' },
   { id: 'tree', cat: 'cad', title: 'help.tree', text: 'help.treeText', command: 'rollbackHere' },
   { id: 'cadImport', cat: 'output', title: 'help.cadImport', text: 'help.cadImportText', command: 'importCad' },
 ];

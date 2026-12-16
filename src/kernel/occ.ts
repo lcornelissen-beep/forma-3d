@@ -349,6 +349,30 @@ function placed(r: R, spec: BodySpec): Shape {
   return shape.translate([p.move[0], -p.move[2], p.move[1]]) as Shape;
 }
 
+/** Volume, surface, centre of mass and inertia (density 1) of a body as placed, OCC axes, metres. */
+export function bodyProps(r: R, spec: BodySpec): import('../core/measure').KernelProps {
+  const shape = placed(r, spec);
+  const vp = r.measureShapeVolumeProperties(shape);
+  // gp_Mat is not bound in this build: the tensor follows from moments about six axes through the centre
+  const g = vp.wrapped as unknown as { MomentOfInertia(a: unknown): number };
+  const c = vp.centerOfMass as [number, number, number];
+  const about = (d: [number, number, number]) => {
+    const ax = (r as unknown as { makeAx1(c: [number, number, number], d: [number, number, number]): { delete(): void } }).makeAx1(c, d);
+    const v = g.MomentOfInertia(ax);
+    ax.delete();
+    return v;
+  };
+  const [ixx, iyy, izz] = [about([1, 0, 0]), about([0, 1, 0]), about([0, 0, 1])];
+  // n = (a + b)/√2: nᵀIn = (Iaa + Ibb)/2 + Iab
+  const ixy = about([1, 1, 0]) - (ixx + iyy) / 2;
+  const ixz = about([1, 0, 1]) - (ixx + izz) / 2;
+  const iyz = about([0, 1, 1]) - (iyy + izz) / 2;
+  const inertia = [ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz];
+  const res = { volume: vp.volume, area: r.measureArea(shape), center: c, inertia };
+  vp.delete();
+  return res;
+}
+
 /** STEP (text) or binary STL of all bodies. Units: meters in FORMA → millimeters in the file. */
 export async function exportBodies(r: R, specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
   const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);

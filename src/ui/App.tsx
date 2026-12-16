@@ -1,3 +1,4 @@
+import { MeasurePanel } from './MeasurePanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, registerViewport, runCommand } from '../app/commands';
@@ -435,6 +436,7 @@ function useShortcuts() {
       else if (k === 'o') setTool('offset');
       else if (k === 'x') setTool('trim');
       else if (k === 'h') setTool('hole');
+      else if (k === 'm') setTool('measure');
       else if (k === 'w') setTool('line', 'line', true);
       else if (k === 'g') setTool('rect', 'line', false, false, true);
       else if (k === 'd') setTool('door');
@@ -479,6 +481,7 @@ export function App() {
         <>
           {!panelsHidden && <HistoryPanel />}
           {!panelsHidden && <PropertiesPanel />}
+          {!panelsHidden && <MeasurePanel />}
           <Tutorial />
           <PlaneBar />
           <ActionBar />

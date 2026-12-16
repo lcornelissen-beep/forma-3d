@@ -9,6 +9,7 @@ import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newI
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
+import type { MeasurePick } from './measure';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
 import { importDxf, type ImportedSketch } from '../io/dxf';
@@ -16,7 +17,7 @@ import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole' | 'measure';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -65,6 +66,8 @@ export interface AppState {
   splineMode: boolean;
   /** fillet id whose single edges are being picked in the viewport */
   edgePick: string | null;
+  /** measure tool: up to two picked points */
+  measure: MeasurePick[];
   /** tool set: modelling (CAD) or architecture (walls, doors, windows, stairs, storeys) */
   workspace: Workspace;
   /** sketch plane for new drawings: auto = face under the mouse or ground; top/front/right = fixed main planes through the origin */
@@ -174,6 +177,7 @@ export function createInitialState(): AppState {
     wallMode: false,
     splineMode: false,
     edgePick: null,
+    measure: [],
     quick: null,
     quickAt: null,
     section: null,
@@ -338,7 +342,7 @@ export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode 
   if (wallMode || roomMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
   else if (tool === 'hole' || splineMode) setWorkspace('model');
   if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
-  setState({ tool, draft: null, snap: null, hint: null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode });
+  setState({ tool, measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode });
 }
 
 export function setNavPreset(navPreset: NavPreset) {
@@ -1024,6 +1028,12 @@ export function addImport(f: Omit<ImportFeature, 'id' | 'name' | 'type'>): strin
   if (state.workspace !== 'model') setWorkspace('model');
   commit({ ...state.doc, features: [...state.doc.features, imp] }, { selection: [imp.id], tool: 'select', draft: null });
   return imp.id;
+}
+
+/** Measure tool: a third pick starts a new measurement. */
+export function addMeasurePick(p: MeasurePick) {
+  const next = state.measure.length >= 2 ? [p] : [...state.measure, p];
+  setState({ measure: next, hint: next.length === 1 ? 'hint.measure.second' : 'hint.measure.again' });
 }
 
 /** Rollback bar: build only the features before `index` (null = everything). */
