@@ -1,6 +1,6 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { activeFeatures, elevationOf, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
+import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -98,6 +98,7 @@ export interface SolidShape {
 }
 
 export type RebuildErrorCode =
+  | 'pattern-path'
   | 'dome-height'
   | 'rib-profile'
   | 'rib-host'
@@ -217,8 +218,16 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         if (!(f.thickness > 0) || f.thickness * 2 >= minSide || f.thickness >= body.y1 - body.y0)
           res.errors.push({ featureId: f.id, code: 'shell-thickness' });
         else body.shells.push(f);
-      } else if (f.kind !== 'mirror' && !(Number.isInteger(f.count) && f.count >= 2 && f.count <= 200)) {
+      } else if (f.kind !== 'mirror' && f.kind !== 'points' && !(Number.isInteger(f.count) && f.count >= 2 && f.count <= 200)) {
         res.errors.push({ featureId: f.id, code: 'pattern-count' });
+      } else if (f.kind === 'points' || f.kind === 'curve') {
+        const path = f.path ? findFeature(doc, f.path) : undefined;
+        const xs = body.outline.map((q) => q.x);
+        const ys = body.outline.map((q) => q.y);
+        const centre = xs.length ? { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 } : undefined;
+        const offsets = path?.type === 'polyline' ? patternOffsets(f.kind, path, f.count, centre) : null;
+        if (!offsets?.length) res.errors.push({ featureId: f.id, code: 'pattern-path' });
+        else body.patterns.push({ ...f, offsets });
       } else body.patterns.push(f);
       continue;
     }
@@ -590,6 +599,45 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
   placeParts(doc, res.solids);
   return res;
+}
+
+/**
+ * Plan offsets of pattern copies. points: a copy centred on every point of the line (the body's centre
+ * `ref` moves there; a point on the body itself is skipped). curve: evenly along the line, the original at
+ * its start.
+ */
+export function patternOffsets(kind: 'points' | 'curve', path: PolylineFeature, count: number, ref?: Vec2): Vec2[] {
+  const p0 = path.points[0];
+  if (!p0) return [];
+  if (kind === 'points') {
+    const r = ref ?? p0;
+    const seen = new Set<string>();
+    return path.points
+      .map((p) => ({ x: p.x - r.x, y: p.y - r.y }))
+      .filter((o) => {
+        const k = `${o.x.toFixed(6)},${o.y.toFixed(6)}`;
+        if (Math.hypot(o.x, o.y) < 1e-6 || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+  }
+  const { points, closed } = outlineOf(path);
+  const pts = closed ? [...points, points[0]] : points;
+  const lens = [0];
+  for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = lens[lens.length - 1];
+  if (!(total > 0) || count < 2) return [];
+  const step = total / (closed ? count : count - 1);
+  const out: Vec2[] = [];
+  for (let k = 1; k < count; k++) {
+    const s = Math.min(total, k * step);
+    let i = 1;
+    while (i < lens.length - 1 && lens[i] < s) i++;
+    const f = (s - lens[i - 1]) / (lens[i] - lens[i - 1] || 1);
+    const q = { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f };
+    out.push({ x: q.x - pts[0].x, y: q.y - pts[0].y });
+  }
+  return out;
 }
 
 /** Assembly parts that were moved or turned: every body of the part gets the same placement. */

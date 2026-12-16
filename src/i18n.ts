@@ -972,6 +972,18 @@ const de = {
   'group.more': "Weitere",
   'cmd.allFunctions': "Alle Funktionen anzeigen",
   'tool.all': "Alle",
+  'feature.pattern.points': "Punktmuster",
+  'feature.pattern.curve': "Kurvenmuster",
+  'pattern.points': "An Punkten",
+  'pattern.curve': "Entlang Kurve",
+  'cmd.pointPattern': "Körper an Punkten einer Linie kopieren",
+  'cmd.curvePattern': "Körper entlang einer Kurve kopieren",
+  'toast.pattern.path': "Wähle den Körper und mit Umschalt eine gezeichnete Linie oder Spline.",
+  'props.patternPath': "Entlang: {name}",
+  'error.pattern-path': "Die Linie für das Muster fehlt oder hat keine Länge.",
+  'help.pathPattern.title': "Muster an Punkten oder entlang einer Kurve",
+  'help.pathPattern.body': "Zeichne eine Linie oder Spline und wähle dann den Körper und mit Umschalt die Linie. „Körper an Punkten einer Linie kopieren“ setzt eine Kopie mittig auf jeden Punkt der Linie, „Körper entlang einer Kurve kopieren“ verteilt die eingestellte Anzahl gleichmäßig entlang der Linie. Änderst du die Linie, wandern die Kopien mit.",
+  'props.pathPattern': "Körper entlang der Linie kopieren",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1948,6 +1960,18 @@ const en: Record<MessageKey, string> = {
   'group.more': "More",
   'cmd.allFunctions': "Show all functions",
   'tool.all': "All",
+  'feature.pattern.points': "Point pattern",
+  'feature.pattern.curve': "Curve pattern",
+  'pattern.points': "At points",
+  'pattern.curve': "Along curve",
+  'cmd.pointPattern': "Copy body to the points of a line",
+  'cmd.curvePattern': "Copy body along a curve",
+  'toast.pattern.path': "Select the body and, with Shift, a drawn line or spline.",
+  'props.patternPath': "Along: {name}",
+  'error.pattern-path': "The line for the pattern is missing or has no length.",
+  'help.pathPattern.title': "Pattern at points or along a curve",
+  'help.pathPattern.body': "Draw a line or spline, then select the body and, with Shift, the line. “Copy body to the points of a line” puts a copy centred on every point of the line, “Copy body along a curve” spreads the set count evenly along it. Change the line and the copies follow.",
+  'props.pathPattern': "Copy body along the line",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

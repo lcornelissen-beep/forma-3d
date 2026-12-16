@@ -139,8 +139,12 @@ export interface PatternFeature {
   type: 'pattern';
   name: string;
   target: string;
-  kind: 'linear' | 'circular' | 'mirror';
-  /** number of instances including the original (linear, circular) */
+  kind: 'linear' | 'circular' | 'mirror' | 'points' | 'curve';
+  /** points / curve: id of the polyline whose corners (points) or length (curve) place the copies */
+  path?: string;
+  /** set by the rebuild for points / curve: plan offsets of the copies from the original */
+  offsets?: Vec2[];
+  /** number of instances including the original (linear, circular, curve) */
   count: number;
   /** spacing in plan (linear) */
   dx: number;

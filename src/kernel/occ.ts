@@ -342,6 +342,8 @@ function applyPattern(shape: Shape, p: PatternSpec): Shape {
   const copies: Shape[] = [];
   if (p.kind === 'mirror') {
     copies.push(p.axis === 'x' ? shape.clone().mirror('XZ', [0, -p.cy, 0]) : shape.clone().mirror('YZ', [p.cx, 0, 0]));
+  } else if (p.kind === 'points' || p.kind === 'curve') {
+    for (const o of p.offsets ?? []) copies.push(shape.clone().translate([o.x, -o.y, 0]));
   } else if (p.kind === 'linear') {
     for (let i = 1; i < p.count; i++) copies.push(shape.clone().translate([p.dx * i, -p.dy * i, 0]));
   } else {

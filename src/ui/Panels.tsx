@@ -4,13 +4,13 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
-import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
+import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
@@ -977,6 +977,15 @@ export function PropertiesPanel() {
             <button className="chip" data-testid="make-sweep" onClick={() => addSweep()}><Icon.sweep /> {t('props.makeSweep')}</button>
           </div>
         )}
+        {selection.some((id) => findFeature(doc, id)?.type === 'polyline' && !pushPullFor(doc, id)) && selection.some((id) => bodyIdOf(doc, id)) && (
+          <>
+            <div className="section-label">{t('props.pathPattern')}</div>
+            <div className="chips">
+              <button className="chip" data-testid="make-point-pattern" onClick={() => addPathPattern('points')}><Icon.pattern /> {t('pattern.points')}</button>
+              <button className="chip" data-testid="make-curve-pattern" onClick={() => addPathPattern('curve')}><Icon.pattern /> {t('pattern.curve')}</button>
+            </div>
+          </>
+        )}
       </aside>
     );
   const f = findFeature(doc, selection[0]);
@@ -1196,12 +1205,15 @@ export function PropertiesPanel() {
         <div className="field">
           <span>{t('props.patternKind')}</span>
           <div className="chips" role="group">
-            {(['linear', 'circular', 'mirror'] as const).map((k) => (
+            {((f.kind === 'points' || f.kind === 'curve' ? ['points', 'curve'] : ['linear', 'circular', 'mirror']) as PatternFeature['kind'][]).map((k) => (
               <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} data-testid={`pattern-${k}`} onClick={() => editFeature(f.id, { kind: k, name: f.name.replace(t(`feature.pattern.${f.kind}`), t(`feature.pattern.${k}`)) })}>{t(`pattern.${k}`)}</button>
             ))}
           </div>
         </div>
-        {f.kind !== 'mirror' && <CountField value={f.count} onCommit={(count) => editFeature(f.id, { count })} />}
+        {(f.kind === 'points' || f.kind === 'curve') && (
+          <p className="muted small" data-testid="pattern-path">{t('props.patternPath', { name: findFeature(doc, f.path ?? '')?.name ?? '?' })}</p>
+        )}
+        {f.kind !== 'mirror' && f.kind !== 'points' && <CountField value={f.count} onCommit={(count) => editFeature(f.id, { count })} />}
         {f.kind === 'linear' && (
           <>
             <LengthField testId="prop-dx" label={t('props.dx')} value={f.dx} bind={{ featureId: f.id, key: 'dx' }} />
@@ -1219,7 +1231,7 @@ export function PropertiesPanel() {
             </div>
           </div>
         )}
-        {f.kind !== 'linear' && (
+        {(f.kind === 'circular' || f.kind === 'mirror') && (
           <>
             <LengthField testId="prop-pcx" label={t(f.kind === 'mirror' ? 'props.mirrorX' : 'props.cx')} value={f.cx} bind={{ featureId: f.id, key: 'cx' }} />
             <LengthField testId="prop-pcy" label={t(f.kind === 'mirror' ? 'props.mirrorY' : 'props.cy')} value={f.cy} bind={{ featureId: f.id, key: 'cy' }} />

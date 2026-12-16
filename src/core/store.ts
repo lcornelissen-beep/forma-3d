@@ -5,7 +5,7 @@ import { constraintValid, solveSketch, type SketchConstraint } from './constrain
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -950,6 +950,40 @@ export function addPattern(kind: 'linear' | 'circular' | 'mirror'): boolean {
     dy: 0,
     cx: round(kind === 'circular' ? x1 + w : x1),
     cy: round(kind === 'circular' ? (y0 + y1) / 2 : y1),
+    angle: 360,
+    axis: 'y',
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  return true;
+}
+
+/**
+ * Pattern along a line: select the body and a drawn line (Shift). points: a copy on every point of the line;
+ * curve: copies spread evenly along it.
+ */
+export function addPathPattern(kind: 'points' | 'curve'): boolean {
+  const ids = state.selection;
+  const pathId = ids.find((id) => {
+    const f = findFeature(state.doc, id);
+    return f?.type === 'polyline' && !pushPullFor(state.doc, id);
+  });
+  const target = ids.map((id) => (id === pathId ? undefined : bodyIdOf(state.doc, id))).find(Boolean);
+  if (!target || !pathId) {
+    toast(t('toast.pattern.path'), 'error');
+    return false;
+  }
+  const f: Feature = {
+    id: newId('pattern'),
+    type: 'pattern',
+    name: nextName(state.doc, 'pattern', t(`feature.pattern.${kind}`)),
+    target,
+    kind,
+    path: pathId,
+    count: kind === 'curve' ? 5 : 2,
+    dx: 0,
+    dy: 0,
+    cx: 0,
+    cy: 0,
     angle: 360,
     axis: 'y',
   };

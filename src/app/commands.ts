@@ -475,6 +475,8 @@ export const commands: Command[] = [
   { id: 'shell', title: 'cmd.shell', keywords: 'shell aushöhlen wandstärke hohl schale gefäß wand', run: () => store.addShell() },
   { id: 'mirror', title: 'cmd.mirror', keywords: 'mirror spiegeln spiegelung symmetrie symmetrisch', run: () => store.addPattern('mirror') },
   { id: 'linearPattern', title: 'cmd.linearPattern', keywords: 'pattern muster reihe linear array anordnung kopieren vervielfältigen rechteckmuster', run: () => store.addPattern('linear') },
+  { id: 'pointPattern', title: 'cmd.pointPattern', keywords: 'muster punkte skizzenpunkte punktmuster an punkten kopieren pattern sketch points driven', run: () => store.addPathPattern('points') },
+  { id: 'curvePattern', title: 'cmd.curvePattern', keywords: 'muster kurve entlang kurve linie pfad kurvenmuster kopieren pattern along curve path', run: () => store.addPathPattern('curve') },
   { id: 'circularPattern', title: 'cmd.circularPattern', keywords: 'pattern muster kreis kreismuster polar circular array rund kopieren drehen', run: () => store.addPattern('circular') },
   { id: 'addLayer', title: 'cmd.addLayer', keywords: 'layer ebene ebenen folie schicht neu', run: () => void store.addLayer() },
   { id: 'addVariable', title: 'cmd.addVariable', keywords: 'variable variablen parameter formel formula gleichung equation global maß', run: () => void store.addVariable() },
@@ -626,7 +628,7 @@ store.setCommandRunner(runCommand);
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
   { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
   { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'dome', 'rib'] },
-  { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'union', 'subtract', 'intersect'] },
+  { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
   { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'bom', 'drawing', 'drawingSection'] },

@@ -30,6 +30,7 @@
 | 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 | 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
+| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve | 🔨 läuft (11a–c fertig) |
 
 ## Nächste konkrete Schritte
 
@@ -224,3 +225,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 | Verhältnisse/krumme Maße, Langloch zu schmal | Fangschritte 1/5 × 10ⁿ passend zum Zoom; Langloch, Verrundung, Wandstärke, Eckradius relativ zur Teilgröße | 429d5f2 |
 | Ecken/Kanten eines Körpers nicht wählbar | Auswahlleiste Körper/Fläche/Kante/Ecke, Maße, Abstand zwischen zwei, Kante verrunden/fasen | 1459f58 |
 | Funktionen versteckt | Knopf „Alle“ + leere Befehlssuche zeigen alle Funktionen nach Bereichen; Hilfe-Artikel | 1459f58 |
+
+## Technik Phase 11c (Muster entlang Linie)
+
+- `PatternFeature.kind` `points`/`curve` mit `path` (Linienzug-Id). `patternOffsets()` in `rebuild.ts`: Punkte relativ zur Körpermitte (Duplikate und Mitte entfallen), Kurve gleichmäßig nach Bogenlänge ab dem Linienanfang (geschlossen: kein Doppel am Start). Fehlercode `pattern-path`.
+- OCC verschiebt Kopien um `[x, −y, 0]`. Befehle `pointPattern`/`curvePattern`, Knöpfe bei Mehrfachauswahl (Körper + freie Linie). Tests `pathPattern.test.ts`, E2E `path-pattern`.

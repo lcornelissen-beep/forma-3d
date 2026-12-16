@@ -117,7 +117,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     cuts,
     fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode, ...(f.edges === 'picked' ? { points: f.points ?? [] } : {}) })),
     shells: solid.shells.map((s) => ({ id: s.id, thickness: s.thickness })),
-    patterns: solid.patterns.map((p) => ({ id: p.id, kind: p.kind, count: p.count, dx: p.dx, dy: p.dy, cx: p.cx, cy: p.cy, angle: p.angle, axis: p.axis })),
+    patterns: solid.patterns.map((p) => ({ id: p.id, kind: p.kind, count: p.count, dx: p.dx, dy: p.dy, cx: p.cx, cy: p.cy, angle: p.angle, axis: p.axis, ...(p.offsets ? { offsets: p.offsets } : {}) })),
     ...(solid.holes?.length
       ? { holes: solid.holes.map((h) => ({ id: h.id, point: h.point, normal: h.normal, kind: h.kind, diameter: h.diameter, depth: h.depth, headDiameter: h.headDiameter, headDepth: h.headDepth, angle: h.angle })) }
       : {}),

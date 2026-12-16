@@ -50,7 +50,7 @@ export function validFeature(f: unknown): f is Feature {
   if (o.type === 'pattern')
     return (
       typeof o.target === 'string' &&
-      (o.kind === 'linear' || o.kind === 'circular' || o.kind === 'mirror') &&
+      (o.kind === 'linear' || o.kind === 'circular' || o.kind === 'mirror' || ((o.kind === 'points' || o.kind === 'curve') && typeof o.path === 'string')) &&
       [o.count, o.dx, o.dy, o.cx, o.cy, o.angle].every(isNum) &&
       (o.axis === 'x' || o.axis === 'y')
     );
