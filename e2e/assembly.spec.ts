@@ -93,6 +93,31 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   await page.getByTestId('part-place-reset').click();
   await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);
 
+  // face to face: lift the block, then lay its top face onto the base's top face → it flips over and sits on the base again
+  await page.getByTestId('part-move-z').fill('1');
+  await page.getByTestId('part-move-z').press('Enter');
+  await expect.poll(async () => (await size())[1]).toBeGreaterThan(before[1] + 0.99);
+  await page.getByRole('button', { name: 'Iso' }).click();
+  await page.waitForTimeout(700);
+  const [base, block] = await page.evaluate(() => (window as any).__forma.features().filter((f: any) => f.type === 'rect'));
+  await page.getByTestId('part-mate').click();
+  const top = await page.evaluate(([x, z]) => (window as any).__forma.project(x, 6, z), [block.x + block.w / 2, block.y + block.h / 2]);
+  await page.mouse.click(top.x, top.y);
+  const bc = { x: block.x + block.w / 2, y: block.y + block.h / 2 };
+  const corners = [[base.x + 0.3, base.y + 0.3], [base.x + base.w - 0.3, base.y + 0.3], [base.x + 0.3, base.y + base.h - 0.3], [base.x + base.w - 0.3, base.y + base.h - 0.3]];
+  const far = corners.sort((a, b) => Math.hypot(b[0] - bc.x, b[1] - bc.y) - Math.hypot(a[0] - bc.x, a[1] - bc.y))[0];
+  const onBase = await page.evaluate(([x, z]) => (window as any).__forma.project(x, 3, z), far);
+  await page.mouse.click(onBase.x, onBase.y);
+  await expect(page.getByText('liegt jetzt an')).toBeVisible();
+  const placed = await page.evaluate(() => (window as any).__forma.parts()[1]);
+  expect(Math.abs(placed.turn[0])).toBe(180);
+  await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await size())[1]).toBeGreaterThan(before[1] + 0.99);
+  await page.getByTestId('part-select-1').click();
+  await page.getByTestId('part-place-reset').click();
+  await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);
+
   // bill of materials: 6 × 4 × 3 m oak = 72 m³ → 50 400 kg; 2 × 2 × 2 m steel = 8 m³ → 62 800 kg each
   await page.getByTestId('show-bom').click();
   const bom = page.getByTestId('bom-dialog');

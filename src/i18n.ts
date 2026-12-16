@@ -484,7 +484,7 @@ const de = {
   'bom.csv': 'Als CSV speichern',
   'bom.note': 'Volumen exakt aus dem CAD-Kern, Masse aus der Dichte des Materials. Körper ohne Material haben keine Masse.',
   'help.parts': 'Bauteile, Stückliste, Explosionsansicht',
-  'help.partsText': 'Wähle einen oder mehrere Körper (Umschalt+Klick) und klicke links bei „Bauteile“ auf +. Gib dem Bauteil einen Namen und eine Menge. „Stückliste“ zeigt alle Bauteile mit Material, Volumen und Masse und speichert sie als CSV für Excel; auf der technischen Zeichnung erscheint sie über dem Schriftfeld. Der Regler „Explosion“ zieht die Bauteile auseinander.',
+  'help.partsText': 'Wähle einen oder mehrere Körper (Umschalt+Klick) und klicke links bei „Bauteile“ auf +. Gib dem Bauteil einen Namen und eine Menge. „Stückliste“ zeigt alle Bauteile mit Material, Volumen und Masse und speichert sie als CSV für Excel; auf der technischen Zeichnung erscheint sie über dem Schriftfeld. Der Regler „Explosion“ zieht die Bauteile auseinander. Ein Klick auf das Bauteil öffnet seine Lage: verschieben, um 90° drehen oder „Fläche an Fläche anlegen“ (erst eine Fläche des Bauteils, dann die Zielfläche anklicken, es dreht sich passend und liegt bündig an).',
   'help.search': 'Hilfe durchsuchen …',
   'help.noResults': 'Nichts gefunden. Versuche ein anderes Wort oder öffne die Befehle mit Strg+K.',
   'help.tryIt': 'Ausprobieren',
@@ -747,6 +747,12 @@ const de = {
   'measure.cage': 'Verschiebung',
   'subd.cageNote': 'Ziehe die Punkte des gestrichelten Käfigs, um die Form frei zu verformen (Umschalt = ohne Raster). Skizzen-Ecken und Höhe wirken weiter. STEP übernimmt die glatte Form als feines Flächennetz.',
   'subd.cageReset': 'Käfig zurücksetzen ({n} Punkte verschoben)',
+  'hint.mate.a': 'Klicke die Fläche des Bauteils an, die anliegen soll. Esc bricht ab.',
+  'hint.mate.b': 'Jetzt die Fläche anklicken, an die das Bauteil gelegt wird. Esc bricht ab.',
+  'parts.mate': 'Fläche an Fläche anlegen',
+  'parts.mate.pickOwn': 'Klicke zuerst eine Fläche dieses Bauteils an.',
+  'parts.mate.pickOther': 'Klicke jetzt eine Fläche eines anderen Körpers an.',
+  'parts.mate.done': '{name} liegt jetzt an. Seitlich kannst du es weiter verschieben.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1235,7 +1241,7 @@ const en: Record<MessageKey, string> = {
   'bom.csv': 'Save as CSV',
   'bom.note': 'Volumes come exactly from the CAD kernel, masses from the material density. Bodies without a material have no mass.',
   'help.parts': 'Parts, bill of materials, exploded view',
-  'help.partsText': 'Select one or more bodies (Shift+click) and click + under "Parts" on the left. Give the part a name and a quantity. "Bill of materials" lists all parts with material, volume and mass and saves them as CSV for Excel; the technical drawing shows it above the title block. The "Explode" slider pulls the parts apart.',
+  'help.partsText': 'Select one or more bodies (Shift+click) and click + under "Parts" on the left. Give the part a name and a quantity. "Bill of materials" lists all parts with material, volume and mass and saves them as CSV for Excel; the technical drawing shows it above the title block. The "Explode" slider pulls the parts apart. Clicking a part opens its placement: move it, turn it by 90° or "Place face to face" (click a face of the part, then the target face; it turns to fit and lies flush).',
   'help.search': 'Search help …',
   'help.noResults': 'Nothing found. Try another word or open the commands with Ctrl+K.',
   'help.tryIt': 'Try it',
@@ -1498,6 +1504,12 @@ const en: Record<MessageKey, string> = {
   'measure.cage': 'Offset',
   'subd.cageNote': 'Drag the points of the dashed cage to shape the body freely (Shift = no grid). Sketch corners and height still work. STEP carries the smooth shape as a fine face mesh.',
   'subd.cageReset': 'Reset cage ({n} points moved)',
+  'hint.mate.a': 'Click the face of the part that should touch. Esc cancels.',
+  'hint.mate.b': 'Now click the face the part should lie against. Esc cancels.',
+  'parts.mate': 'Place face to face',
+  'parts.mate.pickOwn': 'First click a face of this part.',
+  'parts.mate.pickOther': 'Now click a face of another body.',
+  'parts.mate.done': '{name} now touches. You can still slide it sideways.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

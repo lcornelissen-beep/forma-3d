@@ -31,6 +31,7 @@ import {
   escapeDraft,
   finishDraft,
   moveGripTo,
+  pickMateFace,
   moveCage,
   startCage,
   openContextMenu,
@@ -316,6 +317,8 @@ export class Viewport {
       },
       /** features of the document (tests) */
       features: () => getState().doc.features,
+      /** assembly parts (tests) */
+      parts: () => getState().doc.parts ?? [],
       /** size of all bodies together (tests) */
       modelSize: () => {
         const box = new THREE.Box3();
@@ -1437,7 +1440,7 @@ export class Viewport {
     this.setMouse(e);
     const s = getState();
     if (s.photo) return;
-    if (s.edgePick) return; // edges are toggled on pointer up, so dragging still orbits
+    if (s.edgePick || s.mate) return; // edges / faces are picked on pointer up, so dragging still orbits
 
     if (s.tool === 'select' && !s.draft) {
       const c = this.cageGrips.length ? this.cageGripAt(e) : -1;
@@ -1607,6 +1610,16 @@ export class Viewport {
   private onPointerUp = (e: PointerEvent) => {
     const s = getState();
     if (s.photo) return;
+    if (s.mate && e.button === 0 && this.downAt) {
+      const moved = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y);
+      this.downAt = null;
+      if (moved > 4) return; // that was orbiting
+      this.setMouse(e);
+      const hit = this.pick();
+      const body = hit?.kind === 'solid' ? bodyIdOf(s.doc, hit.id) : undefined;
+      if (hit && body) pickMateFace(body, hit.point.toArray() as [number, number, number], hit.normal.clone().normalize().toArray() as [number, number, number]);
+      return;
+    }
     if (s.edgePick) {
       if (e.button === 0 && this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5) {
         this.setMouse(e);

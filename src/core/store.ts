@@ -1,4 +1,5 @@
-import type { BomRow } from './bom';
+import { solidBox, type BomRow } from './bom';
+import { mateFlush } from './placement';
 import { trimAt } from './trim';
 import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
@@ -102,6 +103,8 @@ export interface AppState {
   explode: number;
   /** bill of materials shown in its dialog */
   bom: BomRow[] | null;
+  /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
+  mate: { partId: string; a: { point: [number, number, number]; normal: [number, number, number] } | null } | null;
   /** AI assistant side panel */
   assistantOpen: boolean;
   kernelPending: boolean;
@@ -181,6 +184,7 @@ export function createInitialState(): AppState {
     explode: 0,
     bom: null,
     assistantOpen: false,
+    mate: null,
     kernelPending: false,
   };
 }
@@ -1216,6 +1220,48 @@ export function addPart(): string | null {
   const part: Part = { id: newId('part'), name: t('parts.newName', { n }), bodies };
   commit({ ...doc, parts: [...parts, part] });
   return part.id;
+}
+
+/** Face-to-face contact: first pick a face of the part, then the face it should lie on. */
+export function startMate(partId: string) {
+  setState({ mate: { partId, a: null }, selection: [], tool: 'select', draft: null, hint: 'hint.mate.a' });
+}
+
+export function cancelMate() {
+  if (state.mate) setState({ mate: null, hint: null });
+}
+
+/** A face was clicked while placing (world point and outward normal of the placed body). */
+export function pickMateFace(bodyId: string, point: [number, number, number], normal: [number, number, number]) {
+  const m = state.mate;
+  const part = m && state.doc.parts?.find((p) => p.id === m.partId);
+  if (!m || !part) return;
+  const own = part.bodies.includes(bodyId);
+  if (!m.a) {
+    if (!own) return toast(t('parts.mate.pickOwn'), 'error');
+    setState({ mate: { ...m, a: { point, normal } }, hint: 'hint.mate.b' });
+    return;
+  }
+  if (own) return toast(t('parts.mate.pickOther'), 'error');
+  const placed = rebuild(state.doc).solids.find((s) => part.bodies.includes(s.id));
+  const center = placed?.place?.center ?? partCenter(part.bodies);
+  const r = mateFlush({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center }, m.a.point, m.a.normal, point, normal);
+  commit({ ...state.doc, parts: (state.doc.parts ?? []).map((p) => (p.id === part.id ? { ...p, ...r } : p)) }, { mate: null, hint: null });
+  toast(t('parts.mate.done', { name: part.name }));
+}
+
+function partCenter(bodies: string[]): [number, number, number] {
+  const list = rebuild(state.doc).solids.filter((s) => bodies.includes(s.id));
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const s of list) {
+    const b = solidBox(s);
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], b.min[k]);
+      max[k] = Math.max(max[k], b.max[k]);
+    }
+  }
+  return [0, 1, 2].map((k) => (min[k] + max[k]) / 2) as [number, number, number];
 }
 
 export function updatePart(id: string, patch: Partial<Part>) {

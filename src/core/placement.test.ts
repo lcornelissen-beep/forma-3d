@@ -37,3 +37,33 @@ describe('assembly placement', () => {
     expect(solids.find((s) => s.id === 'p2')!.place).toBeUndefined();
   });
 });
+
+describe('face-to-face contact', () => {
+  it('turns and moves a part so its face lies on the target face', async () => {
+    const { mateFlush, placementMatrix: pm, eulerMatrix, matrixEuler } = await import('./placement');
+    // Euler round trip
+    for (const t of [[30, -45, 60], [0, 90, 0], [180, 0, 0], [-90, 0, 90]] as [number, number, number][]) {
+      const back = matrixEuler(eulerMatrix(t));
+      const a = eulerMatrix(t).flat();
+      eulerMatrix(back).flat().forEach((v, i) => expect(v).toBeCloseTo(a[i], 9));
+    }
+    // a 1 m cube centred at (5, 0.5, 0): put its side face x+ (point (5.5, 0.5, 0)) onto the top of a table at y = 2
+    const p = { move: [0, 0, 0] as [number, number, number], turn: [0, 0, 0] as [number, number, number], center: [5, 0.5, 0] as [number, number, number] };
+    const r = mateFlush(p, [5.5, 0.5, 0], [1, 0, 0], [0, 2, 0], [0, 1, 0]);
+    const m = pm({ ...p, ...r });
+    const face = applyToPoint(m, 5.5, 0.5, 0);
+    expect(face[1]).toBeCloseTo(2, 9);
+    // the face normal now points down
+    const n = [m[0], m[1], m[2]];
+    expect(n[1]).toBeCloseTo(-1, 9);
+    // the cube centre sits half a metre above the table
+    expect(applyToPoint(m, 5, 0.5, 0)[1]).toBeCloseTo(2.5, 9);
+    // already facing: only moves
+    const r2 = mateFlush(p, [5, 0, 0], [0, -1, 0], [0, 3, 0], [0, 1, 0]);
+    expect(r2.turn).toEqual([0, 0, 0]);
+    expect(r2.move).toEqual([0, 3, 0]);
+    // same direction: half turn
+    const r3 = mateFlush(p, [5, 1, 0], [0, 1, 0], [0, 3, 0], [0, 1, 0]);
+    expect(applyToPoint(pm({ ...p, ...r3 }), 5, 1, 0)[1]).toBeCloseTo(3, 9);
+  });
+});

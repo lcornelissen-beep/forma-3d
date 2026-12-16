@@ -9,7 +9,7 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
+import { startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -1154,7 +1154,10 @@ function PartPlacement({ part, onClose }: { part: Part; onClose: () => void }) {
           <button className="chip" onClick={() => setTurn(a.w, turn[a.w] + 90)} data-testid={`part-turn-${a.label.toLowerCase()}-plus`}>+90°</button>
         </div>
       ))}
-      <button className="chip" onClick={() => updatePart(part.id, { move: undefined, turn: undefined })} data-testid="part-place-reset">{t('parts.placeReset')}</button>
+      <div className="chips">
+        <button className="chip" onClick={() => startMate(part.id)} data-testid="part-mate">{t('parts.mate')}</button>
+        <button className="chip" onClick={() => updatePart(part.id, { move: undefined, turn: undefined })} data-testid="part-place-reset">{t('parts.placeReset')}</button>
+      </div>
     </div>
   );
 }

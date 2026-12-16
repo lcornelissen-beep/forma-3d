@@ -340,6 +340,7 @@ function useShortcuts() {
       }
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
+        if (s.mate) return setState({ mate: null, hint: null });
         if (inField) return;
         if (s.photo) return setPhoto(false);
         if (s.edgePick) return setState({ edgePick: null });
