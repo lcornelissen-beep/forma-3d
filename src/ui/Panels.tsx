@@ -3,7 +3,7 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
-import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
+import { type Part, DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
@@ -1102,11 +1102,62 @@ function VariablesSection() {
   );
 }
 
+/**
+ * Where a part sits in the assembly. Shown like the rest of FORMA: X and Y in the plan, Z up
+ * (world: x, z, y). Turning happens around the part's own centre.
+ */
+function PartPlacement({ part, onClose }: { part: Part; onClose: () => void }) {
+  const t = useT();
+  const move = part.move ?? [0, 0, 0];
+  const turn = part.turn ?? [0, 0, 0];
+  // UI axis → world index: X → x (0), Y → z (2), Z → y (1)
+  const axes: { label: string; w: 0 | 1 | 2 }[] = [
+    { label: 'X', w: 0 },
+    { label: 'Y', w: 2 },
+    { label: 'Z', w: 1 },
+  ];
+  const setMove = (w: number, v: number) => {
+    const m = [...move] as [number, number, number];
+    m[w] = v;
+    updatePart(part.id, { move: m });
+  };
+  const setTurn = (w: number, v: number) => {
+    const r = [...turn] as [number, number, number];
+    r[w] = ((((v + 180) % 360) + 360) % 360) - 180;
+    updatePart(part.id, { turn: r });
+  };
+  return (
+    <div className="part-place" data-testid="part-place">
+      <div className="quick-head">
+        <strong>{t('parts.place', { name: part.name })}</strong>
+        <button className="icon-btn" aria-label={t('quick.close')} onClick={onClose}>×</button>
+      </div>
+      {axes.map((a) => (
+        <LengthField key={a.label} label={t('parts.move', { a: a.label })} value={move[a.w]} onCommit={(v) => setMove(a.w, v)} testId={`part-move-${a.label.toLowerCase()}`} />
+      ))}
+      {axes.map((a) => (
+        <div key={a.label} className="part-turn">
+          <span>{t('parts.turn', { a: a.label })}</span>
+          <button className="chip" onClick={() => setTurn(a.w, turn[a.w] - 90)} data-testid={`part-turn-${a.label.toLowerCase()}-minus`}>−90°</button>
+          <VarInput testId={`part-turn-${a.label.toLowerCase()}`} label={t('parts.turn', { a: a.label })} value={String(Math.round(turn[a.w] * 100) / 100)} onCommit={(v) => {
+            const n = Number(v.replace(',', '.').replace('°', ''));
+            if (Number.isFinite(n)) setTurn(a.w, n);
+          }} />
+          <button className="chip" onClick={() => setTurn(a.w, turn[a.w] + 90)} data-testid={`part-turn-${a.label.toLowerCase()}-plus`}>+90°</button>
+        </div>
+      ))}
+      <button className="chip" onClick={() => updatePart(part.id, { move: undefined, turn: undefined })} data-testid="part-place-reset">{t('parts.placeReset')}</button>
+    </div>
+  );
+}
+
 function PartsSection() {
   const t = useT();
   const doc = useStore((s) => s.doc);
   const explode = useStore((s) => s.explode);
   const parts = useMemo(() => liveParts(doc, rebuild(doc).solids), [doc]);
+  const [placing, setPlacing] = useState<string | null>(null);
+  const placed = parts.find((p) => p.id === placing);
   return (
     <section className="vars" data-testid="parts">
       <h3>
@@ -1116,7 +1167,7 @@ function PartsSection() {
       {!parts.length && <p className="muted small">{t('parts.empty')}</p>}
       {parts.map((p, i) => (
         <div key={p.id} className="part-row" title={t('parts.bodies', { n: p.bodies.length })}>
-          <button className="ghost view-go" onClick={() => setState({ selection: p.bodies })} title={t('parts.bodies', { n: p.bodies.length })} data-testid={`part-select-${i}`}>{i + 1}</button>
+          <button className="ghost view-go" onClick={() => { setState({ selection: p.bodies }); setPlacing(p.id); }} title={t('parts.bodies', { n: p.bodies.length })} data-testid={`part-select-${i}`}>{i + 1}</button>
           <VarInput testId={`part-name-${i}`} label={t('vars.name')} value={p.name} onCommit={(name) => updatePart(p.id, { name })} />
           <VarInput testId={`part-qty-${i}`} label={t('parts.qty')} value={String(p.qty ?? 1)} onCommit={(v) => {
             const n = Math.round(Number(v.replace(',', '.')));
@@ -1125,6 +1176,7 @@ function PartsSection() {
           <button className="icon-btn ghost small" onClick={() => removePart(p.id)} title={t('history.delete')} aria-label={t('history.delete')}><Icon.trash /></button>
         </div>
       ))}
+      {placed && <PartPlacement part={placed} onClose={() => setPlacing(null)} />}
       {parts.length > 0 && (
         <>
           {parts.length > 1 && (

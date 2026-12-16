@@ -382,6 +382,10 @@ export interface Part {
   bodies: string[];
   /** how many of this part the product needs (bill of materials) */
   qty?: number;
+  /** placement in the assembly: moved by (x, y, z) m … */
+  move?: [number, number, number];
+  /** … and turned by (x, y, z) degrees around its own centre */
+  turn?: [number, number, number];
 }
 
 export interface FormaDocument {

@@ -663,6 +663,10 @@ const de = {
   'pdf.done': '{n} Wände aus dem Grundriss erzeugt.',
   'help.pdf': 'Grundriss-PDF vom Architekten importieren',
   'help.pdfText': 'Im Bereich Architektur öffnet „PDF“ in der Geschoss-Liste (oder der Befehl „Grundriss als PDF importieren“) einen Plan aus einem CAD-Programm. FORMA sucht Linienpaare im Abstand einer Wandstärke und zeigt die erkannten Wände rot über dem Plan. Stelle den Maßstab ein (steht er auf dem Plan, wird er übernommen), dann erzeugt „3D-Haus erzeugen“ alle Wände in einem Schritt. Gescannte Pläne gehen noch nicht.',
+  'parts.place': 'Lage von {name}',
+  'parts.move': 'Verschieben {a}',
+  'parts.turn': 'Drehen um {a} (°)',
+  'parts.placeReset': 'Lage zurücksetzen',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1330,6 +1334,10 @@ const en: Record<MessageKey, string> = {
   'pdf.done': '{n} walls created from the floor plan.',
   'help.pdf': "Import an architect's floor plan PDF",
   'help.pdfText': 'In the Architecture area, "PDF" in the storey list (or the command "Import a floor plan PDF") opens a plan from a CAD program. FORMA looks for pairs of lines one wall thickness apart and shows the detected walls in red on top of the plan. Set the scale (taken from the plan when it is printed on it), then "Build 3D house" creates all walls in one step. Scanned plans do not work yet.',
+  'parts.place': 'Placement of {name}',
+  'parts.move': 'Move {a}',
+  'parts.turn': 'Turn about {a} (°)',
+  'parts.placeReset': 'Reset placement',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

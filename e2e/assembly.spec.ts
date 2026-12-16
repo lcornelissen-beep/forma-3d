@@ -82,6 +82,17 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   await page.getByTestId('explode').fill('0');
   await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);
 
+  // placement: lift part 2 by 1 m and turn it 90° about Z → the model gets 1 m taller; reset puts it back
+  await page.getByTestId('part-select-1').click();
+  await expect(page.getByTestId('part-place')).toContainText('Lage von Bauteil 2');
+  await page.getByTestId('part-move-z').fill('1');
+  await page.getByTestId('part-move-z').press('Enter');
+  await expect.poll(async () => (await size())[1]).toBeGreaterThan(before[1] + 0.99);
+  await page.getByTestId('part-turn-z-plus').click();
+  await expect(page.getByTestId('part-turn-z')).toHaveValue('90');
+  await page.getByTestId('part-place-reset').click();
+  await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);
+
   // bill of materials: 6 × 4 × 3 m oak = 72 m³ → 50 400 kg; 2 × 2 × 2 m steel = 8 m³ → 62 800 kg each
   await page.getByTestId('show-bom').click();
   const bom = page.getByTestId('bom-dialog');

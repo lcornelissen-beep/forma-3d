@@ -283,3 +283,6 @@ input.has-formula { border-color: var(--accent); }
 .pdf-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0 var(--space-2); }
 .pdf-controls label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-s); color: var(--text-muted); }
 .pdf-controls select, .pdf-controls input { height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-solid); color: var(--text); font-size: var(--text-s); width: 90px; }
+.part-place { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-m); }
+.part-turn { display: grid; grid-template-columns: 1fr auto 56px auto; gap: var(--space-1); align-items: center; font-size: var(--text-xs); color: var(--text-muted); }
+.part-turn input { min-width: 0; width: 100%; font-size: var(--text-xs); padding: 2px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); text-align: right; }

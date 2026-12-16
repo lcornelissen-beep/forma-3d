@@ -9,6 +9,7 @@ import { bodySpec } from '../kernel/spec';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { subdMeshData } from '../core/subd';
 import { meshesToStl } from '../io/stl';
+import { placeMesh, placementMatrix } from '../core/placement';
 import { buildSheet } from '../io/drawing';
 import { bomCsv, bomRows, liveParts, type BomRow } from '../core/bom';
 import type { SolidShape } from '../core/rebuild';
@@ -109,12 +110,16 @@ async function exportCad(format: 'step' | 'stl') {
     try {
       const meshes = [];
       for (const s of solids) {
-        if (s.subd && !needsKernel(s)) meshes.push(subdMeshData(s.outline, s.y0, s.y1, s.subd));
+        let mesh = null;
+        if (s.subd && !needsKernel(s)) mesh = subdMeshData(s.outline, s.y0, s.y1, s.subd);
         else {
           const spec = bodySpec(doc, s);
           const res = spec ? await kernel.meshNow(spec) : null;
-          if (res?.mesh) meshes.push(res.mesh);
+          if (res?.mesh) mesh = { ...res.mesh, positions: res.mesh.positions.slice(), normals: res.mesh.normals.slice() };
         }
+        if (!mesh) continue;
+        if (s.place) placeMesh(placementMatrix(s.place), mesh.positions, mesh.normals);
+        meshes.push(mesh);
       }
       const name = `${fileBase()}.stl`;
       download(meshesToStl(meshes), name, 'model/stl');

@@ -73,7 +73,7 @@ export function bomCsv(rows: BomRow[], lang: 'de' | 'en', materialName: (id: str
 }
 
 /** Box of a body in world coordinates (x, y up, z = plan y). */
-function solidBox(s: SolidShape) {
+export function solidBox(s: SolidShape) {
   const xs = s.outline.map((p) => p.x);
   const zs = s.outline.map((p) => p.y);
   return { min: [Math.min(...xs), s.y0, Math.min(...zs)], max: [Math.max(...xs), s.y1, Math.max(...zs)] };

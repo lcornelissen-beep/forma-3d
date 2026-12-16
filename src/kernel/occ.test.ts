@@ -353,4 +353,29 @@ describe('single picked edges', () => {
     expect(rs.errors).toEqual([]);
     expect(volume(rs.mesh!)).toBeCloseTo(24 - Math.PI * 0.01 * 3, 2);
   });
+
+  it('exports a moved and turned assembly part where the assembly puts it', async () => {
+    const d = plate();
+    // 4 × 3 × 2 m box, turned 90° about the vertical, lifted 1 m
+    d.parts = [{ id: 'a', name: 'A', bodies: ['p'], move: [0, 1, 0], turn: [0, 90, 0] }];
+    const stl = new DataView(await exportBodies(replicad, allBodySpecs(d), 'stl'));
+    const n = stl.getUint32(80, true);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let t = 0; t < n; t++)
+      for (let v = 0; v < 3; v++)
+        for (let k = 0; k < 3; k++) {
+          const x = stl.getFloat32(84 + t * 50 + 12 + v * 12 + k * 4, true);
+          min[k] = Math.min(min[k], x);
+          max[k] = Math.max(max[k], x);
+        }
+    // OCC/STL axes in mm: x, y (= −plan y), z up. After 90° the footprint is 3 × 4 m, height 1…3 m
+    expect(Math.round(max[0] - min[0])).toBe(3000);
+    expect(Math.round(max[1] - min[1])).toBe(4000);
+    expect(Math.round(min[2])).toBe(1000);
+    expect(Math.round(max[2])).toBe(3000);
+    // the centre stays at (2, 1.5) in plan
+    expect(Math.round((min[0] + max[0]) / 2)).toBe(2000);
+    expect(Math.round((min[1] + max[1]) / 2)).toBe(-1500);
+  }, 60000);
 });

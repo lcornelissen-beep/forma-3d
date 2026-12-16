@@ -7,6 +7,7 @@ import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './mat
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { explodeOffsets } from '../core/bom';
+import { placementMatrix } from '../core/placement';
 import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -771,6 +772,11 @@ export class Viewport {
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
       if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
+      if (solid.place) {
+        // assembly part moved/turned: the whole body moves, its shape stays
+        const m = new THREE.Matrix4().fromArray(placementMatrix(solid.place));
+        for (const o of objs) o.applyMatrix4(m);
+      }
       const off = exploded.get(solid.id);
       if (off) for (const o of objs) o.position.add(new THREE.Vector3(...off));
       if (s.zebra)

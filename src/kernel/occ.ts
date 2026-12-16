@@ -266,9 +266,21 @@ export function buildBody(r: R, spec: BodySpec): BodyResult {
   }
 }
 
+/** The body where the assembly puts it: turn about the part centre (z, then y, then x), then move. World → OCC is (x, −z, y). */
+function placed(r: R, spec: BodySpec): Shape {
+  let shape = buildShape(r, spec).shape;
+  const p = spec.place;
+  if (!p) return shape;
+  const c: [number, number, number] = [p.center[0], -p.center[2], p.center[1]];
+  if (p.turn[2]) shape = shape.rotate(p.turn[2], c, [0, -1, 0]) as Shape;
+  if (p.turn[1]) shape = shape.rotate(p.turn[1], c, [0, 0, 1]) as Shape;
+  if (p.turn[0]) shape = shape.rotate(p.turn[0], c, [1, 0, 0]) as Shape;
+  return shape.translate([p.move[0], -p.move[2], p.move[1]]) as Shape;
+}
+
 /** STEP (text) or binary STL of all bodies. Units: meters in FORMA → millimeters in the file. */
 export async function exportBodies(r: R, specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
-  const shapes = specs.map((s) => buildShape(r, s).shape.scale(1000, [0, 0, 0]) as Shape);
+  const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);
   if (!shapes.length) throw new Error('empty');
   const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
   const blob = format === 'step' ? compound.blobSTEP() : compound.blobSTL({ binary: true, tolerance: 0.05, angularTolerance: 0.1 }) // mm;
@@ -295,7 +307,7 @@ const PROJECTION: Record<Exclude<DrawingViewName, 'iso'>, string> = { front: 'fr
 
 /** Hidden-line projections of all bodies (OpenCascade HLR) for technical drawings. */
 export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] = ['front', 'top', 'left', 'iso']): ProjectedView[] {
-  const shapes = specs.map((s) => buildShape(r, s).shape.scale(1000, [0, 0, 0]) as Shape);
+  const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);
   if (!shapes.length) return [];
   const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
   const flat = (p: string[] | string[][]) => (p as (string | string[])[]).flat();

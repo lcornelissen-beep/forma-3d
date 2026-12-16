@@ -1,3 +1,5 @@
+import { isPlaced, type Placement, type V3 } from './placement';
+import { solidBox } from './bom';
 import { elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
@@ -81,6 +83,8 @@ export interface SolidShape {
   loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[] };
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
+  /** assembly part moved/turned (display, STEP/STL, drawings) */
+  place?: Placement;
 }
 
 export type RebuildErrorCode =
@@ -490,7 +494,29 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     bodies.set(solid.id, solid);
   }
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
+  placeParts(doc, res.solids);
   return res;
+}
+
+/** Assembly parts that were moved or turned: every body of the part gets the same placement. */
+function placeParts(doc: FormaDocument, solids: SolidShape[]) {
+  const byId = new Map(solids.map((s) => [s.id, s]));
+  for (const p of doc.parts ?? []) {
+    if (!isPlaced(p.move, p.turn)) continue;
+    const list = p.bodies.map((b) => byId.get(b)).filter((s): s is SolidShape => !!s);
+    if (!list.length) continue;
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const s of list) {
+      const b = solidBox(s);
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], b.min[k]);
+        max[k] = Math.max(max[k], b.max[k]);
+      }
+    }
+    const center = [0, 1, 2].map((k) => (min[k] + max[k]) / 2) as V3;
+    for (const s of list) s.place = { move: p.move ?? [0, 0, 0], turn: p.turn ?? [0, 0, 0], center };
+  }
 }
 
 function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {

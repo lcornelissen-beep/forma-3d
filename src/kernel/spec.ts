@@ -42,6 +42,8 @@ export interface BodySpec {
   patterns: PatternSpec[];
   booleans: BooleanSpec[];
   holes?: HoleSpec[];
+  /** assembly placement: only used for STEP/STL and drawings (the viewport moves the mesh itself) */
+  place?: import('../core/placement').Placement;
 }
 
 export type HoleSpec = Omit<import('../core/model').HoleFeature, 'type' | 'name' | 'target' | 'params' | 'thread'>;
@@ -110,6 +112,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
       const body = bodySpec(doc, b.tool);
       return body ? [{ id: b.feature.id, op: b.feature.op, body }] : [];
     }),
+    ...(solid.place ? { place: solid.place } : {}),
   };
 }
 
@@ -126,5 +129,6 @@ export function allBodySpecs(doc: FormaDocument): BodySpec[] {
 }
 
 export function specKey(spec: BodySpec): string {
-  return JSON.stringify(spec);
+  // moving a part does not change its shape: same mesh, no new kernel run
+  return JSON.stringify({ ...spec, place: undefined });
 }
