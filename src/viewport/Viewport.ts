@@ -13,7 +13,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, elevationOf, findFeature, isSketch, layerState, pushPullFor, storeysOf, type Vec2 } from '../core/model';
+import { MIN_SIZE, elevationOf, faceAt, faceNormal, faceToWorld, findFeature, isSketch, layerState, pushPullFor, sameFace, storeysOf, worldToFace, type SketchFace, type Vec2 } from '../core/model';
 import { dimensionsFor, type Dimension } from '../core/dimensions';
 import { formatLength } from '../core/units';
 import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
@@ -122,15 +122,17 @@ export class Viewport {
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private hover: Hit | null = null;
   private downAt: { x: number; y: number } | null = null;
-  private pp: { anchor: THREE.Vector3; axis: THREE.Vector3; baseTop: number } | null = null;
+  private pp: { anchor: THREE.Vector3; axis: THREE.Vector3; baseTop: number; onFace?: boolean } | null = null;
   private lastSnap: PlanSnap | null = null;
   private lineMaterials: LineMaterial[] = [];
   private guide: THREE.Line;
   private gripGroup = new THREE.Group();
-  private grips: { featureId: string; index: number; p: Vec2; elevation: number }[] = [];
+  private grips: { featureId: string; index: number; p: Vec2; elevation: number; face?: SketchFace }[] = [];
   private hoverGrip = -1;
   /** world Y of the plane the drawing tools work on (0 = ground, or a top face) */
   private planeY = 0;
+  /** drawing on a side face of a body instead of a horizontal plane */
+  private face: SketchFace | null = null;
   private dimLayer: HTMLDivElement;
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
@@ -421,10 +423,19 @@ export class Viewport {
     return tool === 'rect' || tool === 'line' || tool === 'circle' || tool === 'stair';
   }
 
-  private fatLine(points: Vec2[], closed: boolean, color: number, width: number, y = 0.003) {
+  /** World point of a sketch point: on the current side face, or in plan at the current drawing height. */
+  private wp(p: Vec2, off = 0, face: SketchFace | null = this.face): THREE.Vector3 {
+    if (face) {
+      const w = faceToWorld(face, p, off);
+      return new THREE.Vector3(w.x, w.y, w.z);
+    }
+    return new THREE.Vector3(p.x, this.planeY + off, p.y);
+  }
+
+  private fatLine(points: Vec2[], closed: boolean, color: number, width: number, y = 0.003, face?: SketchFace) {
     const pts = closed ? [...points, points[0]] : points;
     const geo = new LineGeometry();
-    geo.setPositions(pts.flatMap((p) => [p.x, y, p.y]));
+    geo.setPositions(pts.flatMap((p) => (face ? this.wp(p, y, face).toArray() : [p.x, y, p.y])));
     const mat = new LineMaterial({ color, linewidth: width, worldUnits: false });
     const size = this.renderer.getSize(new THREE.Vector2());
     mat.resolution.set(size.x, size.y);
@@ -682,17 +693,28 @@ export class Viewport {
       const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
       const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id) };
       if (sk.fillable) {
-        const shape = new THREE.Shape(sk.points.map((q) => new THREE.Vector2(q.x, -q.y)));
+        const shape = new THREE.Shape(sk.points.map((q) => new THREE.Vector2(q.x, sk.face ? q.y : -q.y)));
         const fill = new THREE.Mesh(
           new THREE.ShapeGeometry(shape, 24),
           new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isSel ? 0.4 : isHover ? 0.32 : 0.14, side: THREE.DoubleSide, depthWrite: false }),
         );
-        fill.rotation.x = -Math.PI / 2;
-        fill.position.y = sk.elevation + 0.002;
+        if (sk.face) {
+          // face coordinates: x along u, y up, z along the outward normal
+          const f = sk.face;
+          const n = faceNormal(f);
+          const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(f.u.x, 0, f.u.y), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, 0, n.y));
+          m.setPosition(f.origin.x + n.x * 0.002, 0, f.origin.y + n.y * 0.002);
+          fill.geometry.applyMatrix4(m);
+        } else {
+          fill.rotation.x = -Math.PI / 2;
+          fill.position.y = sk.elevation + 0.002;
+        }
         fill.userData = ud;
         this.model.add(fill);
       }
-      const line = this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + 0.003);
+      const line = sk.face
+        ? this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, 0.003, sk.face)
+        : this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + 0.003);
       line.userData = ud;
       this.model.add(line);
     }
@@ -703,8 +725,14 @@ export class Viewport {
     if (s.draft?.kind === 'polyline') {
       for (const v of s.draft.points) {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: p.accent, depthTest: false }));
-        dot.rotation.x = -Math.PI / 2;
-        dot.position.set(v.x, (s.draft.elevation ?? 0) + 0.004, v.y);
+        if (s.draft.face) {
+          const n = faceNormal(s.draft.face);
+          dot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(n.x, 0, n.y));
+          dot.position.copy(this.wp(v, 0.004, s.draft.face));
+        } else {
+          dot.rotation.x = -Math.PI / 2;
+          dot.position.set(v.x, (s.draft.elevation ?? 0) + 0.004, v.y);
+        }
         dot.renderOrder = 5;
         this.model.add(dot);
       }
@@ -721,11 +749,12 @@ export class Viewport {
     if (!isSketch(sketch)) return;
     const e = elevationOf(sketch);
     gripsOf(sketch).forEach((q, index) => {
-      this.grips.push({ featureId: sketch.id, index, p: q, elevation: e });
+      this.grips.push({ featureId: sketch.id, index, p: q, elevation: e, ...(sketch.face ? { face: sketch.face } : {}) });
       const active = index === this.hoverGrip || (s.draft?.kind === 'grip' && s.draft.index === index);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : p.accent, depthTest: false, sizeAttenuation: false }));
       sprite.scale.setScalar(active ? 0.018 : 0.013);
-      sprite.position.set(q.x, e + 0.01, q.y);
+      if (sketch.face) sprite.position.copy(this.wp(q, 0.01, sketch.face));
+      else sprite.position.set(q.x, e + 0.01, q.y);
       sprite.renderOrder = 20;
       this.gripGroup.add(sprite);
     });
@@ -779,7 +808,7 @@ export class Viewport {
 
   private positionDims() {
     for (const { d, el } of this.dims) {
-      const p = this.toScreen(new THREE.Vector3(d.at.x, d.y, d.at.y));
+      const p = this.toScreen(d.face ? this.wp(d.at, d.off ?? 0, d.face) : new THREE.Vector3(d.at.x, d.y, d.at.y));
       el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     }
   }
@@ -790,7 +819,7 @@ export class Viewport {
     let best = -1;
     let bestD = 10;
     this.grips.forEach((g, i) => {
-      const sp = this.toScreen(new THREE.Vector3(g.p.x, g.elevation, g.p.y));
+      const sp = this.toScreen(g.face ? this.wp(g.p, 0, g.face) : new THREE.Vector3(g.p.x, g.elevation, g.p.y));
       const d = Math.hypot(sp.x - (e.clientX - r.left), sp.y - (e.clientY - r.top));
       if (d < bestD) {
         bestD = d;
@@ -897,22 +926,32 @@ export class Viewport {
    * origin > axis inference from `from` > grid. Shift disables snapping.
    */
   private snapPlan(e: PointerEvent, from: Vec2 | null): PlanSnap | null {
-    const pt = new THREE.Vector3();
+    const hitPt = new THREE.Vector3();
     const y0 = this.planeY;
-    this.ground.constant = -y0;
-    if (!this.raycaster.ray.intersectPlane(this.ground, pt)) return null;
+    const face = this.face;
+    if (face) {
+      const n = faceNormal(face);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(n.x, 0, n.y), this.wp({ x: 0, y: 0 }, 0, face));
+      if (!this.raycaster.ray.intersectPlane(plane, hitPt)) return null;
+    } else {
+      this.ground.constant = -y0;
+      if (!this.raycaster.ray.intersectPlane(this.ground, hitPt)) return null;
+    }
+    // pt: x/z = sketch coordinates (plan, or along the face / height)
+    const local = face ? worldToFace(face, hitPt) : { x: hitPt.x, y: hitPt.z };
+    const pt = { x: local.x, z: local.y };
     if (e.shiftKey) return { x: pt.x, y: pt.z, label: 'snap.free' };
     const r = this.renderer.domElement.getBoundingClientRect();
     const mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
     const pxDist = (q: Vec2) => {
-      const sp = this.toScreen(new THREE.Vector3(q.x, y0, q.y));
+      const sp = this.toScreen(this.wp(q));
       return Math.hypot(sp.x - mouse.x, sp.y - mouse.y);
     };
     const s = getState();
     const candidates: { p: Vec2; kind: string }[] = [];
     if (s.draft?.kind === 'polyline' && s.draft.points.length >= 3) candidates.push({ p: s.draft.points[0], kind: 'start' });
-    candidates.push(...snapPoints(s.doc).filter((c) => Math.abs(c.elevation - y0) < 1e-6));
-    if (Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
+    candidates.push(...snapPoints(s.doc).filter((c) => (face ? sameFace(c.face, face) : !c.face && Math.abs(c.elevation - y0) < 1e-6)));
+    if (!face && Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
     let best: { p: Vec2; kind: string; d: number } | null = null;
     for (const c of candidates) {
       const d = pxDist(c.p);
@@ -933,12 +972,17 @@ export class Viewport {
 
   private showSnap(p: PlanSnap, from: Vec2 | null) {
     this.snapMarker.visible = true;
-    const y = this.planeY;
-    this.snapMarker.position.set(p.x, y + 0.003, p.y);
+    if (this.face) {
+      const n = faceNormal(this.face);
+      this.snapMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(n.x, 0, n.y));
+    } else this.snapMarker.rotation.set(-Math.PI / 2, 0, 0);
+    this.snapMarker.position.copy(this.wp(p, 0.003));
     if (from && p.axis) {
       const pos = this.guide.geometry.attributes.position as THREE.BufferAttribute;
-      pos.setXYZ(0, from.x, y + 0.004, from.y);
-      pos.setXYZ(1, p.x, y + 0.004, p.y);
+      const a = this.wp(from, 0.004);
+      const b = this.wp(p, 0.004);
+      pos.setXYZ(0, a.x, a.y, a.z);
+      pos.setXYZ(1, b.x, b.y, b.z);
       pos.needsUpdate = true;
       this.guide.computeLineDistances();
       (this.guide.material as THREE.LineDashedMaterial).color.set(p.axis === 'x' ? 0xe5484d : 0x3e9bff);
@@ -948,15 +992,39 @@ export class Viewport {
 
   // ---------- pointer handlers ----------
 
-  /** Plane for drawing: the draft's plane, else the top face under the mouse, else the ground. */
-  private drawPlane(s: AppState): number {
+  /**
+   * Plane for drawing: the draft's plane, else the face under the mouse (top face → horizontal plane at its
+   * height, side face → vertical plane on it), else the ground of the active storey. Sets planeY and face.
+   */
+  private setDrawPlane(s: AppState) {
+    this.face = null;
+    this.planeY = this.drawPlaneY(s);
+  }
+
+  private drawPlaneY(s: AppState): number {
     const d = s.draft;
-    if (d && (d.kind === 'rect' || d.kind === 'polyline' || d.kind === 'circle')) return d.elevation ?? 0;
+    if (d && (d.kind === 'rect' || d.kind === 'polyline' || d.kind === 'circle')) {
+      this.face = d.face ?? null;
+      return d.elevation ?? 0;
+    }
     if ((s.tool === 'line' && s.wallMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
     const hit = this.pick();
     if (hit?.kind === 'solid' && hit.face === 'y+') return hit.point.y;
+    if (hit?.kind === 'solid' && Math.abs(hit.normal.y) < 0.1) {
+      // side face of a body (walls too): sketch on it, push into it to cut a pocket
+      const f = findFeature(s.doc, hit.profileId);
+      const face = faceAt(hit.point, hit.normal, hit.id);
+      if (face && !(isSketch(f) && f.face && sameFace(f.face, face))) {
+        this.face = face;
+        return 0;
+      }
+    }
     if (hit?.kind === 'sketch') {
       const f = findFeature(s.doc, hit.profileId);
+      if (isSketch(f) && f.face) {
+        this.face = f.face;
+        return 0;
+      }
       if (isSketch(f)) return elevationOf(f);
     }
     return activeElevation(s);
@@ -984,7 +1052,7 @@ export class Viewport {
     }
 
     if (this.isDrawingTool(s.tool)) {
-      this.planeY = this.drawPlane(s);
+      this.setDrawPlane(s);
       const from = this.drawFrom(s);
       const p = this.snapPlan(e, from);
       if (!p) return;
@@ -1014,7 +1082,7 @@ export class Viewport {
         delta = snapTo(t, step);
         label = 'snap.grid';
         const face = s.draft.face;
-        if (face === 'sketch' || face === 'y+' || face === 'y-') {
+        if (!this.pp.onFace && (face === 'sketch' || face === 'y+' || face === 'y-')) {
           // Match the height of other solids (inference like in SketchUp)
           const sign = face === 'y-' ? -1 : 1;
           const newTop = this.pp.baseTop + sign * t;
@@ -1093,6 +1161,7 @@ export class Viewport {
       if (g >= 0) {
         const grip = this.grips[g];
         this.planeY = grip.elevation;
+        this.face = grip.face ?? null;
         this.controls.enabled = false;
         this.renderer.domElement.setPointerCapture(e.pointerId);
         startGrip(grip.featureId, grip.index, grip.p);
@@ -1101,8 +1170,9 @@ export class Viewport {
     }
 
     if (this.isDrawingTool(s.tool)) {
-      this.planeY = this.drawPlane(s);
-      const elevation = this.planeY > 1e-9 || this.planeY < -1e-9 ? this.planeY : undefined;
+      this.setDrawPlane(s);
+      const face = this.face ?? undefined;
+      const elevation = !face && (this.planeY > 1e-9 || this.planeY < -1e-9) ? this.planeY : undefined;
       const p = this.snapPlan(e, this.drawFrom(s)) ?? this.lastSnap;
       if (!p) return;
       const pt = { x: p.x, y: p.y };
@@ -1110,21 +1180,21 @@ export class Viewport {
       if (s.tool === 'stair') {
         addStair(pt);
       } else if (s.tool === 'line') {
-        addPolylinePoint(pt, elevation ?? 0);
+        addPolylinePoint(pt, elevation ?? 0, face);
       } else if (s.tool === 'rect') {
         if (d?.kind === 'rect') {
           if (Math.abs(pt.x - d.start.x) >= MIN_SIZE && Math.abs(pt.y - d.start.y) >= MIN_SIZE) {
             setState({ draft: { ...d, end: pt } });
             finishDraft();
           }
-        } else setState({ draft: { kind: 'rect', start: pt, end: pt, elevation }, hint: 'hint.rect.end' });
+        } else setState({ draft: { kind: 'rect', start: pt, end: pt, elevation, ...(face ? { face } : {}) }, hint: 'hint.rect.end' });
       } else if (s.tool === 'circle') {
         if (d?.kind === 'circle') {
           if (dist(d.center, pt) >= MIN_SIZE) {
             setState({ draft: { ...d, edge: pt } });
             finishDraft();
           }
-        } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation }, hint: 'hint.circle.edge' });
+        } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation, ...(face ? { face } : {}) }, hint: 'hint.circle.edge' });
       }
       return;
     }
@@ -1135,7 +1205,8 @@ export class Viewport {
         setState({ hint: 'hint.trim.onlyLines' });
         return;
       }
-      trimSketchAt(hit.id, { x: hit.point.x, y: hit.point.z });
+      const tf = findFeature(s.doc, hit.id);
+      trimSketchAt(hit.id, isSketch(tf) && tf.face ? worldToFace(tf.face, hit.point) : { x: hit.point.x, y: hit.point.z });
       return;
     }
 
@@ -1159,6 +1230,10 @@ export class Viewport {
       if (!hit) return;
       const f = findFeature(s.doc, hit.profileId);
       if (!isSketch(f)) return;
+      if (f.face) {
+        setState({ hint: 'hint.face.noOffset' });
+        return;
+      }
       // on the top face of a solid the new contour lies on that face
       const onTop = hit.kind === 'solid' && hit.face === 'y+';
       this.planeY = onTop ? hit.point.y : elevationOf(f);
@@ -1192,6 +1267,21 @@ export class Viewport {
         return;
       }
       const pp = pushPullFor(s.doc, hit.profileId);
+      const fsk = findFeature(s.doc, hit.profileId);
+      if (isSketch(fsk) && fsk.face) {
+        // sketch on a side face: pull along the face normal; the far cap of a pulled-out body can be pulled again
+        const n = faceNormal(fsk.face);
+        const axis = new THREE.Vector3(n.x, 0, n.y);
+        const farCap = hit.kind === 'solid' && !!pp && pp.distance > 0 && hit.normal.dot(axis) > 0.9;
+        if (hit.kind === 'solid' && !farCap) {
+          setState({ hint: 'hint.pushpull.side' });
+          return;
+        }
+        this.pp = { anchor: hit.point, axis, baseTop: 0, onFace: true };
+        this.hover = null;
+        setState({ draft: { kind: 'pushpull', targetId: hit.profileId, face: farCap ? 'y+' : 'sketch', delta: 0 }, hint: 'hint.pushpull.drag', selection: [] });
+        return;
+      }
       if (hit.kind === 'solid' && (hit.face === 'y+' || hit.face === 'y-') && pp && !isFarCap(hit.face, pp.distance)) {
         setState({ hint: 'hint.pushpull.baseFace' });
         return;

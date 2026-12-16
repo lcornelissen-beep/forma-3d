@@ -1,5 +1,5 @@
 import { solveSketch } from './constraints';
-import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, updateFeature, type FormaDocument, type Vec2 } from './model';
+import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, updateFeature, type FormaDocument, type SketchFace, type Vec2 } from './model';
 import { dist, outlineOf, polylineLength, segmentMid } from './sketch';
 
 export type DimRef = { kind: 'rect-w' } | { kind: 'rect-h' } | { kind: 'circle-r' } | { kind: 'seg'; index: number } | { kind: 'height' };
@@ -12,6 +12,9 @@ export interface Dimension {
   /** plan position and world height of the label */
   at: Vec2;
   y: number;
+  /** sketch on a side face: `at` is in face coordinates, `off` is the distance along the face normal */
+  face?: SketchFace;
+  off?: number;
   editable: boolean;
   prefix?: string;
 }
@@ -55,9 +58,9 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);
     const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-    out.push({ featureId: pp.id, ref: { kind: 'height' }, value: Math.abs(pp.distance), at: center, y: e + pp.distance, editable: true, prefix: 'H' });
+    out.push({ featureId: pp.id, ref: { kind: 'height' }, value: Math.abs(pp.distance), at: center, y: e + pp.distance, editable: true, prefix: 'H', ...(sketch.face ? { off: pp.distance } : {}) });
   }
-  return out;
+  return sketch.face ? out.map((d) => ({ ...d, face: sketch.face })) : out;
 }
 
 /** Applies a typed dimension value. Returns null if the value is not possible. */

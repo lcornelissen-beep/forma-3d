@@ -551,6 +551,10 @@ const de = {
   'hint.trim.profile': 'Diese Linie gehört zu einem Körper oder ist eine glatte Kurve und kann nicht getrimmt werden.',
   'help.trim': 'Trimmen',
   'help.trimText': 'Mit Trimmen (X) klickst du auf das Stück einer Linie, das verschwinden soll: FORMA entfernt es bis zu den nächsten Schnittpunkten mit anderen Linien, Rechtecken oder Kreisen. Kreuzt nichts, fällt das ganze Segment weg. Geschlossene Konturen werden dabei geöffnet, Linien in zwei Teile geteilt.',
+  'hint.face.noOffset': 'Versetzen geht nur mit Skizzen auf waagerechten Ebenen. Skizzen auf Seitenflächen kannst du mit den Griffen ändern.',
+  'props.onFace': 'Liegt auf einer Seitenfläche. Push/Pull zieht sie nach außen oder schneidet eine Tasche hinein.',
+  'help.face': 'Auf Seitenflächen zeichnen',
+  'help.faceText': 'Fahre mit Rechteck, Kreis oder Linie über eine senkrechte Fläche eines Körpers (auch Wände) und klicke: Die Skizze liegt direkt auf dieser Fläche. Mit Push/Pull ziehst du sie heraus (neuer Körper) oder drückst sie hinein (Tasche, Durchbruch).',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1106,6 +1110,10 @@ const en: Record<MessageKey, string> = {
   'hint.trim.profile': 'This line belongs to a body or is a smooth curve and cannot be trimmed.',
   'help.trim': 'Trim',
   'help.trimText': 'With Trim (X) you click the piece of a line that should go: FORMA removes it up to the nearest crossings with other lines, rectangles or circles. If nothing crosses it, the whole segment goes. Closed outlines are opened, lines are split in two.',
+  'hint.face.noOffset': 'Offset only works on sketches on horizontal planes. Change sketches on side faces with their handles.',
+  'props.onFace': 'Lies on a side face. Push/Pull pulls it out or cuts a pocket into the body.',
+  'help.face': 'Drawing on side faces',
+  'help.faceText': 'Hover a vertical face of a body (walls too) with Rectangle, Circle or Line and click: the sketch lies right on that face. Push/Pull pulls it out (new body) or pushes it in (pocket, opening).',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -1,4 +1,4 @@
-import { elevationOf, isSketch, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, faceNormal, isSketch, type SketchFace, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -27,6 +27,8 @@ export interface SketchShape {
   /** closed, simple and with area → can be filled and extruded */
   fillable: boolean;
   elevation: number;
+  /** sketch on a vertical side face: points are face coordinates (along the face, height) */
+  face?: SketchFace;
 }
 
 export interface SolidShape {
@@ -162,7 +164,8 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       }
       const { points, closed } = outlineOf(f);
       const fillable = closed && points.length >= 3 && Math.abs(signedArea(points)) > 1e-9 && (f.type !== 'polyline' || isSimplePolygon(points));
-      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable, elevation: elevationOf(f) } });
+      const elevation = f.face ? Math.min(...points.map((p) => p.y)) : elevationOf(f);
+      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable, elevation, ...(f.face ? { face: f.face } : {}) } });
       continue;
     }
     if (f.type === 'wall') {
@@ -292,7 +295,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     if (f.type === 'sweep') {
       const prof = sketches.get(f.target);
       const path = sketches.get(f.path);
-      if (!prof || !path || prof === path || !prof.shape.fillable || consumed.has(prof.f.id) || consumed.has(path.f.id) || path.shape.points.length < 2) {
+      if (!prof || !path || prof === path || prof.f.face || path.f.face || !prof.shape.fillable || consumed.has(prof.f.id) || consumed.has(path.f.id) || path.shape.points.length < 2) {
         res.errors.push({ featureId: f.id, code: 'sweep-profiles' });
         continue;
       }
@@ -347,7 +350,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     if (f.type === 'revolve' || f.type === 'loft') {
       const a = sketches.get(f.target);
       const b = f.type === 'loft' ? sketches.get(f.tool) : undefined;
-      const usable = (x: typeof a) => !!x && x.shape.fillable && !consumed.has(x.f.id);
+      const usable = (x: typeof a) => !!x && !x.f.face && x.shape.fillable && !consumed.has(x.f.id);
       if (!usable(a) || (f.type === 'loft' && (!usable(b) || b === a))) {
         res.errors.push({ featureId: f.id, code: f.type === 'loft' ? 'loft-profiles' : 'revolve-profile' });
         continue;
@@ -410,6 +413,32 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     }
     consumed.add(f.target);
     const sk = target.f;
+    if (sk.face) {
+      // sketch on a side face: extrude along the face normal (out = new body, in = pocket in the host body)
+      const face = sk.face;
+      const n = faceNormal(face);
+      const prism = (from: number, length: number): SideProfile => ({
+        origin: { x: face.origin.x + n.x * from, y: face.origin.y + n.y * from },
+        u: face.u,
+        points: target.shape.points,
+        length,
+      });
+      const base = { cuts: [], fillets: [], shells: [], patterns: [], booleans: [], profileId: sk.id, profileType: sk.type, material: f.material };
+      const host = f.distance < 0 && face.host ? bodies.get(face.host) : undefined;
+      if (host && res.solids.includes(host)) {
+        // the cutter sticks out of the face a little to avoid coplanar booleans
+        const side = prism(f.distance, -f.distance + 0.01);
+        const tool: SolidShape = { ...base, id: `${f.id}:tool`, outline: sideFootprint(side), side, ...sideHeights(side) };
+        const op: BooleanFeature = { id: f.id, type: 'boolean', name: f.name, op: 'subtract', target: host.id, tool: tool.id };
+        host.booleans.push({ feature: op, tool });
+        continue;
+      }
+      const side = prism(Math.min(0, f.distance), Math.abs(f.distance));
+      const solid: SolidShape = { ...base, id: f.id, outline: sideFootprint(side), side, ...sideHeights(side) };
+      res.solids.push(solid);
+      bodies.set(solid.id, solid);
+      continue;
+    }
     const e = elevationOf(sk);
     if (f.distance < 0) {
       const host = hostFor(res.solids, target.shape.points, e);

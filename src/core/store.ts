@@ -4,7 +4,7 @@ import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2 } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -348,12 +348,13 @@ export function toggleSegmentMode() {
 }
 
 /** Click with the line tool: start, add a point, close on the start point, or finish on a double click. */
-export function addPolylinePoint(p: Vec2, elevation = 0) {
+export function addPolylinePoint(p: Vec2, elevation = 0, face?: SketchFace) {
   const d = state.draft;
   if (!d || d.kind !== 'polyline') {
+    const wall = state.wallMode && !face;
     setState({
-      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(elevation ? { elevation } : {}), ...(state.wallMode ? { wall: { ...state.wallDefaults } } : {}), ...(state.splineMode ? { smooth: true } : {}) },
-      hint: state.wallMode ? 'hint.wall.next' : 'hint.line.next',
+      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(face ? { face } : elevation ? { elevation } : {}), ...(wall ? { wall: { ...state.wallDefaults } } : {}), ...(state.splineMode ? { smooth: true } : {}) },
+      hint: wall ? 'hint.wall.next' : 'hint.line.next',
     });
     return;
   }

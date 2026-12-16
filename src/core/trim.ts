@@ -1,4 +1,4 @@
-import { findFeature, isSketch, elevationOf, type FormaDocument, type PolylineFeature, type Vec2 } from './model';
+import { findFeature, isSketch, elevationOf, sameFace, type FormaDocument, type PolylineFeature, type Vec2 } from './model';
 import { outlineOf } from './sketch';
 
 /**
@@ -52,7 +52,7 @@ export function trimAt(doc: FormaDocument, id: string, p: Vec2, newId: () => str
   // crossings with every other line on the same height (other sketches and the chain's own other segments)
   const ts: number[] = [];
   for (const g of doc.features) {
-    if (!isSketch(g) || Math.abs(elevationOf(g) - e) > 1e-6) continue;
+    if (!isSketch(g) || !sameFace(g.face, f.face) || (!f.face && Math.abs(elevationOf(g) - e) > 1e-6)) continue;
     const o = outlineOf(g);
     const m = o.points.length;
     const segs = o.closed ? m : m - 1;
@@ -66,7 +66,7 @@ export function trimAt(doc: FormaDocument, id: string, p: Vec2, newId: () => str
   const tb = Math.min(1, ...ts.filter((t) => t > hit.t));
   const pa = lerp(a, b, ta);
   const pb = lerp(a, b, tb);
-  const base = { type: 'polyline' as const, closed: false, ...(f.elevation ? { elevation: f.elevation } : {}), ...(f.layer ? { layer: f.layer } : {}) };
+  const base = { type: 'polyline' as const, closed: false, ...(f.elevation ? { elevation: f.elevation } : {}), ...(f.face ? { face: f.face } : {}), ...(f.layer ? { layer: f.layer } : {}) };
   const bul = (from: number, to: number) => (f.bulges ? f.bulges.slice(from, to) : undefined);
   let parts: { points: Vec2[]; bulges?: number[] }[];
   if (f.closed) {

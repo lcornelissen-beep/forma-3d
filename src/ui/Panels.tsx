@@ -641,7 +641,7 @@ export function PropertiesPanel() {
           <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
         </div>
       )}
-      {isSketch(sketch) && !pp && sketch.id === f.id && (
+      {isSketch(sketch) && !sketch.face && !pp && sketch.id === f.id && (
         <div className="chips">
           <button className="chip" data-testid="make-revolve" onClick={() => addRevolve()}><Icon.revolve /> {t('props.makeRevolve')}</button>
         </div>
@@ -657,8 +657,11 @@ export function PropertiesPanel() {
           </select>
         </label>
       )}
-      {isSketch(sketch) && (
+      {isSketch(sketch) && !sketch.face && (
         <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} bind={{ featureId: sketch.id, key: 'elevation' }} />
+      )}
+      {isSketch(sketch) && sketch.face && (
+        <p className="muted" data-testid="prop-on-face">{t('props.onFace')}</p>
       )}
       {sketch?.type === 'rect' && (
         <>

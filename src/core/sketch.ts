@@ -1,4 +1,4 @@
-import { elevationOf, isSketch, type CircleFeature, type FormaDocument, type PolylineFeature, type RectFeature, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, isSketch, type SketchFace, type CircleFeature, type FormaDocument, type PolylineFeature, type RectFeature, type SketchFeature, type Vec2 } from './model';
 
 export type NewSketch = Omit<RectFeature, 'id' | 'name'> | Omit<PolylineFeature, 'id' | 'name'> | Omit<CircleFeature, 'id' | 'name'>;
 import { rebuild } from './rebuild';
@@ -254,13 +254,17 @@ export interface SnapPoint {
   kind: SnapKind;
   /** world Y of the point */
   elevation: number;
+  /** set for points of sketches on a side face (p is then in face coordinates) */
+  face?: SketchFace;
 }
 
 /** All points the cursor can snap to: endpoints, edge midpoints, circle centers and quadrants. */
 export function snapPoints(doc: FormaDocument): SnapPoint[] {
   const out: SnapPoint[] = [];
-  const push = (p: Vec2, kind: SnapKind, elevation: number) => out.push({ p, kind, elevation });
+  let face: SketchFace | undefined;
+  const push = (p: Vec2, kind: SnapKind, elevation: number) => out.push({ p, kind, elevation, ...(face ? { face } : {}) });
   for (const f of doc.features) {
+    face = undefined;
     if (f.type === 'wall') {
       // wall axis points on the floor, so walls can continue from each other
       const e = f.elevation ?? 0;
@@ -268,6 +272,7 @@ export function snapPoints(doc: FormaDocument): SnapPoint[] {
       continue;
     }
     if (!isSketch(f)) continue;
+    face = f.face;
     const e = elevationOf(f);
     if (f.type === 'circle') {
       push({ x: f.cx, y: f.cy }, 'center', e);
@@ -289,8 +294,10 @@ export function snapPoints(doc: FormaDocument): SnapPoint[] {
     }
   }
   // corners and edge midpoints of the top faces of solids, so sketches can be stacked precisely
+  face = undefined;
   for (const solid of rebuild(doc).solids) {
     const f = doc.features.find((x) => x.id === solid.profileId);
+    if (isSketch(f) && f.face) continue;
     if (f?.type === 'circle') {
       push({ x: f.cx, y: f.cy }, 'center', solid.y1);
       continue;
@@ -406,7 +413,7 @@ export function offsetPolyline(f: Pick<PolylineFeature, 'points' | 'closed' | 'b
 
 /** New sketch (without id/name) offset from f by d. Positive = outward / to the right. */
 export function offsetSketch(f: SketchFeature, d: number): NewSketch | null {
-  const e = f.elevation ? { elevation: f.elevation } : {};
+  const e = f.face ? { face: f.face } : f.elevation ? { elevation: f.elevation } : {};
   if (f.type === 'rect') {
     const w = f.w + 2 * d;
     const h = f.h + 2 * d;

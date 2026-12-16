@@ -17,6 +17,8 @@ export interface RectFeature {
   h: number;
   /** height of the sketch plane above ground (world Y); 0 if missing */
   elevation?: number;
+  /** set when the sketch lies on a vertical side face of a body instead of a horizontal plane */
+  face?: SketchFace;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
   /** rounds every corner between two straight segments with this radius */
@@ -53,6 +55,7 @@ export interface PolylineFeature {
   closed: boolean;
   bulges?: number[];
   elevation?: number;
+  face?: SketchFace;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
   /** rounds every corner between two straight segments with this radius */
@@ -74,6 +77,7 @@ export interface CircleFeature {
   cy: number;
   r: number;
   elevation?: number;
+  face?: SketchFace;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
   /** layer id; missing = default layer '0' */
@@ -279,6 +283,54 @@ export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
 export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature;
+
+/**
+ * Vertical sketch plane on a side face of a body. Sketch coordinates (x, y): x runs along `u` (plan,
+ * unit length) from `origin`, y is the world height. The face looks outwards along n = (−u.y, u.x).
+ */
+export interface SketchFace {
+  origin: Vec2;
+  u: Vec2;
+  /** push/pull id of the body the sketch was drawn on (pushing into it cuts a pocket) */
+  host?: string;
+}
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Outward normal of a sketch face in plan coordinates. */
+export function faceNormal(f: SketchFace): Vec2 {
+  return { x: -f.u.y, y: f.u.x };
+}
+
+/** World point (three.js: x, height, plan y) of a sketch point on a face, `off` along the outward normal. */
+export function faceToWorld(f: SketchFace, p: Vec2, off = 0): Vec3 {
+  const n = faceNormal(f);
+  return { x: f.origin.x + f.u.x * p.x + n.x * off, y: p.y, z: f.origin.y + f.u.y * p.x + n.y * off };
+}
+
+/** Sketch coordinates of a world point projected onto the face plane. */
+export function worldToFace(f: SketchFace, w: Vec3): Vec2 {
+  return { x: (w.x - f.origin.x) * f.u.x + (w.z - f.origin.y) * f.u.y, y: w.y };
+}
+
+/** Sketch face through a world point with a horizontal outward normal (from a picked side face). */
+export function faceAt(point: Vec3, normal: Vec3, host?: string): SketchFace | null {
+  const l = Math.hypot(normal.x, normal.z);
+  if (l < 1e-9 || Math.abs(normal.y) > 0.1) return null;
+  const n = { x: normal.x / l, y: normal.z / l };
+  const round = (v: number) => Math.round(v * 1e9) / 1e9;
+  const d = n.x * point.x + n.y * point.z;
+  return { origin: { x: round(n.x * d), y: round(n.y * d) }, u: { x: round(n.y), y: round(-n.x) }, ...(host ? { host } : {}) };
+}
+
+export function sameFace(a?: SketchFace, b?: SketchFace): boolean {
+  if (!a || !b) return !a && !b;
+  return Math.abs(a.u.x - b.u.x) < 1e-6 && Math.abs(a.u.y - b.u.y) < 1e-6 && Math.abs(a.origin.x - b.origin.x) < 1e-6 && Math.abs(a.origin.y - b.origin.y) < 1e-6;
+}
 
 export function elevationOf(f: SketchFeature): number {
   return f.elevation ?? 0;

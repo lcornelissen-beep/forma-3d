@@ -29,7 +29,7 @@ export function exportDxf(doc: FormaDocument): string {
   g(0, 'SECTION');
   g(2, 'ENTITIES');
   for (const f of doc.features) {
-    if (!isSketch(f)) continue;
+    if (!isSketch(f) || f.face) continue; // sketches on side faces are not plan geometry
     const z = elevationOf(f) * s;
     if (f.type === 'circle') {
       g(0, 'CIRCLE');
