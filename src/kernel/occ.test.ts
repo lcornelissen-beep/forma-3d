@@ -330,4 +330,27 @@ describe('single picked edges', () => {
     expect(h.errors).toEqual([]);
     expect(volume(h.mesh!)).toBeLessThan(24 - Math.PI * 0.25 - 0.01);
   });
+  it('hole wizard: plain, countersink, counterbore, from the top and from a side', () => {
+    const top = { x: 2, y: 2, z: 1.5 };
+    const up = { x: 0, y: 1, z: 0 };
+    const vol = (h: object) => {
+      const [spec] = allBodySpecs(plate([{ id: 'h', type: 'hole', name: 'H', target: 'p', point: top, normal: up, kind: 'simple', diameter: 0.2, ...h } as FormaDocument['features'][number]]));
+      const res = buildBody(replicad, spec);
+      expect(res.errors).toEqual([]);
+      return volume(res.mesh!);
+    };
+    const cyl = Math.PI * 0.01 * 2; // r 0.1, through 2 m
+    expect(vol({})).toBeCloseTo(24 - cyl, 2);
+    expect(vol({ depth: 0.5 })).toBeCloseTo(24 - Math.PI * 0.01 * 0.5, 2);
+    // counterbore Ø 0.4 × 0.3 deep
+    expect(vol({ kind: 'counterbore', headDiameter: 0.4, headDepth: 0.3 })).toBeCloseTo(24 - cyl - Math.PI * (0.04 - 0.01) * 0.3, 2);
+    // countersink 90°: cone frustum from r 0.2 to 0.1, 0.1 deep
+    const frustum = (Math.PI * 0.1 * (0.04 + 0.02 + 0.01)) / 3 - Math.PI * 0.01 * 0.1;
+    expect(vol({ kind: 'countersink', headDiameter: 0.4, angle: 90 })).toBeCloseTo(24 - cyl - frustum, 2);
+    // from the front side (plan y = 3, normal +z): through the 3 m depth
+    const [side] = allBodySpecs(plate([{ id: 'h', type: 'hole', name: 'H', target: 'p', point: { x: 2, y: 1, z: 3 }, normal: { x: 0, y: 0, z: 1 }, kind: 'simple', diameter: 0.2 }]));
+    const rs = buildBody(replicad, side);
+    expect(rs.errors).toEqual([]);
+    expect(volume(rs.mesh!)).toBeCloseTo(24 - Math.PI * 0.01 * 3, 2);
+  });
 });

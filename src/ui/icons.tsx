@@ -17,6 +17,7 @@ export const Icon = {
   fillet: () => <Svg><path d="M4 20V11a7 7 0 017-7h9" /><path d="M4 20h16V4" strokeDasharray="2 2" /></Svg>,
   shell: () => <Svg><path d="M4 7v12h16V7" /><path d="M7 7v9h10V7" /></Svg>,
   mirror: () => <Svg><path d="M12 3v18" strokeDasharray="2 2" /><path d="M9 6L4 18h5zM15 6l5 12h-5z" /></Svg>,
+  hole: () => <Svg><ellipse cx="12" cy="7" rx="7" ry="3" /><path d="M8 8v10h8V8" /><path d="M8 18c0 1 1.8 2 4 2s4-1 4-2" /></Svg>,
   pattern: () => <Svg><rect x="3" y="9" width="5" height="6" rx="1" /><rect x="10" y="9" width="5" height="6" rx="1" /><rect x="17" y="9" width="4" height="6" rx="1" /></Svg>,
   circular: () => <Svg><circle cx="12" cy="12" r="7" strokeDasharray="2 3" /><circle cx="12" cy="5" r="2" /><circle cx="18" cy="15.5" r="2" /><circle cx="6" cy="15.5" r="2" /></Svg>,
   eye: () => <Svg><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></Svg>,

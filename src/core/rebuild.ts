@@ -1,4 +1,4 @@
-import { elevationOf, faceNormal, isSketch, type SketchFace, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -47,6 +47,8 @@ export interface SolidShape {
   fillets: FilletFeature[];
   shells: ShellFeature[];
   patterns: PatternFeature[];
+  /** standard holes (hole wizard) */
+  holes?: HoleFeature[];
   /** exact profile when the body does not come from a sketch (walls) */
   profile?: Chain;
   /** set for walls: id of the wall feature */
@@ -102,6 +104,7 @@ export type RebuildErrorCode =
   | 'sweep-profiles'
   | 'stair-geometry'
   | 'pattern-count'
+  | 'hole-size'
   | 'kernel';
 
 export interface RebuildError {
@@ -133,6 +136,14 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         res.solids.splice(res.solids.indexOf(tool), 1);
         target.booleans.push({ feature: f, tool });
       }
+      continue;
+    }
+    if (f.type === 'hole') {
+      const body = bodies.get(f.target);
+      if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
+      else if (!(f.diameter > 0) || (f.depth !== undefined && !(f.depth > 0)) || (f.kind !== 'simple' && f.kind !== 'thread' && !((f.headDiameter ?? 0) > f.diameter)))
+        res.errors.push({ featureId: f.id, code: 'hole-size' });
+      else (body.holes ??= []).push(f);
       continue;
     }
     if (f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern') {
@@ -504,5 +515,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0;
+  return !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }

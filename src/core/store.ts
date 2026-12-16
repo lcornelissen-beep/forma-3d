@@ -4,7 +4,7 @@ import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -15,7 +15,7 @@ import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -64,6 +64,8 @@ export interface AppState {
   splineMode: boolean;
   /** fillet id whose single edges are being picked in the viewport */
   edgePick: string | null;
+  /** tool set: modelling (CAD) or architecture (walls, doors, windows, stairs, storeys) */
+  workspace: Workspace;
   /** small pop-up next to the mouse asking for the next value (height, wall thickness, radius …) */
   quick: Quick | null;
   /** screen position (client px) of the mouse when the pop-up opened */
@@ -100,7 +102,8 @@ function initialPrefs() {
   const unit = (ls?.getItem('forma.unit') as LengthUnit | null) ?? 'm';
   const tutorialDone = ls?.getItem('forma.tutorialDone') === '1';
   const nav = (ls?.getItem('forma.nav') as NavPreset | null) ?? 'forma';
-  return { theme, lang, unit, tutorialDone, nav };
+  const workspace = (ls?.getItem('forma.workspace') as Workspace | null) === 'arch' ? 'arch' : 'model';
+  return { theme, lang, unit, tutorialDone, nav, workspace };
 }
 
 export function createInitialState(): AppState {
@@ -125,6 +128,7 @@ export function createInitialState(): AppState {
     toast: null,
     segmentMode: 'line',
     navPreset: p.nav,
+    workspace: p.workspace as Workspace,
     contextMenu: null,
     kernelErrors: {},
     activeLayer: DEFAULT_LAYER,
@@ -210,11 +214,26 @@ export function redo() {
   autosave(next);
 }
 
+export type Workspace = 'model' | 'arch';
+
+export function setWorkspace(workspace: Workspace) {
+  if (state.workspace === workspace) return;
+  try {
+    localStorage.setItem('forma.workspace', workspace);
+  } catch {
+    /* private mode */
+  }
+  const archTool = state.tool === 'door' || state.tool === 'window' || state.tool === 'stair' || state.wallMode;
+  const modelTool = state.tool === 'hole' || state.splineMode;
+  setState({ workspace, ...((workspace === 'model' && archTool) || (workspace === 'arch' && modelTool) ? { tool: 'select' as Tool, draft: null, wallMode: false, splineMode: false } : {}) });
+}
+
 /** What the quick pop-up asks for. */
 export type Quick =
   | { kind: 'extrude'; sketchId: string }
   | { kind: 'shell'; featureId: string }
-  | { kind: 'fillet'; featureId: string };
+  | { kind: 'fillet'; featureId: string }
+  | { kind: 'hole'; featureId: string };
 
 /** Last mouse position over the viewport (client px), where pop-ups open. */
 let lastPointer: { x: number; y: number } | null = null;
@@ -241,6 +260,9 @@ export function extrudeSketch(sketchId: string, distance: number): boolean {
 }
 
 export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false, splineMode = false) {
+  // a tool of the other workspace (shortcut or command) switches over to it
+  if (wallMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
+  else if (tool === 'hole' || splineMode) setWorkspace('model');
   if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
   setState({ tool, draft: null, snap: null, hint: null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode });
 }
@@ -527,7 +549,7 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening') return bodyIdOf(doc, f.target);
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening') return bodyIdOf(doc, f.target);
   if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
     const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
@@ -975,6 +997,45 @@ export function toggleFilletEdge(filletId: string, p: { x: number; y: number; z:
   const round = (v: number) => Math.round(v * 1e5) / 1e5;
   const points = hit >= 0 ? pts.filter((_, i) => i !== hit) : [...pts, { x: round(p.x), y: round(p.y), z: round(p.z) }];
   commit({ ...state.doc, features: state.doc.features.map((x) => (x.id === filletId ? { ...x, edges: 'picked', points } as Feature : x)) });
+}
+
+/** Metric screws: tap drill, clearance hole (medium), counterbore Ø × depth (DIN 974), countersink Ø (90°). */
+export const SCREWS = [
+  { size: 'M3', tap: 0.0025, clear: 0.0034, cb: 0.0065, cbDepth: 0.0034, cs: 0.0066 },
+  { size: 'M4', tap: 0.0033, clear: 0.0045, cb: 0.008, cbDepth: 0.0044, cs: 0.009 },
+  { size: 'M5', tap: 0.0042, clear: 0.0055, cb: 0.01, cbDepth: 0.0054, cs: 0.011 },
+  { size: 'M6', tap: 0.005, clear: 0.0066, cb: 0.011, cbDepth: 0.0064, cs: 0.013 },
+  { size: 'M8', tap: 0.0068, clear: 0.009, cb: 0.015, cbDepth: 0.0086, cs: 0.0172 },
+  { size: 'M10', tap: 0.0085, clear: 0.011, cb: 0.018, cbDepth: 0.0106, cs: 0.0215 },
+  { size: 'M12', tap: 0.0102, clear: 0.0135, cb: 0.02, cbDepth: 0.0126, cs: 0.0255 },
+  { size: 'M16', tap: 0.014, clear: 0.0175, cb: 0.026, cbDepth: 0.0166, cs: 0.031 },
+] as const;
+
+/** Hole sizes for a kind and screw size (diameter, head, thread label). */
+export function holeSizes(kind: HoleKind, size: string): Partial<HoleFeature> {
+  const s = SCREWS.find((x) => x.size === size) ?? SCREWS[3];
+  if (kind === 'thread') return { kind, diameter: s.tap, thread: s.size, headDiameter: undefined, headDepth: undefined, angle: undefined };
+  if (kind === 'counterbore') return { kind, diameter: s.clear, headDiameter: s.cb, headDepth: s.cbDepth, thread: s.size, angle: undefined };
+  if (kind === 'countersink') return { kind, diameter: s.clear, headDiameter: s.cs, angle: 90, thread: s.size, headDepth: undefined };
+  return { kind, diameter: s.clear, thread: undefined, headDiameter: undefined, headDepth: undefined, angle: undefined };
+}
+
+/** Hole wizard: a hole into a body at a point on one of its faces; the pop-up asks for type and size. */
+export function addHole(target: string, point: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }): string {
+  const round = (v: number) => Math.round(v * 1e5) / 1e5;
+  const f: Feature = {
+    id: newId('hole'),
+    type: 'hole',
+    name: nextName(state.doc, 'hole', t('feature.hole')),
+    target,
+    point: { x: round(point.x), y: round(point.y), z: round(point.z) },
+    normal: { x: round(normal.x), y: round(normal.y), z: round(normal.z) },
+    kind: 'simple',
+    diameter: 0.01,
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], hint: 'hint.hole.size' });
+  openQuick({ kind: 'hole', featureId: f.id });
+  return f.id;
 }
 
 /** Corner picked: adds all its edges (points on them), or removes them if they are all picked already. */

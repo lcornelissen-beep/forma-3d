@@ -41,6 +41,7 @@ import {
   bodyIdOf,
   toggleFilletEdge,
   toggleFilletCorner,
+  addHole,
   notePointer,
   activeElevation,
   setState,
@@ -900,6 +901,40 @@ export class Viewport {
     return { a, b, p };
   }
 
+  /** Where a hole goes: a face of a body under the mouse, or the center of a circle sketched on one. */
+  private holeTarget(s: AppState): { body: string; point: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const hit = this.pick();
+    if (!hit) return null;
+    if (hit.kind === 'sketch') {
+      const f = findFeature(s.doc, hit.profileId);
+      if (f?.type !== 'circle') return null;
+      if (f.face) {
+        if (!f.face.host) return null;
+        const w = faceToWorld(f.face, { x: f.cx, y: f.cy });
+        const n = faceNormal(f.face);
+        return { body: bodyIdOf(s.doc, f.face.host) ?? f.face.host, point: new THREE.Vector3(w.x, w.y, w.z), normal: new THREE.Vector3(n.x, 0, n.y) };
+      }
+      // circle on a top face: the body whose top is at the sketch height and contains the center
+      const e = elevationOf(f);
+      const body = rebuild(s.doc)
+        .solids.filter((b) => Math.abs(b.y1 - e) < 1e-6 && b.outline.length >= 3)
+        .reverse()
+        .find((b) => {
+          let inside = false;
+          const poly = b.outline;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const a = poly[i];
+            const c = poly[j];
+            if (a.y > f.cy !== c.y > f.cy && f.cx < ((c.x - a.x) * (f.cy - a.y)) / (c.y - a.y) + a.x) inside = !inside;
+          }
+          return inside;
+        });
+      return body ? { body: body.id, point: new THREE.Vector3(f.cx, e, f.cy), normal: new THREE.Vector3(0, 1, 0) } : null;
+    }
+    const body = bodyIdOf(s.doc, hit.id) ?? hit.id;
+    return { body, point: hit.point.clone(), normal: hit.normal.clone().normalize() };
+  }
+
   private pick(): Hit | null {
     const hits = this.raycaster.intersectObjects(this.model.children, false);
     // Prefer solids and filled sketches over thin lines when both are hit at similar depth
@@ -1223,6 +1258,16 @@ export class Viewport {
           }
         } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation, ...(face ? { face } : {}) }, hint: 'hint.circle.edge' });
       }
+      return;
+    }
+
+    if (s.tool === 'hole') {
+      const h = this.holeTarget(s);
+      if (!h) {
+        setState({ hint: 'hint.hole.noBody' });
+        return;
+      }
+      addHole(h.body, h.point, h.normal);
       return;
     }
 

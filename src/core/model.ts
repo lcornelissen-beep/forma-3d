@@ -285,7 +285,35 @@ export interface SweepFeature {
 }
 
 /** Features that modify an existing body (by its push/pull id). */
-export type BodyModifier = FilletFeature | ShellFeature | PatternFeature;
+export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature;
+
+/** Standard holes (hole wizard): drilled into a body at a point, along the inward face normal. */
+export type HoleKind = 'simple' | 'countersink' | 'counterbore' | 'thread';
+export interface HoleFeature {
+  id: string;
+  type: 'hole';
+  name: string;
+  /** body (push/pull, wall … id) */
+  target: string;
+  /** point on the face (world: x, y up, z = plan y) */
+  point: { x: number; y: number; z: number };
+  /** outward face normal (unit, world) — the hole goes the other way */
+  normal: { x: number; y: number; z: number };
+  kind: HoleKind;
+  /** drill diameter (for threads the tap drill, e.g. 5 mm for M6) */
+  diameter: number;
+  /** depth of the drilled part; missing = through all */
+  depth?: number;
+  /** countersink / counterbore diameter at the surface */
+  headDiameter?: number;
+  /** counterbore depth */
+  headDepth?: number;
+  /** countersink angle in degrees (90 for ISO screws) */
+  angle?: number;
+  /** thread size for the label, e.g. 'M6' */
+  thread?: string;
+  params?: Record<string, ParamExpr>;
+}
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
 export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature;
@@ -499,7 +527,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof' || f.type === 'revolve'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof' || f.type === 'revolve'
           ? removed.has(f.target)
           : f.type === 'sweep'
             ? removed.has(f.target) || removed.has(f.path)

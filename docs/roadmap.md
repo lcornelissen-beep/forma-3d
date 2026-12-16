@@ -167,3 +167,10 @@
 - L/U: Steigungen werden halbiert (mindestens 4), Podest auf halber Höhe; U mit 10 cm Treppenauge. Wendel: Säule r = 10 cm, Stufen auf der Lauflinie (2/3 der Breite) mit dem Auftritt, höchstens 40° je Stufe.
 - Rebuild: ein Körper je Teil (`id`, `id:part1` …), alle mit `profileId` = Treppe; Klicken auf ein Teil wählt die ganze Treppe. Grundriss zeichnet alle Teile mit Stufen und Lauflinie.
 - Tests: `src/core/stairs.test.ts`, `e2e/stairs-landing.spec.ts`.
+
+## Direkte Eingabe, Bohrungsassistent, Bereiche (Wünsche von Leonard, 16.12.)
+
+- Popup neben der Maus (`QuickPanel`, Store `quick`): nach einer geschlossenen Form (auch nach Versetzen) „Wie hoch?“ → `extrudeSketch()`; Aushöhlen fragt die Wandstärke; Verrunden/Fasen starten direkt mit Kanten anklicken (`edges: 'picked'`), ein Klick nahe einer Ecke wählt alle Kanten dort (`toggleFilletCorner`). Ziffern gehen ohne Klick ins Popup, Enter übernimmt.
+- Bohrungsassistent (Werkzeug H, `HoleFeature`): Klick auf eine Fläche oder einen dort gezeichneten Kreis (Bohrung in dessen Mitte). Arten einfach, Senkung (90°), Flachsenkung (DIN 974), Gewinde (Kernloch, kosmetisch); Schrauben M3–M16 (`SCREWS`); durchgehend oder Sackloch. Kernel: ein gedrehter Halbschnitt je Bohrung (`holeCutter`), auf die Bohrachse gedreht.
+- Bereiche „Modellieren“ und „Architektur“ (`workspace`, gespeichert): Wand, Tür, Fenster, Treppe und Geschosse nur in Architektur, Spline und Bohrung nur in Modellieren. Tastenkürzel wechseln den Bereich automatisch.
+- Tests: `e2e/quick-input.spec.ts`, `e2e/hole-workspace.spec.ts`, Kernel-Test der Bohrungsvolumen in `src/kernel/occ.test.ts`.

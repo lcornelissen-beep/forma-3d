@@ -8,27 +8,28 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { addFillet, closeQuick, extrudeSketch, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import type { MessageKey } from '../i18n';
 
-const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean }[] = [
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; only?: Workspace }[] = [
   { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
   { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
   { id: 'line', icon: Icon.arc, key: 'A', label: 'tool.arc', arc: true },
-  { id: 'line', icon: Icon.spline, key: 'S', label: 'tool.spline', spline: true },
+  { id: 'line', icon: Icon.spline, key: 'S', label: 'tool.spline', spline: true, only: 'model' },
   { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
   { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
   { id: 'offset', icon: Icon.offset, key: 'O', label: 'tool.offset' },
   { id: 'trim', icon: Icon.trim, key: 'X', label: 'tool.trim' },
-  { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true },
-  { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door' },
-  { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window' },
-  { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair' },
+  { id: 'hole', icon: Icon.hole, key: 'H', label: 'tool.hole', only: 'model' },
+  { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true, only: 'arch' },
+  { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door', only: 'arch' },
+  { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window', only: 'arch' },
+  { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair', only: 'arch' },
 ];
 
 export function Toolbar() {
@@ -37,9 +38,15 @@ export function Toolbar() {
   const mode = useStore((s) => s.segmentMode);
   const wallMode = useStore((s) => s.wallMode);
   const splineMode = useStore((s) => s.splineMode);
+  const workspace = useStore((s) => s.workspace);
   return (
     <nav className="toolbar floating" aria-label="Werkzeuge">
-      {TOOLS.map((x) => {
+      <div className="workspace-switch" role="group" aria-label={t('ws.label')}>
+        {(['model', 'arch'] as const).map((w) => (
+          <button key={w} className={workspace === w ? 'on' : ''} data-testid={`ws-${w}`} aria-pressed={workspace === w} onClick={() => setWorkspace(w)}>{t(`ws.${w}`)}</button>
+        ))}
+      </div>
+      {TOOLS.filter((x) => !x.only || x.only === workspace).map((x) => {
         const active = tool === x.id && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
         return (
         <button
@@ -78,6 +85,7 @@ export function HintBar() {
     window: ['hint.window', 'hint.window'],
     stair: ['hint.stair', 'hint.stair'],
     trim: ['hint.trim', 'hint.trim'],
+    hole: ['hint.hole', 'hint.hole'],
   };
   const wallMode = useStore((s) => s.wallMode);
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
@@ -255,7 +263,19 @@ export function QuickPanel() {
   });
 
   if (!quick || !f || draft) return null;
+  if (quick.kind === 'hole' && f.type === 'hole')
+    return (
+      <div className="quick floating" style={{ left: window.innerWidth / 2 - 150, top: 72 }} data-testid="quick-panel" role="dialog" aria-label={t('quick.hole')}>
+        <div className="quick-head">
+          <strong>{t('quick.hole')}</strong>
+          <button className="icon-btn" data-testid="quick-close" aria-label={t('quick.close')} onClick={() => closeQuick()}>×</button>
+        </div>
+        <HoleEditor hole={f} />
+        <button className="chip on" data-testid="quick-done" onClick={() => closeQuick()}>{t('props.pickDone')}</button>
+      </div>
+    );
   const fmt = (v: number) => formatLength(v, unit, lang);
+  if (quick.kind === 'hole') return null;
   const title: MessageKey = quick.kind === 'extrude' ? 'quick.extrude' : quick.kind === 'shell' ? 'quick.shell' : fillet?.mode === 'chamfer' ? 'quick.chamfer' : 'quick.fillet';
   const presets = quick.kind === 'extrude' ? [0.5, 1, 2, 3] : quick.kind === 'shell' ? [0.01, 0.02, 0.05, 0.1] : [0.01, 0.02, 0.05, 0.1];
   const current = f.type === 'shell' ? f.thickness : f.type === 'fillet' ? f.radius : null;
@@ -302,6 +322,45 @@ export function QuickPanel() {
       )}
       <small className="muted">{t(quick.kind === 'extrude' ? 'quick.extrudeNote' : 'quick.note')}</small>
     </div>
+  );
+}
+
+/** Type, screw size, diameter and depth of a hole (used in the pop-up and in Properties). */
+function HoleEditor({ hole }: { hole: import('../core/model').HoleFeature }) {
+  const t = useT();
+  const size = hole.thread ?? 'M6';
+  return (
+    <>
+      <div className="field">
+        <span>{t('hole.kind')}</span>
+        <div className="chips compact" role="group">
+          {(['simple', 'countersink', 'counterbore', 'thread'] as const).map((k) => (
+            <button key={k} className={`chip ${hole.kind === k ? 'on' : ''}`} data-testid={`hole-kind-${k}`} onClick={() => editFeature(hole.id, holeSizes(k, size))}>{t(`hole.kind.${k}` as MessageKey)}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>{t('hole.screw')}</span>
+        <div className="chips compact" role="group">
+          {SCREWS.map((s) => (
+            <button key={s.size} className={`chip ${hole.thread === s.size ? 'on' : ''}`} data-testid={`hole-size-${s.size}`} onClick={() => editFeature(hole.id, holeSizes(hole.kind, s.size))}>{s.size}</button>
+          ))}
+        </div>
+      </div>
+      <LengthField testId="prop-hole-dia" label={t(hole.kind === 'thread' ? 'hole.tapDrill' : 'hole.diameter')} value={hole.diameter} onCommit={(v) => v > 0 && editFeature(hole.id, { diameter: v, thread: hole.kind === 'thread' ? hole.thread : undefined })} />
+      {(hole.kind === 'countersink' || hole.kind === 'counterbore') && (
+        <LengthField testId="prop-hole-head" label={t('hole.head')} value={hole.headDiameter ?? 0} onCommit={(v) => v > hole.diameter && editFeature(hole.id, { headDiameter: v })} />
+      )}
+      {hole.kind === 'counterbore' && <LengthField testId="prop-hole-head-depth" label={t('hole.headDepth')} value={hole.headDepth ?? 0} onCommit={(v) => v > 0 && editFeature(hole.id, { headDepth: v })} />}
+      <div className="field">
+        <span>{t('hole.depth')}</span>
+        <div className="chips compact" role="group">
+          <button className={`chip ${hole.depth === undefined ? 'on' : ''}`} data-testid="hole-through" onClick={() => editFeature(hole.id, { depth: undefined })}>{t('hole.through')}</button>
+          <button className={`chip ${hole.depth !== undefined ? 'on' : ''}`} data-testid="hole-blind" onClick={() => hole.depth === undefined && editFeature(hole.id, { depth: Math.max(0.005, hole.diameter * 2) })}>{t('hole.blind')}</button>
+        </div>
+      </div>
+      {hole.depth !== undefined && <LengthField testId="prop-hole-depth" label={t('hole.depthValue')} value={hole.depth} onCommit={(v) => v > 0 && editFeature(hole.id, { depth: v })} />}
+    </>
   );
 }
 
@@ -475,6 +534,7 @@ export function PropertiesPanel() {
   const t = useT();
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
+  const quickOpen = useStore((s) => s.quick?.kind === 'hole' && s.selection[0] === s.quick.featureId);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
   if (!selection.length) return null;
@@ -688,6 +748,14 @@ export function PropertiesPanel() {
         <NameField feature={f} />
         <LengthField testId="prop-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
         <p className="muted small">{t('props.shellHint')}</p>
+      </aside>
+    );
+  if (f.type === 'hole')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        {quickOpen ? <p className="field-note">{t('hint.hole.size')}</p> : <HoleEditor hole={f} />}
       </aside>
     );
   if (f.type === 'pattern')
@@ -1125,6 +1193,7 @@ function LayersSection() {
 
 export function HistoryPanel() {
   const t = useT();
+  const workspace = useStore((s) => s.workspace);
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
   const unit = useStore((s) => s.displayUnit);
@@ -1177,10 +1246,12 @@ export function HistoryPanel() {
                                       ? `${f.angle}°`
                                       : f.type === 'sweep'
                                         ? t('feature.sweep')
+                                      : f.type === 'hole'
+                                        ? `${f.thread ?? '⌀ ' + fmt(f.diameter)}${f.depth === undefined ? ' ↧' : ' × ' + fmt(f.depth)}`
                                       : f.type === 'loft'
                                         ? fmt(Math.abs(elevOf(f.tool) - elevOf(f.target)))
                                         : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
               <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
@@ -1197,7 +1268,7 @@ export function HistoryPanel() {
           );
         })}
       </ol>
-      <StoreysSection />
+      {workspace === 'arch' && <StoreysSection />}
       <ViewsSection />
       <PartsSection />
       <VariablesSection />

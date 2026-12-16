@@ -325,6 +325,7 @@ function useShortcuts() {
       else if (k === 'p') setTool('pushpull');
       else if (k === 'o') setTool('offset');
       else if (k === 'x') setTool('trim');
+      else if (k === 'h') setTool('hole');
       else if (k === 'w') setTool('line', 'line', true);
       else if (k === 'd') setTool('door');
       else if (k === 'n') setTool('window');

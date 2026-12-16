@@ -110,6 +110,37 @@ function lofted(r: R, l: NonNullable<BodySpec['loft']>): Shape {
   return a.loftWith(b) as Shape;
 }
 
+/** Cutter of a hole: drawn as (radius, depth) half-section around +Z, revolved, then turned onto the hole axis. */
+export function holeCutter(r: R, h: NonNullable<BodySpec['holes']>[number]): Shape {
+  const rad = h.diameter / 2;
+  const depth = h.depth ?? 50; // through all
+  const out = 0.01; // sticks out of the face to avoid coplanar booleans
+  const pts: [number, number][] = [[0, -out]];
+  if (h.kind === 'countersink') {
+    const rh = (h.headDiameter ?? h.diameter * 2) / 2;
+    const half = (((h.angle ?? 90) / 2) * Math.PI) / 180;
+    const coneDepth = (rh - rad) / Math.tan(half);
+    pts.push([rh + out * Math.tan(half), -out], [rad, coneDepth]);
+  } else if (h.kind === 'counterbore') {
+    const rh = (h.headDiameter ?? h.diameter * 1.8) / 2;
+    const hd = h.headDepth ?? h.diameter;
+    pts.push([rh, -out], [rh, hd], [rad, hd]);
+  } else pts.push([rad, -out]);
+  pts.push([rad, depth], [0, depth]);
+  let pen = r.draw(pts[0]);
+  for (const p of pts.slice(1)) pen = pen.lineTo(p);
+  const plane = new r.Plane([0, 0, 0], [1, 0, 0], [0, -1, 0]);
+  let cutter = pen.close().sketchOnPlane(plane).revolve([0, 0, 1], { origin: [0, 0, 0] }) as Shape;
+  // hole axis in OCC coordinates: into the material (−normal); world → OCC: (x, −z, y)
+  const d = [-h.normal.x, h.normal.z, -h.normal.y];
+  const len = Math.hypot(d[0], d[1], d[2]) || 1;
+  const dz = d[2] / len;
+  const axis: [number, number, number] = [-d[1], d[0], 0];
+  if (Math.hypot(axis[0], axis[1]) > 1e-9) cutter = cutter.rotate((Math.acos(Math.max(-1, Math.min(1, dz))) * 180) / Math.PI, [0, 0, 0], axis) as Shape;
+  else if (dz < 0) cutter = cutter.rotate(180, [0, 0, 0], [1, 0, 0]) as Shape;
+  return cutter.translate([h.point.x, -h.point.z, h.point.y]) as Shape;
+}
+
 export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
   let shape = spec.side
@@ -155,6 +186,14 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       shape = (b.op === 'union' ? shape.fuse(tool.shape) : b.op === 'subtract' ? shape.cut(tool.shape) : shape.intersect(tool.shape)) as Shape;
     } catch {
       errors.push({ featureId: b.id, code: 'kernel' });
+    }
+  }
+  // standard holes: one revolved cutter each (drill, countersink cone or counterbore step)
+  for (const h of spec.holes ?? []) {
+    try {
+      shape = shape.cut(holeCutter(r, h)) as Shape;
+    } catch {
+      errors.push({ featureId: h.id, code: 'kernel' });
     }
   }
   // single picked edges, found by a point on them (world → OCC: x, −z, y)
