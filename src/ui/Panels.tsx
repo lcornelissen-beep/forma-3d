@@ -8,7 +8,7 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { addFillet, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
+import { addFillet, closeQuick, extrudeSketch, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setTutorialStep, useStore, type Tool } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -186,6 +186,121 @@ function MaterialPicker({ featureId, value }: { featureId: string; value?: strin
         ))}
       </div>
       <small className="muted">{t(value ? `mat.${value}` : 'mat.default')}</small>
+    </div>
+  );
+}
+
+/**
+ * Small pop-up next to the mouse that asks for the one value the last step needs: the height of a
+ * shape just drawn, the wall thickness of a hollowed body, the radius of picked edges. Digits typed
+ * anywhere go into it; Enter applies, Esc closes.
+ */
+export function QuickPanel() {
+  const t = useT();
+  const quick = useStore((s) => s.quick);
+  const at = useStore((s) => s.quickAt);
+  const doc = useStore((s) => s.doc);
+  const draft = useStore((s) => s.draft);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const f = quick ? findFeature(doc, quick.kind === 'extrude' ? quick.sketchId : quick.featureId) : undefined;
+  const fillet = f?.type === 'fillet' ? f : undefined;
+
+  useEffect(() => setText(''), [quick]);
+
+  const apply = (raw = text) => {
+    if (!quick || !f) return;
+    const v = parseLength(raw, unit, evalVariables(doc).values);
+    if (v === null || (quick.kind !== 'extrude' && !(v > 0)) || (quick.kind === 'extrude' && Math.abs(v) < 1e-4)) {
+      toast(t('props.invalid'), 'error');
+      return;
+    }
+    if (quick.kind === 'extrude') extrudeSketch(quick.sketchId, v);
+    else if (quick.kind === 'shell') {
+      editFeature(quick.featureId, { thickness: v });
+      closeQuick();
+    } else {
+      editFeature(quick.featureId, { radius: v });
+      setText('');
+    }
+  };
+
+  useEffect(() => {
+    if (!quick || draft) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Enter' && text) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        apply();
+      } else if (e.key === 'Escape') {
+        // fillet/shell: Esc only ends picking and closes the pop-up; after drawing, Esc also does its usual job
+        if (quick.kind !== 'extrude') e.stopImmediatePropagation();
+        closeQuick();
+      }
+      else if (e.key === 'Backspace' && text) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setText((v) => v.slice(0, -1));
+      } else if (e.key.length === 1 && /[0-9.,\-]/.test(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setText((v) => v + e.key);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+
+  if (!quick || !f || draft) return null;
+  const fmt = (v: number) => formatLength(v, unit, lang);
+  const title: MessageKey = quick.kind === 'extrude' ? 'quick.extrude' : quick.kind === 'shell' ? 'quick.shell' : fillet?.mode === 'chamfer' ? 'quick.chamfer' : 'quick.fillet';
+  const presets = quick.kind === 'extrude' ? [0.5, 1, 2, 3] : quick.kind === 'shell' ? [0.01, 0.02, 0.05, 0.1] : [0.01, 0.02, 0.05, 0.1];
+  const current = f.type === 'shell' ? f.thickness : f.type === 'fillet' ? f.radius : null;
+  // the height pop-up sits next to the mouse; for picking edges it stays out of the way at the top
+  const nearMouse = quick.kind === 'extrude' && at;
+  const left = nearMouse ? Math.min(Math.max(12, at.x + 18), window.innerWidth - 320) : window.innerWidth / 2 - 150;
+  const top = nearMouse ? Math.min(Math.max(70, at.y + 18), window.innerHeight - 260) : 72;
+  return (
+    <div className="quick floating" style={{ left, top }} data-testid="quick-panel" role="dialog" aria-label={t(title)}>
+      <div className="quick-head">
+        <strong>{t(title)}</strong>
+        <button className="icon-btn" data-testid="quick-close" aria-label={t('quick.close')} onClick={() => closeQuick()}>×</button>
+      </div>
+      {fillet && <p className="field-note" data-testid="quick-pick-note">{t('quick.pickNote', { n: fillet.points?.length ?? 0 })}</p>}
+      <div className="quick-row">
+        <input
+          ref={inputRef}
+          data-testid="quick-input"
+          inputMode="decimal"
+          placeholder={current !== null ? fmt(current) : t('quick.placeholder')}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') apply((e.target as HTMLInputElement).value);
+            if (e.key === 'Escape') closeQuick();
+          }}
+        />
+        <button className="chip on" data-testid="quick-apply" onClick={() => apply()} disabled={!text}>{t(quick.kind === 'extrude' ? 'quick.doExtrude' : 'quick.apply')}</button>
+      </div>
+      <div className="chips compact">
+        {presets.map((v) => (
+          <button key={v} className="chip" data-testid={`quick-preset-${v}`} onClick={() => apply(String(v))}>{fmt(v)}</button>
+        ))}
+        {quick.kind === 'extrude' && <button className="chip" data-testid="quick-down" onClick={() => setText((x) => (x.startsWith('-') ? x.slice(1) : '-' + x))}>{t('quick.down')}</button>}
+      </div>
+      {fillet && (
+        <div className="chips compact">
+          {(['vertical', 'top', 'all'] as const).map((e) => (
+            <button key={e} className="chip" data-testid={`quick-edges-${e}`} onClick={() => { editFeature(fillet.id, { edges: e }); closeQuick(); }}>{t(`edges.${e}`)}</button>
+          ))}
+          <button className="chip on" data-testid="quick-done" onClick={() => closeQuick()}>{t('props.pickDone')}</button>
+        </div>
+      )}
+      <small className="muted">{t(quick.kind === 'extrude' ? 'quick.extrudeNote' : 'quick.note')}</small>
     </div>
   );
 }

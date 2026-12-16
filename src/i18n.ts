@@ -563,6 +563,19 @@ const de = {
   'stair.shape.spiral': 'Wendel',
   'stair.turn.left': 'Links',
   'stair.turn.right': 'Rechts',
+  'quick.extrude': 'Wie hoch?',
+  'quick.shell': 'Wandstärke',
+  'quick.fillet': 'Radius der Verrundung',
+  'quick.chamfer': 'Größe der Fase',
+  'quick.close': 'Schließen',
+  'quick.placeholder': 'z. B. 2,5 oder 80cm',
+  'quick.doExtrude': 'Extrudieren',
+  'quick.apply': 'Übernehmen',
+  'quick.down': '↓ nach unten',
+  'quick.extrudeNote': 'Tippe die Höhe und drücke Enter. Negativ geht nach unten oder schneidet in den Körper. Esc = nur Skizze.',
+  'quick.note': 'Tippe den Wert und drücke Enter. Später änderbar in den Eigenschaften.',
+  'quick.pickNote': 'Klicke Kanten oder Ecken im Modell an ({n} gewählt). Eine Ecke wählt alle ihre Kanten.',
+  'hint.pickEdges': 'Klicke Kanten oder Ecken an. Esc oder „Fertig“ beendet die Auswahl.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1130,6 +1143,19 @@ const en: Record<MessageKey, string> = {
   'stair.shape.spiral': 'Spiral',
   'stair.turn.left': 'Left',
   'stair.turn.right': 'Right',
+  'quick.extrude': 'How high?',
+  'quick.shell': 'Wall thickness',
+  'quick.fillet': 'Fillet radius',
+  'quick.chamfer': 'Chamfer size',
+  'quick.close': 'Close',
+  'quick.placeholder': 'e.g. 2.5 or 80cm',
+  'quick.doExtrude': 'Extrude',
+  'quick.apply': 'Apply',
+  'quick.down': '↓ downwards',
+  'quick.extrudeNote': 'Type the height and press Enter. Negative goes down or cuts into the body. Esc = keep the sketch.',
+  'quick.note': 'Type the value and press Enter. You can change it later in Properties.',
+  'quick.pickNote': 'Click edges or corners in the model ({n} picked). A corner picks all its edges.',
+  'hint.pickEdges': 'Click edges or corners. Esc or “Done” ends picking.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

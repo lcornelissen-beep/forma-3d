@@ -40,6 +40,8 @@ import {
   addStair,
   bodyIdOf,
   toggleFilletEdge,
+  toggleFilletCorner,
+  notePointer,
   activeElevation,
   setState,
   subscribe,
@@ -143,7 +145,7 @@ export class Viewport {
   /** highlighted edge while picking single edges for a fillet */
   private edgeMarks = new THREE.Group();
   private capMaterial = new THREE.MeshBasicMaterial({ color: 0x33302c, side: THREE.BackSide });
-  private edgeHover = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false }));
+  private edgeHover = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false }));
   private anim: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
   private disposed = false;
   private unsubscribe: () => void;
@@ -854,7 +856,7 @@ export class Viewport {
   }
 
   /** Edge segment of the fillet's body under the mouse (any edge line drawn for it). */
-  private pickEdge(s: AppState): { a: THREE.Vector3; b: THREE.Vector3; p: THREE.Vector3 } | null {
+  private pickEdge(s: AppState): { a: THREE.Vector3; b: THREE.Vector3; p: THREE.Vector3; corner?: [THREE.Vector3, THREE.Vector3][] } | null {
     const f = findFeature(s.doc, s.edgePick ?? '');
     if (f?.type !== 'fillet') return null;
     const bodyId = bodyIdOf(s.doc, f.target);
@@ -873,6 +875,28 @@ export class Viewport {
     const a = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld);
     const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1).applyMatrix4(hit.object.matrixWorld);
     const p = new THREE.Line3(a, b).closestPointToPoint(hit.pointOnLine ?? hit.point, true, new THREE.Vector3());
+    // close to an end of the edge on screen → the corner: every edge segment that meets there
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const mouse = { x: ((this.mouse.x + 1) / 2) * r.width, y: ((1 - this.mouse.y) / 2) * r.height };
+    const px = (v: THREE.Vector3) => {
+      const q = this.toScreen(v);
+      return Math.hypot(q.x - mouse.x, q.y - mouse.y);
+    };
+    const end = px(a) < px(b) ? a : b;
+    if (px(end) < 12) {
+      const corner: [THREE.Vector3, THREE.Vector3][] = [];
+      for (const l of lines) {
+        const lp = l.geometry.getAttribute('position');
+        for (let k = 0; k + 1 < lp.count; k += 2) {
+          const u = new THREE.Vector3().fromBufferAttribute(lp, k).applyMatrix4(l.matrixWorld);
+          const w = new THREE.Vector3().fromBufferAttribute(lp, k + 1).applyMatrix4(l.matrixWorld);
+          if (u.distanceTo(w) < 1e-6) continue;
+          if (u.distanceTo(end) < 1e-4) corner.push([u, w]);
+          else if (w.distanceTo(end) < 1e-4) corner.push([w, u]);
+        }
+      }
+      if (corner.length >= 2) return { a, b, p: end.clone(), corner };
+    }
     return { a, b, p };
   }
 
@@ -1043,12 +1067,13 @@ export class Viewport {
 
   private onPointerMove = (e: PointerEvent) => {
     this.setMouse(e);
+    notePointer(e.clientX, e.clientY);
     const s = getState();
     if (s.photo) return; // only orbit/zoom while rendering
     if (s.edgePick) {
       const h = this.pickEdge(s);
       this.edgeHover.visible = !!h;
-      if (h) this.edgeHover.geometry.setFromPoints([h.a, h.b]);
+      if (h) this.edgeHover.geometry.setFromPoints(h.corner ? h.corner.flat() : [h.a, h.b]);
       this.renderer.domElement.style.cursor = h ? 'pointer' : 'default';
       return;
     }
@@ -1308,7 +1333,8 @@ export class Viewport {
       if (e.button === 0 && this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5) {
         this.setMouse(e);
         const h = this.pickEdge(s);
-        if (h) toggleFilletEdge(s.edgePick, { x: h.p.x, y: h.p.y, z: h.p.z }, [h.a, h.b]);
+        if (h?.corner) toggleFilletCorner(s.edgePick, h.corner.map(([u, w]) => ({ x: (u.x + w.x) / 2, y: (u.y + w.y) / 2, z: (u.z + w.z) / 2 })));
+        else if (h) toggleFilletEdge(s.edgePick, { x: h.p.x, y: h.p.y, z: h.p.z }, [h.a, h.b]);
       }
       this.downAt = null;
       return;

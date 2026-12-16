@@ -5,7 +5,7 @@ import { activeElevation, escapeDraft, setPhoto, toggleSegmentMode, getState, re
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
-import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, MeasureBox, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
+import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 
 function ViewportHost() {
@@ -367,6 +367,7 @@ export function App() {
             <HintBar />
             <Toolbar />
             <MeasureBox />
+            <QuickPanel />
           </div>
         </>
       )}

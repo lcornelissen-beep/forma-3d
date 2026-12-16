@@ -54,7 +54,10 @@ describe('phase 3: cuts and fillets', () => {
     expect(store.addFillet()).toBe(true);
     const s = store.getState();
     const f = s.doc.features[2];
-    expect(f).toMatchObject({ type: 'fillet', target: 'p', name: 'Verrundung 1', mode: 'round', edges: 'vertical' });
+    expect(f).toMatchObject({ type: 'fillet', target: 'p', name: 'Verrundung 1', mode: 'round', edges: 'picked', points: [] });
+    // picking starts right away, the quick pop-up asks for the radius
+    expect(store.getState().edgePick).toBe(f.id);
+    expect(store.getState().quick).toEqual({ kind: 'fillet', featureId: f.id });
     expect(s.selection).toEqual([f.id]);
     expect(rebuild(s.doc).solids[0].fillets).toHaveLength(1);
     expect(store.bodyIdOf(s.doc, f.id)).toBe('p');

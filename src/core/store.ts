@@ -64,6 +64,10 @@ export interface AppState {
   splineMode: boolean;
   /** fillet id whose single edges are being picked in the viewport */
   edgePick: string | null;
+  /** small pop-up next to the mouse asking for the next value (height, wall thickness, radius …) */
+  quick: Quick | null;
+  /** screen position (client px) of the mouse when the pop-up opened */
+  quickAt: { x: number; y: number } | null;
   /** section plane: horizontal at height (y) or vertical along x / plan y (z); keeps the part below / before it */
   section: { axis: 'x' | 'y' | 'z'; pos: number } | null;
   /** zebra stripes on bodies (surface continuity / curvature check) */
@@ -127,6 +131,8 @@ export function createInitialState(): AppState {
     wallMode: false,
     splineMode: false,
     edgePick: null,
+    quick: null,
+    quickAt: null,
     section: null,
     zebra: false,
     wallDefaults: { thickness: 0.24, height: 2.55 },
@@ -204,8 +210,39 @@ export function redo() {
   autosave(next);
 }
 
+/** What the quick pop-up asks for. */
+export type Quick =
+  | { kind: 'extrude'; sketchId: string }
+  | { kind: 'shell'; featureId: string }
+  | { kind: 'fillet'; featureId: string };
+
+/** Last mouse position over the viewport (client px), where pop-ups open. */
+let lastPointer: { x: number; y: number } | null = null;
+export function notePointer(x: number, y: number) {
+  lastPointer = { x, y };
+}
+
+export function openQuick(quick: Quick) {
+  setState({ quick, quickAt: lastPointer });
+}
+
+export function closeQuick() {
+  if (state.quick?.kind === 'fillet' && state.edgePick === state.quick.featureId) setState({ quick: null, edgePick: null });
+  else if (state.quick) setState({ quick: null });
+}
+
+/** Extrudes a closed sketch by a typed height (negative = downwards / into the body). */
+export function extrudeSketch(sketchId: string, distance: number): boolean {
+  const f = state.doc.features.find((x) => x.id === sketchId);
+  if (!isSketch(f) || Math.abs(distance) < MIN_SIZE || state.doc.features.some((x) => x.type === 'pushpull' && x.target === sketchId)) return false;
+  const pp: Feature = { id: newId('pp'), type: 'pushpull', name: nextName(state.doc, 'pushpull', t('feature.pushpull')), target: sketchId, distance };
+  commit({ ...state.doc, features: [...state.doc.features, pp] }, { selection: [pp.id], quick: null, tool: 'select', draft: null });
+  return true;
+}
+
 export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false, splineMode = false) {
-  setState({ tool, draft: null, snap: null, hint: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode });
+  if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
+  setState({ tool, draft: null, snap: null, hint: null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode });
 }
 
 export function setNavPreset(navPreset: NavPreset) {
@@ -315,7 +352,10 @@ export function finishDraft(typed?: string): boolean {
     result.features[result.features.length - 1] = added;
   }
   const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' ? 'select' : draft.kind;
-  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection });
+  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null });
+  // a new closed shape: ask right away how high it should become
+  if (added && isSketch(added) && (added.type !== 'polyline' || (added.closed && !added.smooth)) && (draft.kind === 'rect' || draft.kind === 'circle' || draft.kind === 'polyline' || draft.kind === 'offset'))
+    openQuick({ kind: 'extrude', sketchId: added.id });
   return true;
 }
 
@@ -508,8 +548,10 @@ export function addFillet(mode: 'round' | 'chamfer' = 'round'): boolean {
     return false;
   }
   const label = t(mode === 'round' ? 'feature.fillet' : 'feature.chamfer');
-  const f: Feature = { id: newId('fillet'), type: 'fillet', name: nextName(state.doc, 'fillet', label), target, radius: 0.1, edges: 'vertical', mode };
-  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  // starts with picking: click edges or corners in the model, the pop-up asks for the size
+  const f: Feature = { id: newId('fillet'), type: 'fillet', name: nextName(state.doc, 'fillet', label), target, radius: 0.1, edges: 'picked', points: [], mode };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select', edgePick: f.id, hint: 'hint.pickEdges' });
+  openQuick({ kind: 'fillet', featureId: f.id });
   return true;
 }
 
@@ -599,6 +641,7 @@ export function addShell(): boolean {
   if (!target) return false;
   const f: Feature = { id: newId('shell'), type: 'shell', name: nextName(state.doc, 'shell', t('feature.shell')), target, thickness: 0.1 };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  openQuick({ kind: 'shell', featureId: f.id });
   return true;
 }
 
@@ -931,6 +974,18 @@ export function toggleFilletEdge(filletId: string, p: { x: number; y: number; z:
   const hit = pts.findIndex(onSegment);
   const round = (v: number) => Math.round(v * 1e5) / 1e5;
   const points = hit >= 0 ? pts.filter((_, i) => i !== hit) : [...pts, { x: round(p.x), y: round(p.y), z: round(p.z) }];
+  commit({ ...state.doc, features: state.doc.features.map((x) => (x.id === filletId ? { ...x, edges: 'picked', points } as Feature : x)) });
+}
+
+/** Corner picked: adds all its edges (points on them), or removes them if they are all picked already. */
+export function toggleFilletCorner(filletId: string, edges: { x: number; y: number; z: number }[]) {
+  const f = state.doc.features.find((x) => x.id === filletId);
+  if (f?.type !== 'fillet') return;
+  const pts = f.points ?? [];
+  const round = (v: number) => Math.round(v * 1e5) / 1e5;
+  const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.01;
+  const all = edges.every((e) => pts.some((p) => near(p, e)));
+  const points = all ? pts.filter((p) => !edges.some((e) => near(p, e))) : [...pts, ...edges.filter((e) => !pts.some((p) => near(p, e))).map((e) => ({ x: round(e.x), y: round(e.y), z: round(e.z) }))];
   commit({ ...state.doc, features: state.doc.features.map((x) => (x.id === filletId ? { ...x, edges: 'picked', points } as Feature : x)) });
 }
 

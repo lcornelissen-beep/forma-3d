@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('rectangle → push/pull → typed size → edit in timeline', async ({ page }) => {
+  test.setTimeout(90_000); // ~22 s alone, slower with 4 parallel workers
   await page.goto('/');
   await page.evaluate(() => localStorage.setItem('forma.lang', 'de'));
   await page.reload();
