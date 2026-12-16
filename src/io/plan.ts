@@ -7,7 +7,7 @@ import { storeysOf, type FormaDocument, type OpeningFeature, type Vec2, type Wal
 import { rebuild } from '../core/rebuild';
 import { signedArea } from '../core/sketch';
 import { expandChain, openingOutline, wallGeometry } from '../core/walls';
-import { sideFootprint, stairProfile, stairRun } from '../core/arch';
+import { sideFootprint, stairParts } from '../core/arch';
 
 export interface PlanLabels {
   title: string;
@@ -126,6 +126,7 @@ export function exportPlanSvg(doc: FormaDocument, storeyId: string, labels: Plan
   for (const s of res.solids) {
     if (s.wall || s.side || !(s.y1 > e0 + 1e-6 && s.y0 < e1 - 1e-6)) continue;
     if (doc.features.find((f) => f.id === s.id)?.type === 'slab') continue;
+    if (doc.features.find((f) => f.id === s.profileId)?.type === 'stair') continue; // drawn with treads below
     grow(box, s.outline);
     const isCut = s.y0 <= cut && s.y1 >= cut;
     below += `<path d="${pathOf(s.outline)}" fill="${isCut ? '#d9d9d9' : 'none'}" stroke-width="${isCut ? LINE_THICK : LINE_THIN}"/>`;
@@ -134,23 +135,24 @@ export function exportPlanSvg(doc: FormaDocument, storeyId: string, labels: Plan
   // stairs: outline, treads, walking line with arrow
   for (const f of doc.features) {
     if (f.type !== 'stair' || !onStorey(f.elevation ?? 0)) continue;
-    const prof = stairProfile(f);
-    if (!prof) continue;
-    const fp = sideFootprint(prof);
-    grow(box, fp);
-    const w = { x: -prof.u.y, y: prof.u.x };
-    const at = (x: number, l: number) => ({ x: prof.origin.x + prof.u.x * x + w.x * l, y: prof.origin.y + prof.u.y * x + w.y * l });
-    below += `<path d="${pathOf(fp)}" fill="none" stroke-width="${LINE_THIN}"/>`;
-    for (let i = 1; i < f.steps; i++) {
-      const a = at(i * f.going, 0);
-      const b = at(i * f.going, f.width);
-      below += `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke-width="${LINE_THIN / 2}"/>`;
+    const parts = stairParts(f);
+    if (!parts) continue;
+    for (const o of [...parts.sides.map(sideFootprint), ...parts.blocks.map((b) => b.outline)]) {
+      grow(box, o);
+      below += `<path d="${pathOf(o)}" fill="none" stroke-width="${LINE_THIN}"/>`;
     }
-    const s0 = at(f.going / 2, f.width / 2);
-    const s1 = at(stairRun(f) + f.going / 2, f.width / 2);
-    const head = (k: number) => at(stairRun(f) + f.going / 2 - 0.2, f.width / 2 + k * 0.1);
-    symbols += `<circle cx="${n(s0.x)}" cy="${n(s0.y)}" r="0.05" fill="#000" stroke="none"/>`;
-    symbols += `<path d="M${n(s0.x)} ${n(s0.y)} L${n(s1.x)} ${n(s1.y)} M${n(head(-1).x)} ${n(head(-1).y)} L${n(s1.x)} ${n(s1.y)} L${n(head(1).x)} ${n(head(1).y)}" fill="none" stroke-width="${LINE_THIN}"/>`;
+    for (const [a, b] of parts.treads) below += `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke-width="${LINE_THIN / 2}"/>`;
+    const wl = parts.walk;
+    if (wl.length >= 2) {
+      const s0 = wl[0];
+      const s1 = wl[wl.length - 1];
+      const prev = wl[wl.length - 2];
+      const l = Math.hypot(s1.x - prev.x, s1.y - prev.y) || 1;
+      const d = { x: (s1.x - prev.x) / l, y: (s1.y - prev.y) / l };
+      const head = (k: number) => ({ x: s1.x - d.x * 0.2 - d.y * 0.1 * k, y: s1.y - d.y * 0.2 + d.x * 0.1 * k });
+      symbols += `<circle cx="${n(s0.x)}" cy="${n(s0.y)}" r="0.05" fill="#000" stroke="none"/>`;
+      symbols += `<path d="M${wl.map((q) => `${n(q.x)} ${n(q.y)}`).join(' L')} M${n(head(-1).x)} ${n(head(-1).y)} L${n(s1.x)} ${n(s1.y)} L${n(head(1).x)} ${n(head(1).y)}" fill="none" stroke-width="${LINE_THIN}"/>`;
+    }
   }
 
   // walls: cut at 1 m, filled; openings cut out with their symbols

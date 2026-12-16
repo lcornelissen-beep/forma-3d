@@ -2,7 +2,7 @@ import { elevationOf, faceNormal, isSketch, type SketchFace, type BooleanFeature
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
-import { roofInfills, roofProfile, sideFootprint, sideHeights, stairProfile, type SideProfile } from './arch';
+import { roofInfills, roofProfile, sideFootprint, sideHeights, stairParts, type SideProfile } from './arch';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
 export interface CutShape {
@@ -242,11 +242,23 @@ export function rebuild(doc: FormaDocument): RebuildResult {
           continue;
         }
       } else {
-        side = stairProfile(f);
-        if (!side) {
+        const parts = stairParts(f);
+        if (!parts) {
           res.errors.push({ featureId: f.id, code: 'stair-geometry' });
           continue;
         }
+        // every flight, landing and spiral tread is its own body; the first one carries the stair id
+        const empty = { cuts: [], fillets: [], shells: [], patterns: [], booleans: [] };
+        const shapes: SolidShape[] = [
+          ...parts.sides.map((sd) => ({ ...empty, id: '', profileId: f.id, profileType: 'polyline' as const, outline: sideFootprint(sd), side: sd, fixed: true, material: f.material, ...sideHeights(sd) })),
+          ...parts.blocks.map((b) => ({ ...empty, id: '', profileId: f.id, profileType: 'polyline' as const, outline: b.outline, fixed: true, material: f.material, y0: b.y0, y1: b.y1 })),
+        ];
+        shapes.forEach((x, i) => {
+          x.id = i === 0 ? f.id : `${f.id}:part${i}`;
+          res.solids.push(x);
+        });
+        bodies.set(f.id, shapes[0]);
+        continue;
       }
       const solid: SolidShape = {
         id: f.id,

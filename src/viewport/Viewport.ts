@@ -450,7 +450,9 @@ export class Viewport {
     const selected = this.isSolidSelected(solid, s);
     const look = { base: p.solid, accent: p.accent, hover: p.hover };
     const base = bodyMaterial(solid.material, look, selected ? 'selected' : 'normal');
-    const hover = this.hover && this.hover.kind === 'solid' && this.hover.id === solid.id ? this.hover : null;
+    // parts of stairs and roof infills pick and highlight as the whole stair / roof
+    const pickId = solid.fixed && solid.id.includes(':') ? solid.profileId : solid.id;
+    const hover = this.hover && this.hover.kind === 'solid' && this.hover.id === pickId ? this.hover : null;
     const hoverMat = () => bodyMaterial(solid.material, look, 'hover');
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
@@ -509,7 +511,7 @@ export class Viewport {
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData = { kind: 'solid', id: solid.id, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd };
+    mesh.userData = { kind: 'solid', id: pickId, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd };
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, solid.subd ? 40 : 25), new THREE.LineBasicMaterial({ color: p.edge })));
     if (solid.subd && selected) {
       // control cage of the subdivision surface

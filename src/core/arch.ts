@@ -170,3 +170,137 @@ export function roofInfills(roof: RoofFeature, wall: WallFeature): SideProfile[]
   }
   return out.filter((p) => p.length > 1e-6);
 }
+
+/** Geometry of a stair of any shape: flights as side profiles, landings and spiral treads as flat blocks. */
+export interface StairParts {
+  sides: SideProfile[];
+  blocks: { outline: Vec2[]; y0: number; y1: number }[];
+  /** plan lines for the floor plan: tread edges and the walking line (from the start dot to the arrow) */
+  treads: [Vec2, Vec2][];
+  walk: Vec2[];
+}
+
+/** Gap between the two flights of a U stair. */
+export const STAIR_GAP = 0.1;
+/** Radius of the column of a spiral stair. */
+export const SPIRAL_COLUMN = 0.1;
+
+const add = (a: Vec2, b: Vec2, k = 1): Vec2 => ({ x: a.x + b.x * k, y: a.y + b.y * k });
+
+/**
+ * One flight: `n` risers from height e, starting with its first riser at `start` (center of the stair
+ * width), walking along u. With `top`, it ends with a tread of one going at the top (straight stairs and
+ * last flights); otherwise it ends at its last riser, where a landing block takes over.
+ */
+function flight(start: Vec2, u: Vec2, width: number, e: number, r: number, going: number, n: number, top: boolean): SideProfile {
+  const w = sideW(u);
+  const origin = add(start, w, -width / 2);
+  const run = (n - 1) * going;
+  const points: Vec2[] = [{ x: 0, y: e }];
+  for (let i = 0; i < n - 1; i++) {
+    points.push({ x: i * going, y: e + (i + 1) * r });
+    points.push({ x: (i + 1) * going, y: e + (i + 1) * r });
+  }
+  const h = e + n * r;
+  points.push({ x: run, y: h });
+  if (top) {
+    points.push({ x: run + going, y: h });
+    points.push({ x: run + going, y: h - r });
+  }
+  const waist = Math.max(0.15, r);
+  points.push({ x: run, y: h - r - waist });
+  points.push({ x: Math.min(going, run), y: e });
+  return { origin, u, length: width, points: dedupe(points) };
+}
+
+function flightTreads(start: Vec2, u: Vec2, width: number, going: number, n: number, out: [Vec2, Vec2][]) {
+  const w = sideW(u);
+  for (let i = 0; i < n; i++) {
+    const c = add(start, u, i * going);
+    out.push([add(c, w, -width / 2), add(c, w, width / 2)]);
+  }
+}
+
+/** Rectangle of a landing: from `a` along u by `du`, across (w) from −w0 to w1. */
+function landing(a: Vec2, u: Vec2, du: number, w0: number, w1: number): Vec2[] {
+  const w = sideW(u);
+  const p = (x: number, l: number) => add(add(a, u, x), w, l);
+  return [p(0, -w0), p(du, -w0), p(du, w1), p(0, w1)];
+}
+
+export function stairParts(s: StairFeature): StairParts | null {
+  if (!(s.width > 0 && s.height > 0 && s.going > 0 && Number.isInteger(s.steps) && s.steps >= 2 && s.steps <= 60)) return null;
+  const shape = s.shape ?? 'straight';
+  const a = (s.angle * Math.PI) / 180;
+  const u: Vec2 = { x: Math.cos(a), y: Math.sin(a) };
+  const e = s.elevation ?? 0;
+  const r = s.height / s.steps;
+  const W = s.width;
+  const g = s.going;
+  const side = s.turn === 'right' ? -1 : 1;
+  const v = { x: sideW(u).x * side, y: sideW(u).y * side };
+  const thick = Math.max(0.15, r);
+  const parts: StairParts = { sides: [], blocks: [], treads: [], walk: [] };
+
+  if (shape === 'straight') {
+    parts.sides.push(stairProfile(s)!);
+    flightTreads(s.start, u, W, g, s.steps, parts.treads);
+    parts.walk = [add(s.start, u, g / 2), add(s.start, u, stairRun(s) + g / 2)];
+    return parts;
+  }
+
+  if (shape === 'spiral') {
+    if (s.steps < 3) return null;
+    const R = W + SPIRAL_COLUMN;
+    // the walking line (2/3 out) gets the going; at least 3 steps, at most 40° per step
+    const rw = SPIRAL_COLUMN + (W * 2) / 3;
+    const dt = Math.min((40 * Math.PI) / 180, g / rw) * side;
+    const t0 = a - (side * Math.PI) / 2;
+    const at = (t: number, rad: number): Vec2 => ({ x: s.start.x + Math.cos(t) * rad, y: s.start.y + Math.sin(t) * rad });
+    for (let i = 0; i < s.steps; i++) {
+      const ta = t0 + i * dt;
+      const tb = t0 + (i + 1) * dt;
+      const arc: Vec2[] = [];
+      for (let k = 0; k <= 6; k++) arc.push(at(ta + ((tb - ta) * k) / 6, R));
+      const outline = [at(ta, SPIRAL_COLUMN), ...arc, at(tb, SPIRAL_COLUMN)];
+      const top = e + (i + 1) * r;
+      parts.blocks.push({ outline: side > 0 ? outline : [...outline].reverse(), y0: top - Math.min(0.06, r), y1: top });
+      parts.treads.push([at(ta, SPIRAL_COLUMN), at(ta, R)]);
+    }
+    const col: Vec2[] = [];
+    for (let k = 0; k < 16; k++) col.push(at((k / 16) * 2 * Math.PI, SPIRAL_COLUMN));
+    parts.blocks.push({ outline: col, y0: e, y1: e + s.height });
+    for (let k = 0; k < s.steps; k++) parts.walk.push(at(t0 + (k + 0.5) * dt, rw));
+    return parts;
+  }
+
+  // L and U: two flights with a landing between them
+  if (s.steps < 4) return null;
+  const n1 = Math.max(1, Math.floor(s.steps / 2));
+  const n2 = s.steps - n1;
+  if (n2 < 1) return null;
+  const run1 = (n1 - 1) * g;
+  const h1 = e + n1 * r;
+  parts.sides.push(flight(s.start, u, W, e, r, g, n1, false));
+  flightTreads(s.start, u, W, g, n1, parts.treads);
+  if (shape === 'L') {
+    // square landing at the end of flight 1, then flight 2 turns 90°
+    const L = landing(add(s.start, u, run1), u, W, W / 2, W / 2);
+    parts.blocks.push({ outline: L, y0: h1 - thick, y1: h1 });
+    const s2 = add(add(s.start, u, run1 + W / 2), v, W / 2);
+    parts.sides.push(flight(s2, v, W, h1, r, g, n2, true));
+    flightTreads(s2, v, W, g, n2, parts.treads);
+    parts.walk = [add(s.start, u, g / 2), add(s.start, u, run1 + W / 2), add(s2, v, (n2 - 1) * g + g / 2)];
+    return parts;
+  }
+  // U: half landing across both flights, flight 2 walks back beside flight 1
+  const across = 2 * W + STAIR_GAP;
+  const L = landing(add(s.start, u, run1), u, W, side > 0 ? W / 2 : across - W / 2, side > 0 ? across - W / 2 : W / 2);
+  parts.blocks.push({ outline: L, y0: h1 - thick, y1: h1 });
+  const back = { x: -u.x, y: -u.y };
+  const s2 = add(add(s.start, u, run1), v, W + STAIR_GAP);
+  parts.sides.push(flight(s2, back, W, h1, r, g, n2, true));
+  flightTreads(s2, back, W, g, n2, parts.treads);
+  parts.walk = [add(s.start, u, g / 2), add(s.start, u, run1 + W / 2), add(add(s.start, u, run1 + W / 2), v, W + STAIR_GAP), add(s2, back, (n2 - 1) * g + g / 2)];
+  return parts;
+}

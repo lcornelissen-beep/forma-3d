@@ -63,7 +63,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     ? { kind: 'poly', ...solid.profile }
     : isSketch(prof)
       ? profileOf(prof)
-      : solid.side
+      : solid.side || solid.fixed
         ? { kind: 'poly', points: solid.outline, bulges: solid.outline.map(() => 0) }
         : null;
   if (!profile) return null;

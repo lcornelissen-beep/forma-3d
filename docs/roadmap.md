@@ -18,7 +18,7 @@
 | 4b | Geschosse (Höhe, aktives Geschoss, nur aktives zeigen, Höhenänderung verschiebt darüberliegende), Bodenplatte und Decke für Räume | ✅ |
 | 4c | Dach auf Raum (Sattel-, Pult-, Flachdach mit Neigung, Überstand, Giebelwänden), gerade Treppe (T) mit Schrittmaß-Prüfung, Grundriss je Geschoss als SVG 1:100 mit Türaufschlag, Fenstern, Treppe, Raumfläche, Gesamtmaßen | ✅ |
 | 4d | Live-Schnittebene (waagerecht/senkrecht, dunkle Schnittflächen), IFC4-Export (Wände, Decken, Dächer, Treppen, Türen, Fenster, Geschosse) | ✅ |
-| 4e | Ansichten/Schnitte als SVG-Plan, Treppen mit Podest/gewendelt, Dächer für L-Grundrisse, IFC-Import | später |
+| 4e | Treppen mit Podest (L, U) und Wendeltreppe ✅; Ansichten/Schnitte als SVG-Plan, Dächer für L-Grundrisse, IFC-Import | teilweise ✅ |
 | 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
 | 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
 | 5c | Kamerafahrten als Video ✅; HDR-Umgebungen, Entrauschen | teilweise ✅ |
@@ -160,3 +160,10 @@
 - Tests: `src/core/constraints.test.ts`, `e2e/constraints.spec.ts`.
 - Trimmen (`src/core/trim.ts`, Werkzeug X): Klick auf ein gerades Stück eines Linienzugs entfernt es bis zu den nächsten Schnittpunkten mit anderen Linien auf derselben Höhe. Offene Linien werden gekürzt oder in zwei Linien geteilt, geschlossene geöffnet. Profile von Körpern und glatte Kurven werden nicht getrimmt (Hinweis). Tests: `src/core/trim.test.ts`, `e2e/trim.spec.ts`.
 - Zeichnen auf Seitenflächen: `SketchFace` (senkrechte Ebene: `origin`, Richtung `u`, Höhe = Skizzen-y, Normale n = (−u.y, u.x), `host` = Körper). Rechteck, Kreis und Linie legen sich automatisch auf die senkrechte Fläche unter der Maus (auch Wände). Push/Pull nach außen ergibt einen Körper als `SideProfile`, nach innen eine Boolesche Subtraktion im Gastkörper (Werkzeug ragt 1 cm heraus). Maße, Griffe, Fangpunkte und Trimmen arbeiten in Flächenkoordinaten. Nicht unterstützt: Versetzen, Drehkörper/Ausformen/Sweep aus Flächenskizzen, DXF (keine Grundrissgeometrie). Tests: `src/core/face.test.ts`, `e2e/side-face.spec.ts`.
+
+## Technik Phase 4e (Treppen)
+
+- `StairFeature.shape` (`straight` | `L` | `U` | `spiral`) und `turn` (`left` | `right`). `stairParts()` in `src/core/arch.ts` liefert Läufe als `SideProfile`, Podeste und Wendelstufen als flache Blöcke, dazu Stufenlinien und Lauflinie für den Grundriss.
+- L/U: Steigungen werden halbiert (mindestens 4), Podest auf halber Höhe; U mit 10 cm Treppenauge. Wendel: Säule r = 10 cm, Stufen auf der Lauflinie (2/3 der Breite) mit dem Auftritt, höchstens 40° je Stufe.
+- Rebuild: ein Körper je Teil (`id`, `id:part1` …), alle mit `profileId` = Treppe; Klicken auf ein Teil wählt die ganze Treppe. Grundriss zeichnet alle Teile mit Stufen und Lauflinie.
+- Tests: `src/core/stairs.test.ts`, `e2e/stairs-landing.spec.ts`.

@@ -216,6 +216,8 @@ export interface RoofFeature {
 }
 
 /** Straight stair: starts at `start` (middle of the first step) and climbs in direction `angle`. */
+export type StairShape = 'straight' | 'L' | 'U' | 'spiral';
+
 export interface StairFeature {
   id: string;
   type: 'stair';
@@ -230,6 +232,10 @@ export interface StairFeature {
   steps: number;
   /** tread depth (going) */
   going: number;
+  /** straight (default), L = quarter landing, U = half landing, spiral = around a column */
+  shape?: StairShape;
+  /** direction of the turn for L, U and spiral stairs (seen walking up); default left */
+  turn?: 'left' | 'right';
   elevation?: number;
   layer?: string;
   params?: Record<string, ParamExpr>;

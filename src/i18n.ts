@@ -555,6 +555,14 @@ const de = {
   'props.onFace': 'Liegt auf einer Seitenfläche. Push/Pull zieht sie nach außen oder schneidet eine Tasche hinein.',
   'help.face': 'Auf Seitenflächen zeichnen',
   'help.faceText': 'Fahre mit Rechteck, Kreis oder Linie über eine senkrechte Fläche eines Körpers (auch Wände) und klicke: Die Skizze liegt direkt auf dieser Fläche. Mit Push/Pull ziehst du sie heraus (neuer Körper) oder drückst sie hinein (Tasche, Durchbruch).',
+  'props.stairShape': 'Form',
+  'props.stairTurn': 'Wendung',
+  'stair.shape.straight': 'Gerade',
+  'stair.shape.L': 'L mit Podest',
+  'stair.shape.U': 'U mit Podest',
+  'stair.shape.spiral': 'Wendel',
+  'stair.turn.left': 'Links',
+  'stair.turn.right': 'Rechts',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1114,6 +1122,14 @@ const en: Record<MessageKey, string> = {
   'props.onFace': 'Lies on a side face. Push/Pull pulls it out or cuts a pocket into the body.',
   'help.face': 'Drawing on side faces',
   'help.faceText': 'Hover a vertical face of a body (walls too) with Rectangle, Circle or Line and click: the sketch lies right on that face. Push/Pull pulls it out (new body) or pushes it in (pocket, opening).',
+  'props.stairShape': 'Shape',
+  'props.stairTurn': 'Turn',
+  'stair.shape.straight': 'Straight',
+  'stair.shape.L': 'L with landing',
+  'stair.shape.U': 'U with landing',
+  'stair.shape.spiral': 'Spiral',
+  'stair.turn.left': 'Left',
+  'stair.turn.right': 'Right',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

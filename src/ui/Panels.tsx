@@ -513,6 +513,24 @@ export function PropertiesPanel() {
         <CountField label={t('props.steps')} testId="prop-steps" value={f.steps} onCommit={(steps) => Number.isInteger(steps) && steps >= 2 && steps <= 60 && editFeature(f.id, { steps })} />
         <LengthField testId="prop-going" label={t('props.going')} value={f.going} bind={{ featureId: f.id, key: 'going' }} />
         <div className="field">
+          <span>{t('props.stairShape')}</span>
+          <div className="chips" role="group">
+            {(['straight', 'L', 'U', 'spiral'] as const).map((k) => (
+              <button key={k} className={`chip ${(f.shape ?? 'straight') === k ? 'on' : ''}`} data-testid={`stair-shape-${k}`} onClick={() => editFeature(f.id, { shape: k })}>{t(`stair.shape.${k}` as MessageKey)}</button>
+            ))}
+          </div>
+        </div>
+        {(f.shape ?? 'straight') !== 'straight' && (
+          <div className="field">
+            <span>{t('props.stairTurn')}</span>
+            <div className="chips" role="group">
+              {(['left', 'right'] as const).map((k) => (
+                <button key={k} className={`chip ${(f.turn ?? 'left') === k ? 'on' : ''}`} data-testid={`stair-turn-${k}`} onClick={() => editFeature(f.id, { turn: k })}>{t(`stair.turn.${k}` as MessageKey)}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="field">
           <span>{t('props.direction')}</span>
           <div className="chips" role="group">
             {[0, 90, 180, 270].map((a) => (
@@ -525,8 +543,12 @@ export function PropertiesPanel() {
           <dd>{fmt(c.rise)}</dd>
           <dt>{t('props.stepRule')}</dt>
           <dd data-testid="stair-rule" className={c.ok ? 'ok' : 'warn'}>{fmt(c.rule)} {c.ok ? '✓' : '⚠'}</dd>
-          <dt>{t('props.run')}</dt>
-          <dd>{fmt(stairRun(f) + f.going)}</dd>
+          {(f.shape ?? 'straight') === 'straight' && (
+            <>
+              <dt>{t('props.run')}</dt>
+              <dd>{fmt(stairRun(f) + f.going)}</dd>
+            </>
+          )}
         </dl>
         <p className="field-note">{t(c.ok ? 'stair.ok' : 'stair.warn')}</p>
         <MaterialPicker featureId={f.id} value={f.material} />

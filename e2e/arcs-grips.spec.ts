@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('tangent arc in a polyline, drag a grip, quick menu', async ({ page }) => {
+  test.setTimeout(90_000); // ~25 s alone, slower with 4 parallel workers
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
