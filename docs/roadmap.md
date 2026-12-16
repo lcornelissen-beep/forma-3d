@@ -32,6 +32,12 @@
 
 ## Nächste konkrete Schritte
 
+Ab Phase 10 folgt der Plan aus `docs/solidworks-vergleich.md` (Lückenanalyse gegen SolidWorks, Phasen 10–17):
+10 Fundament für Konstrukteure (Bezugsgeometrie, Skizzen überall, Beziehungen, Baum, STEP-Import) → 11 Teile-Features →
+12 Baugruppen → 13 Zeichnungen → 14 Blech/Schweißen → 15 FEM → 16 Flächen/Formenbau/Fertigung → 17 Team und Größe.
+Die Punkte unten gehen in diesen Phasen auf.
+
+
 1. Echtzeit-Zusammenarbeit (mehrere Personen gleichzeitig): braucht einen Sync-Server (z. B. Yjs/WebSocket); Teilen per Link gibt es schon
 2. Baugruppen: dauerhafte Verknüpfungen (Mates bleiben bei Änderungen erhalten), mehrfach eingesetzte Bauteile als echte Kopien im Modell
 3. Zeichnungen: Einzelmaße per Klick, Detailansichten
