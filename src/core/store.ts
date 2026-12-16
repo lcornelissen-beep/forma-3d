@@ -4,9 +4,9 @@ import { trimAt } from './trim';
 import { constraintValid, solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
-import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
+import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature } from './model';
-import { dist, endTangent, tangentBulge } from './sketch';
+import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 import type { MeasurePick } from './measure';
@@ -196,7 +196,7 @@ export function createInitialState(): AppState {
     rectMode: 'corner',
     circleShape: 'circle',
     polygonSides: 6,
-    slotWidth: 0.01,
+    slotWidth: 0, // automatic: a third of the slot length
     construction: false,
     quick: null,
     quickAt: null,
@@ -732,7 +732,7 @@ export function addFillet(mode: 'round' | 'chamfer' = 'round'): boolean {
   }
   const label = t(mode === 'round' ? 'feature.fillet' : 'feature.chamfer');
   // starts with picking: click edges or corners in the model, the pop-up asks for the size
-  const f: Feature = { id: newId('fillet'), type: 'fillet', name: nextName(state.doc, 'fillet', label), target, radius: 0.1, edges: 'picked', points: [], mode };
+  const f: Feature = { id: newId('fillet'), type: 'fillet', name: nextName(state.doc, 'fillet', label), target, radius: sizeFor(target, 0.1, 0.1), edges: 'picked', points: [], mode };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select', edgePick: f.id, hint: 'hint.pickEdges' });
   openQuick({ kind: 'fillet', featureId: f.id });
   return true;
@@ -811,6 +811,20 @@ function renameInFormulas(doc: FormaDocument, from: string, to: string): FormaDo
   };
 }
 
+/**
+ * A starting size in proportion to a body (its smallest dimension × share), on a round value:
+ * a fillet on a 40 mm part starts at 2 mm, on a 4 m block at 20 cm.
+ */
+function sizeFor(bodyId: string, share: number, fallback: number): number {
+  const solid = rebuild(state.doc).solids.find((x) => x.id === bodyId);
+  if (!solid || solid.outline.length < 2) return fallback;
+  const xs = solid.outline.map((q) => q.x);
+  const ys = solid.outline.map((q) => q.y);
+  const dims = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), Math.abs(solid.y1 - solid.y0)].filter((d) => d > 1e-6);
+  if (!dims.length) return fallback;
+  return niceRound(Math.min(...dims) * share) || fallback;
+}
+
 function selectedBody(): string | undefined {
   const id = state.selection[0];
   const target = id ? bodyIdOf(state.doc, id) : undefined;
@@ -822,7 +836,7 @@ function selectedBody(): string | undefined {
 export function addShell(): boolean {
   const target = selectedBody();
   if (!target) return false;
-  const f: Feature = { id: newId('shell'), type: 'shell', name: nextName(state.doc, 'shell', t('feature.shell')), target, thickness: 0.1 };
+  const f: Feature = { id: newId('shell'), type: 'shell', name: nextName(state.doc, 'shell', t('feature.shell')), target, thickness: sizeFor(target, 0.1, 0.1) };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   openQuick({ kind: 'shell', featureId: f.id });
   return true;
@@ -885,7 +899,7 @@ export function addPattern(kind: 'linear' | 'circular' | 'mirror'): boolean {
   return true;
 }
 
-/** Rounds the corners of the selected rectangle or polyline (default 10 cm, then edit in Properties). */
+/** Rounds the corners of the selected rectangle or polyline (a tenth of its smaller side, then edit in Properties). */
 export function roundSketchCorners(): boolean {
   const f = state.doc.features.find((x) => state.selection.includes(x.id));
   const sk = !f ? undefined : f.type === 'pushpull' ? state.doc.features.find((x) => x.id === f.target) : f;
@@ -893,7 +907,10 @@ export function roundSketchCorners(): boolean {
     toast(t('toast.corner.noSketch'), 'error');
     return false;
   }
-  editFeature(sk.id, { cornerRadius: sk.cornerRadius || 0.1 });
+  const xs = outlineOf(sk).points.map((q) => q.x);
+  const ys = outlineOf(sk).points.map((q) => q.y);
+  const side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  editFeature(sk.id, { cornerRadius: sk.cornerRadius || niceRound(side * 0.1) || 0.1 });
   setState({ selection: [sk.id] });
   return true;
 }

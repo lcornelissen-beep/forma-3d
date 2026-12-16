@@ -72,12 +72,22 @@ export function polygonPoints(c: Vec2, edge: Vec2, sides: number): Vec2[] {
   return Array.from({ length: n }, (_, i) => ({ x: c.x + r * Math.cos(a0 + (2 * Math.PI * i) / n), y: c.y + r * Math.sin(a0 + (2 * Math.PI * i) / n) }));
 }
 
+/** The nearest 1-2-5 value (…, 0.01, 0.02, 0.05, 0.1, …), for proportional defaults that stay round. */
+export function niceRound(v: number): number {
+  if (!(v > 0)) return 0;
+  const e = Math.pow(10, Math.floor(Math.log10(v)));
+  const m = v / e;
+  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e;
+}
+
 /**
  * Straight slot around the centre line a–b: two straight sides and two half circles. The bulge sign is
  * chosen so the arcs bulge outwards (the larger enclosed area).
  */
 export function slotChain(a: Vec2, b: Vec2, width: number): { points: Vec2[]; bulges: number[] } | null {
   const l = dist(a, b);
+  // width 0 = automatic: in proportion to the length (a third), on a round value
+  if (!(width > 0)) width = niceRound(l / 3);
   if (l < MIN_SIZE || width < MIN_SIZE) return null;
   const n = { x: (-(b.y - a.y) / l) * (width / 2), y: ((b.x - a.x) / l) * (width / 2) };
   const points = [

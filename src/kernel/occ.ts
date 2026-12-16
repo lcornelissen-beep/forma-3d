@@ -354,8 +354,19 @@ function applyPattern(shape: Shape, p: PatternSpec): Shape {
   return out;
 }
 
-export function meshShape(shape: Shape, tolerance = 0.005): MeshData {
-  const m = shape.mesh({ tolerance, angularTolerance: 0.2 });
+/** Mesh tolerance in proportion to the body: a 40 mm part gets 0.05 mm, a house stays at 5 mm. */
+function meshTolerance(shape: Shape): number {
+  try {
+    const [a, b] = shape.boundingBox.bounds;
+    const diag = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    return Math.min(0.005, Math.max(0.00001, diag * 0.0008));
+  } catch {
+    return 0.005;
+  }
+}
+
+export function meshShape(shape: Shape, tolerance = meshTolerance(shape)): MeshData {
+  const m = shape.mesh({ tolerance, angularTolerance: 0.1 });
   const n = m.vertices.length / 3;
   const positions = new Float32Array(n * 3);
   const normals = new Float32Array(n * 3);
@@ -367,7 +378,7 @@ export function meshShape(shape: Shape, tolerance = 0.005): MeshData {
     normals[i * 3 + 1] = m.normals[i * 3 + 2];
     normals[i * 3 + 2] = -m.normals[i * 3 + 1];
   }
-  const e = shape.meshEdges({ tolerance, angularTolerance: 0.2 }).lines;
+  const e = shape.meshEdges({ tolerance, angularTolerance: 0.1 }).lines;
   const edges = new Float32Array(e.length);
   for (let i = 0; i < e.length; i += 3) {
     edges[i] = e[i];

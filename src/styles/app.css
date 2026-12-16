@@ -23,6 +23,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .unit-chip { min-width: 44px; font-family: var(--font-mono); }
 .viewport canvas.gizmo { position: absolute; left: var(--space-3); bottom: var(--space-4); width: 84px; height: 84px; z-index: 4; border-radius: 50%; }
 .viewport canvas.gizmo:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.viewport .nav-hint { position: absolute; left: var(--space-3); bottom: calc(var(--space-4) + 92px); z-index: 4; font-size: var(--text-xs); color: var(--text-muted); pointer-events: none; max-width: 290px; line-height: 1.35; text-shadow: 0 0 4px var(--bg); }
 .brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; letter-spacing: 0.08em; padding: 0 var(--space-2); color: var(--accent); }
 .docname { background: transparent; border: 1px solid transparent; border-radius: var(--radius-s); color: var(--text); font: inherit; padding: 6px 8px; width: 180px; min-width: 72px; flex: 0 1 180px; text-overflow: ellipsis; }
 .docname:hover, .docname:focus { border-color: var(--border); background: var(--surface-hover); outline: none; }

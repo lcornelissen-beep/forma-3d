@@ -54,9 +54,14 @@ describe('sketch shapes (phase 10d)', () => {
     expect(Math.max(...ys.map(Math.abs))).toBeCloseTo(1, 2);
   });
 
-  it('slot needs a length and a width', () => {
+  it('slot needs a length; width 0 means automatic (a third of the length, on a round value)', () => {
     expect(slotChain({ x: 0, y: 0 }, { x: 0, y: 0 }, 1)).toBeNull();
-    expect(slotChain({ x: 0, y: 0 }, { x: 1, y: 0 }, 0)).toBeNull();
+    expect(slotChain({ x: 0, y: 0 }, { x: 1, y: 0 }, 0.00001)).toBeNull();
+    const auto = slotChain({ x: 0, y: 0 }, { x: 0.06, y: 0 }, 0)!;
+    // 60 mm long → 20 mm wide
+    expect(Math.abs(auto.points[0].y - auto.points[3].y)).toBeCloseTo(0.02, 9);
+    const big = slotChain({ x: 0, y: 0 }, { x: 400, y: 0 }, 0)!;
+    expect(Math.abs(big.points[0].y - big.points[3].y)).toBeCloseTo(100, 6);
   });
 
   it('centre rectangle is symmetric around the first click', () => {

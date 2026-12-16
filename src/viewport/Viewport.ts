@@ -150,16 +150,17 @@ const PALETTES: Record<'dark' | 'light', Palette> = {
   light: { bg: 0xeef0f4, gridMajor: 0xc2c7d0, gridMinor: 0xdde0e6, solid: 0xf4f5f7, edge: 0x2a2e36, accent: 0x2f6fed, hover: 0x6c9bf5, sketch: 0x2f6fed },
 };
 
-/** Adaptive snapping step based on how far the camera is away. */
-export function snapStepFor(distance: number): number {
-  // small parts in mm: 0.5 / 1 / 5 mm when the camera is close
-  if (distance < 0.15) return 0.0005;
-  if (distance < 0.5) return 0.001;
-  if (distance < 1.5) return 0.005;
-  if (distance < 3) return 0.01;
-  if (distance < 12) return 0.05;
-  if (distance < 40) return 0.1;
-  return 0.5;
+/**
+ * Snapping step from the zoom: the smallest round value (1 or 5 × 10ⁿ) that is still about 6 pixels on
+ * screen, so points land on round numbers that match the grid you see, from 0.1 mm to 50 m.
+ */
+export function snapStepFor(distance: number, viewportPx = 900, fovDeg = 45): number {
+  const pixel = (distance * 2 * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(200, viewportPx);
+  const want = Math.max(0.0001, pixel * 6);
+  const e = Math.pow(10, Math.floor(Math.log10(want)));
+  const m = want / e;
+  const step = (m <= 1 ? 1 : m <= 5 ? 5 : 10) * e;
+  return Math.round(step * 1e6) / 1e6;
 }
 
 /**
@@ -222,6 +223,11 @@ export class Viewport {
   private gizmoQuat = new THREE.Quaternion(0, 0, 0, 0);
   private gizmoEnds: { view: ViewName | null; x: number; y: number }[] = [];
   private gizmoHover: ViewName | null = null;
+  /** drag on the axis cross: turns the view (no middle mouse needed) */
+  private gizmoDrag: { x: number; y: number; moved: boolean } | null = null;
+  private navHint!: HTMLDivElement;
+  private frameNo = 0;
+  private gridPlane: THREE.Mesh | null = null;
   /** after loading a model the camera fits it, also when the CAD kernel delivers bodies a bit later */
   private fitUntil = 0;
   private longPress = 0;
@@ -265,7 +271,7 @@ export class Viewport {
 
     const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.set(12, 22, 9);
+    sun.position.set(7, 30, 5);
     this.sun = sun;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -273,7 +279,7 @@ export class Viewport {
     sc.left = sc.bottom = -30;
     sc.right = sc.top = 30;
     sun.shadow.bias = -0.0005;
-    const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.18 }));
+    const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.1 }));
     shadowCatcher.rotation.x = -Math.PI / 2;
     shadowCatcher.receiveShadow = true;
     shadowCatcher.position.y = -0.001;
@@ -335,7 +341,14 @@ export class Viewport {
     this.gizmo.setAttribute('data-testid', 'gizmo');
     this.gizmo.addEventListener('click', this.onGizmoClick);
     this.gizmo.addEventListener('pointermove', this.onGizmoMove);
+    this.gizmo.addEventListener('pointerdown', this.onGizmoDown);
+    this.gizmo.addEventListener('pointerup', this.onGizmoUp);
     container.appendChild(this.gizmo);
+    // always visible: how to turn and move the view (the first thing people look for)
+    this.navHint = document.createElement('div');
+    this.navHint.className = 'nav-hint';
+    this.navHint.setAttribute('data-testid', 'nav-hint');
+    container.appendChild(this.navHint);
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
@@ -359,6 +372,8 @@ export class Viewport {
         const r = this.renderer.domElement.getBoundingClientRect();
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       },
+      /** camera position and orbit target (tests) */
+      camera: () => ({ position: this.camera.position.toArray(), target: this.controls.target.toArray() }),
       /** features of the document (tests) */
       features: () => getState().doc.features,
       /** assembly parts (tests) */
@@ -399,6 +414,7 @@ export class Viewport {
     this.renderer.domElement.remove();
     this.dimLayer.remove();
     this.gizmo.remove();
+    this.navHint.remove();
   }
 
   // ---------- state → scene ----------
@@ -409,7 +425,8 @@ export class Viewport {
     if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
     if (force || s.sunHour !== this.last.sunHour) {
       this.sun.target.position.set(0, 0, 0);
-      if (s.sunHour === null) this.sun.position.set(12, 22, 9);
+      // working light from high up: short, soft contact shadows that do not cover the plan view
+      if (s.sunHour === null) this.sun.position.set(7, 30, 5);
       else {
         const d = sunDirection(s.sunHour);
         this.sun.position.set(d.x * 30, d.y * 30, d.z * 30);
@@ -500,12 +517,16 @@ export class Viewport {
    */
   private applyToolControls(s: AppState) {
     const none = null as unknown as THREE.MOUSE;
-    const middlePans = s.navPreset === 'fusion' || s.navPreset === 'autocad';
+    const forma = s.navPreset === 'forma';
+    const middlePans = forma || s.navPreset === 'fusion' || s.navPreset === 'autocad';
+    // FORMA: the right mouse orbits in every tool (also a two-finger click on a touchpad, where there is no
+    // middle button); a right click without moving still opens the quick menu. Shift + right pans.
     this.controls.mouseButtons = {
-      LEFT: s.tool === 'select' && s.navPreset === 'forma' ? THREE.MOUSE.ROTATE : none,
+      LEFT: s.tool === 'select' && forma ? THREE.MOUSE.ROTATE : none,
       MIDDLE: middlePans ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
-      RIGHT: THREE.MOUSE.PAN,
+      RIGHT: forma ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
     };
+    this.navHint.textContent = translateUi(`navhint.${s.navPreset}` as never);
     this.renderer.domElement.style.cursor = s.tool === 'select' ? 'default' : 'crosshair';
     if (!s.draft) this.pp = null;
     this.lastSnap = null;
@@ -525,7 +546,7 @@ export class Viewport {
 
   private gridMaterial: THREE.ShaderMaterial | null = null;
 
-  /** Infinite, anti-aliased shader grid (0.1 m / 1 m / 10 m) with colored X/Z axes and distance fade. */
+  /** Infinite, anti-aliased shader grid that adapts to the zoom, with colored X/Z axes and a soft fade. */
   private buildGrid(theme: 'dark' | 'light') {
     const p = PALETTES[theme];
     this.scene.background = new THREE.Color(p.bg);
@@ -536,8 +557,8 @@ export class Viewport {
       side: THREE.DoubleSide,
       uniforms: {
         uColor: { value: new THREE.Color(p.gridMajor) },
-        uFade: { value: 60 },
-        uCell: { value: 0.1 },
+        uCell: { value: 0.001 },
+        uDist: { value: 1 },
       },
       vertexShader: `
         varying vec3 vPos;
@@ -546,34 +567,41 @@ export class Viewport {
           vPos = w.xyz;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
+      // Four grid levels (×1, ×10, ×100, ×1000). Each level fades in by its size on screen: lines closer
+      // than a few pixels disappear (no moiré, no grey haze), wide cells get stronger lines. The whole grid
+      // fades softly into the background with distance, so there is no hard edge.
       fragmentShader: `
         uniform vec3 uColor;
-        uniform float uFade;
         uniform float uCell;
+        uniform float uDist;
         varying vec3 vPos;
-        float line(vec2 p, float size) {
+        float level(vec2 p, float size) {
           vec2 c = p / size;
-          vec2 g = abs(fract(c - 0.5) - 0.5) / fwidth(c);
-          return 1.0 - min(min(g.x, g.y), 1.0);
+          vec2 fw = fwidth(c);
+          float px = 1.0 / max(max(fw.x, fw.y), 1e-6);
+          vec2 g = abs(fract(c - 0.5) - 0.5) / max(fw, vec2(1e-6));
+          float l = 1.0 - min(min(g.x, g.y), 1.0);
+          float vis = smoothstep(5.0, 12.0, px);
+          float strength = mix(0.22, 0.9, smoothstep(12.0, 140.0, px));
+          return l * vis * strength;
         }
         void main() {
-          float d = length(vPos.xz - cameraPosition.xz);
-          float fade = 1.0 - smoothstep(uFade * 0.45, uFade, d);
-          float minor = line(vPos.xz, uCell) * (1.0 - smoothstep(uFade * 0.06, uFade * 0.18, d));
-          float major = line(vPos.xz, uCell * 10.0) * (1.0 - smoothstep(uFade * 0.3, uFade * 0.7, d));
-          float ten = line(vPos.xz, uCell * 100.0);
-          float a = max(max(minor * 0.18, major * 0.55), ten * 0.85) * fade;
-          vec4 col = vec4(uColor, a);
+          float d = length(vPos - cameraPosition);
+          float fade = 1.0 - smoothstep(uDist * 6.0, uDist * 22.0, d);
+          float a = max(max(level(vPos.xz, uCell), level(vPos.xz, uCell * 10.0)), max(level(vPos.xz, uCell * 100.0), level(vPos.xz, uCell * 1000.0)));
+          vec4 col = vec4(uColor, a * fade);
           vec2 fw = fwidth(vPos.xz);
           float ax = 1.0 - min(abs(vPos.z) / (fw.y * 1.2), 1.0);
           float az = 1.0 - min(abs(vPos.x) / (fw.x * 1.2), 1.0);
-          col = mix(col, vec4(0.90, 0.28, 0.30, fade), ax);
-          col = mix(col, vec4(0.24, 0.61, 1.00, fade), az);
-          if (col.a < 0.005) discard;
+          col = mix(col, vec4(0.90, 0.28, 0.30, 0.9 * fade), ax);
+          col = mix(col, vec4(0.24, 0.61, 1.00, 0.9 * fade), az);
+          if (col.a < 0.004) discard;
           gl_FragColor = col;
         }`,
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), this.gridMaterial);
+    // a unit square, moved under the camera and scaled with the zoom every frame: a fixed 4 km plane loses
+    // float precision in its interpolated positions, which showed as stair steps in a millimetre grid
+    const plane = (this.gridPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.gridMaterial));
     plane.rotation.x = -Math.PI / 2;
     plane.renderOrder = -1;
     const yAxis = (this.yAxis = new THREE.Line(
@@ -1275,6 +1303,10 @@ export class Viewport {
     return this.camera.position.distanceTo(this.controls.target);
   }
 
+  private snapStep() {
+    return snapStepFor(this.camDistance(), this.renderer.domElement.clientHeight || 900, this.camera.fov);
+  }
+
   /**
    * Snapped point on the ground plane. Priority: start point (close) > endpoints/midpoints/centers >
    * origin > axis inference from `from` > grid. Shift disables snapping.
@@ -1331,7 +1363,7 @@ export class Viewport {
     }
     if (onLine) return { ...onLine.p, label: 'snap.onLine' };
 
-    const step = snapStepFor(this.camDistance());
+    const step = this.snapStep();
     const g = { x: snapTo(pt.x, step), y: snapTo(pt.z, step) };
     if (from) {
       const onX = { x: g.x, y: from.y };
@@ -1476,7 +1508,7 @@ export class Viewport {
       let delta = t;
       let label: MessageKey | null = null;
       if (!e.shiftKey) {
-        const step = snapStepFor(this.camDistance());
+        const step = this.snapStep();
         delta = snapTo(t, step);
         label = 'snap.grid';
         const face = s.draft.face;
@@ -1504,7 +1536,7 @@ export class Viewport {
       if (!this.raycaster.ray.intersectPlane(this.ground, pt)) return;
       const { anchor, normal } = s.draft;
       let distance = (pt.x - anchor.x) * normal.x + (pt.z - anchor.y) * normal.y;
-      if (!e.shiftKey) distance = snapTo(distance, snapStepFor(this.camDistance()));
+      if (!e.shiftKey) distance = snapTo(distance, this.snapStep());
       setState({ draft: { ...s.draft, distance } });
       return;
     }
@@ -1513,7 +1545,7 @@ export class Viewport {
       // move in the plane facing the camera through the grabbed point
       const hit = new THREE.Vector3();
       if (!this.raycaster.ray.intersectPlane(this.cagePlane, hit)) return;
-      const step = snapStepFor(this.camDistance());
+      const step = this.snapStep();
       const d = hit.sub(this.cageGrab).toArray().map((v) => (e.shiftKey ? v : snapTo(v, step))) as [number, number, number];
       moveCage(d);
       return;
@@ -1995,14 +2027,24 @@ export class Viewport {
         done();
       }
     }
+    // zooming out stops before the model gets lost in the distance (a small part stays findable)
+    if (this.frameNo++ % 30 === 0) {
+      const b = this.modelBounds();
+      const reach = b.getSize(new THREE.Vector3()).length() * 15 + b.getCenter(new THREE.Vector3()).length() * 2;
+      this.controls.maxDistance = Math.max(sceneScale(getState()) * 400, reach);
+    }
     this.controls.update();
     const camD = this.camDistance();
     if (this.yAxis) this.yAxis.scale.y = Math.max(0.01, camD * 0.12) / 1.5;
     if (this.gridMaterial) {
-      // grid follows the zoom: 1 mm cells on a small part, 10 cm cells on a house
-      const cell = Math.pow(10, Math.max(-3, Math.min(-1, Math.floor(Math.log10(camD / 6)) - 1)));
+      // grid follows the zoom: the finest level is a little below one pixel, the shader fades it in
+      const cell = Math.pow(10, Math.max(-4, Math.min(2, Math.floor(Math.log10(camD / 600)))));
       this.gridMaterial.uniforms.uCell.value = cell;
-      this.gridMaterial.uniforms.uFade.value = Math.max(cell * 400, camD * 5);
+      this.gridMaterial.uniforms.uDist.value = camD;
+      if (this.gridPlane) {
+        this.gridPlane.position.set(this.controls.target.x, 0, this.controls.target.z);
+        this.gridPlane.scale.setScalar(camD * 50);
+      }
     }
     // near/far follow the zoom so tiny parts are not clipped and depth stays precise
     const near = Math.min(0.01, Math.max(0.0002, camD * 0.002));
@@ -2133,15 +2175,53 @@ export class Viewport {
     return best;
   }
 
+  private onGizmoDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    this.gizmoDrag = { x: e.clientX, y: e.clientY, moved: false };
+    this.gizmo.setPointerCapture(e.pointerId);
+  };
+
+  private onGizmoUp = (e: PointerEvent) => {
+    if (this.gizmo.hasPointerCapture(e.pointerId)) this.gizmo.releasePointerCapture(e.pointerId);
+    // a drag is not a click on an axis end
+    if (this.gizmoDrag?.moved) setTimeout(() => (this.gizmoDrag = null), 0);
+    else this.gizmoDrag = null;
+  };
+
+  /** Orbit around the target by a screen drag (dx, dy in pixels). */
+  orbitBy(dx: number, dy: number) {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    sph.theta -= dx * 0.01;
+    sph.phi = Math.min(this.controls.maxPolarAngle, Math.max(0.01, sph.phi - dy * 0.01));
+    off.setFromSpherical(sph);
+    this.camera.position.copy(this.controls.target).add(off);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+  }
+
   private onGizmoMove = (e: PointerEvent) => {
+    const g = this.gizmoDrag;
+    if (g && e.buttons & 1) {
+      const dx = e.clientX - g.x;
+      const dy = e.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) < 3) return;
+      g.moved = true;
+      this.gizmo.style.cursor = 'grabbing';
+      this.orbitBy(dx * 1.5, dy * 1.5);
+      g.x = e.clientX;
+      g.y = e.clientY;
+      return;
+    }
     const v = this.gizmoViewAt(e);
     if (v === this.gizmoHover) return;
     this.gizmoHover = v;
-    this.gizmo.style.cursor = v ? 'pointer' : 'default';
+    this.gizmo.style.cursor = v ? 'pointer' : 'grab';
     this.drawGizmo(true);
   };
 
   private onGizmoClick = (e: MouseEvent) => {
+    if (this.gizmoDrag?.moved) return;
     const v = this.gizmoViewAt(e);
     if (v) this.setView(v);
   };

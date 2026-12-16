@@ -139,8 +139,9 @@ function ShapeOptions() {
             <InlineNumber
               label={t('shape.width')}
               testId="shape-slot-width"
-              text={formatLength(slotWidth, unit, lang)}
+              text={slotWidth > 0 ? formatLength(slotWidth, unit, lang) : t('shape.auto')}
               parse={(v) => {
+                if (!v || /^(auto|automatisch)$/i.test(v)) return 0;
                 const n = parseLength(v, unit);
                 return n !== null && n > 0 ? n : null;
               }}
