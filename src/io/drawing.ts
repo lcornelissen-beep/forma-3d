@@ -44,6 +44,8 @@ export interface SheetMeta {
   section?: { pos: number };
   /** centerlines of holes and round bodies */
   axes?: DrawingAxis[];
+  /** title block fields, general tolerance, surface, revisions */
+  info?: import('../core/model').SheetInfo;
 }
 
 export interface SheetResult {
@@ -56,13 +58,13 @@ export interface SheetResult {
 const W = 420;
 const H = 297;
 const FRAME = { x0: 20, y0: 10, x1: 410, y1: 287 };
-const TITLE = { w: 180, h: 36 };
+const TITLE = { w: 180, h: 44 };
 const GAP = 28;
 const SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];
 
 const L = {
-  de: { section: 'Schnitt A-A', front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg' },
-  en: { section: 'Section A-A', front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg' },
+  de: { section: 'Schnitt A-A', front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg', number: 'Zeichnungsnummer', drawn: 'Gezeichnet', checked: 'Geprüft', tol: 'Allgemeintoleranz', surface: 'Oberfläche', change: 'Änderung', index: 'Index', by: 'Name', rev: 'Index' },
+  en: { section: 'Section A-A', front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg', number: 'Drawing number', drawn: 'Drawn', checked: 'Checked', tol: 'General tolerance', surface: 'Surface', change: 'Change', index: 'Rev.', by: 'Name', rev: 'Rev.' },
 };
 
 export function scaleLabel(s: number): string {
@@ -313,6 +315,16 @@ export function holeAnnotations(v: ProjectedView, axes: DrawingAxis[], s: number
   return `<g class="hole-notes">${out.join('')}</g>`;
 }
 
+/** ISO 1302 general surface texture symbol (material removal required) with the Ra value, followed by "(√)". */
+function surfaceSymbol(x: number, y: number, text: string): string {
+  const tick = (x0: number, y0: number, k: number) => `M ${f(x0)} ${f(y0 - 3 * k)} L ${f(x0 + 1.7 * k)} ${f(y0)} L ${f(x0 + 5 * k)} ${f(y0 - 7 * k)}`;
+  return (
+    `<g class="surface" data-ra="${esc(text)}"><path d="${tick(x, y, 1)} H ${f(x + 18)} M ${f(x)} ${f(y - 3)} H ${f(x + 3.4)}" fill="none" stroke="#000" stroke-width="0.35"/>` +
+    `<text x="${f(x + 6)}" y="${f(y - 8)}" class="mid">${esc(text)}</text>` +
+    `<text x="${f(x + 20)}" y="${f(y - 1)}" class="mid">(</text><path d="${tick(x + 22, y - 1, 0.55)}" fill="none" stroke="#000" stroke-width="0.3"/><text x="${f(x + 25.5)}" y="${f(y - 1)}" class="mid">)</text></g>`
+  );
+}
+
 /** ISO first-angle projection symbol (truncated cone). */
 function projectionSymbol(x: number, y: number): string {
   return (
@@ -339,8 +351,13 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   const row1 = Math.max(fr.h, lf.h);
   // room for dimensions and labels around the views
   const availW = FRAME.x1 - FRAME.x0 - 3 * GAP;
-  const availH = FRAME.y1 - FRAME.y0 - TITLE.h - 3 * GAP;
-  const scale = SCALES.find((s) => (col1 + lf.w) * s <= availW && (row1 + tp.h) * s <= availH) ?? SCALES[SCALES.length - 1];
+  // the top view may reach down past the title block's top edge when it stays left of it
+  const fitsH = (s: number) => {
+    const left = FRAME.x0 + GAP + Math.max(0, (availW - ((col1 + lf.w) * s + GAP) + GAP) / 2) * 0.5;
+    const bottom = left + col1 * s <= FRAME.x1 - TITLE.w - 6 ? FRAME.y1 - 12 : FRAME.y1 - TITLE.h - 12;
+    return FRAME.y0 + GAP + (row1 + tp.h) * s + GAP <= bottom;
+  };
+  const scale = SCALES.find((s) => (col1 + lf.w) * s <= availW && fitsH(s)) ?? SCALES[SCALES.length - 1];
   const totalW = (col1 + lf.w) * scale + GAP;
   const x0 = FRAME.x0 + GAP + Math.max(0, (availW - totalW + GAP) / 2) * 0.5;
   const y0 = FRAME.y0 + GAP;
@@ -414,41 +431,73 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     out.push('</g>');
     parts.push(out.join(''));
   }
+  // revision table (index, change, date, name) above the parts list, newest at the bottom
+  const info = meta.info ?? {};
+  const revs = (info.revisions ?? []).slice(-8);
+  const revH = revs.length ? (revs.length + 1) * rowH : 0;
+  if (revs.length) {
+    const bx = FRAME.x1 - TITLE.w;
+    const by = FRAME.y1 - TITLE.h - bomH - revH - (bomH ? 2 : 0);
+    const cols = [0, 14, 120, 150, TITLE.w];
+    const cell = (i: number, y: number, text: string, cls = 'mid') => `<text x="${f(bx + cols[i] + 1.5)}" y="${f(y + 3.7)}" class="${cls}">${esc(text)}</text>`;
+    const out: string[] = [`<g class="revisions"><rect x="${bx}" y="${f(by)}" width="${TITLE.w}" height="${f(revH)}" fill="none" stroke="#000" stroke-width="0.5"/>`];
+    for (let i = 1; i <= revs.length; i++) out.push(`<path d="M ${bx} ${f(by + i * rowH)} H ${FRAME.x1}" stroke="#000" stroke-width="0.25"/>`);
+    for (const c of cols.slice(1, -1)) out.push(`<path d="M ${bx + c} ${f(by)} V ${f(by + revH)}" stroke="#000" stroke-width="0.25"/>`);
+    [t.index, t.change, t.date, t.by].forEach((h, i) => out.push(cell(i, by, h, 'small')));
+    revs.forEach((r, k) => {
+      const y = by + (k + 1) * rowH;
+      [r.index, r.text, r.date, r.by ?? ''].forEach((v, i) => out.push(cell(i, y, i === 1 && v.length > 52 ? v.slice(0, 51) + '…' : v)));
+    });
+    out.push('</g>');
+    parts.push(out.join(''));
+  }
+  const tableH = bomH + revH + (bomH && revH ? 2 : 0);
   // isometric view in the free corner above the title block, scaled to fit
   if (iso && size(iso).w > 0) {
     const is = size(iso);
     const ax0 = lx;
     const ax1 = FRAME.x1 - 8;
     const ay0 = ty + 4;
-    const ay1 = FRAME.y1 - TITLE.h - bomH - 14;
+    const ay1 = FRAME.y1 - TITLE.h - tableH - 14;
     const room = { w: ax1 - ax0, h: ay1 - ay0 };
     if (room.w > 30 && room.h > 30) {
       const s = Math.min(room.w / is.w, room.h / is.h, scale * 1.5);
       parts.push(viewGroup(iso, s, ax0 + (room.w - is.w * s) / 2, ay0 + (room.h - is.h * s) / 2, t.iso));
     }
   }
-  // frame, folding marks and title block
+  // frame, folding marks and title block (DIN EN ISO 7200)
   const tbx = FRAME.x1 - TITLE.w;
   const tby = FRAME.y1 - TITLE.h;
+  const field = (x: number, y: number, label: string, value: string, cls = 'mid', id = '') =>
+    `<text x="${f(x + 2)}" y="${f(y + 3.2)}" class="small">${esc(label)}</text>` + (value ? `<text x="${f(x + 2)}" y="${f(y + (cls === 'big' ? 10 : 8.6))}" class="${cls}"${id ? ` data-testid="${id}"` : ''}>${esc(value)}</text>` : '');
+  const current = revs.length ? revs[revs.length - 1].index : '';
   const title =
     `<g class="titleblock" stroke="#000" fill="none">` +
     `<rect x="${tbx}" y="${tby}" width="${TITLE.w}" height="${TITLE.h}" stroke-width="0.5"/>` +
-    `<path d="M ${tbx} ${tby + 14} H ${FRAME.x1} M ${tbx} ${tby + 25} H ${FRAME.x1} M ${tbx + 60} ${tby + 14} V ${FRAME.y1} M ${tbx + 105} ${tby + 14} V ${FRAME.y1} M ${tbx + 140} ${tby + 14} V ${FRAME.y1}" stroke-width="0.25"/>` +
+    `<path d="M ${tbx} ${tby + 13} H ${FRAME.x1} M ${tbx} ${tby + 24} H ${FRAME.x1} M ${tbx} ${tby + 35} H ${FRAME.x1}" stroke-width="0.25"/>` +
+    `<path d="M ${tbx + 120} ${tby} V ${tby + 13} M ${tbx + 60} ${tby + 13} V ${tby + 24} M ${tbx + 100} ${tby + 13} V ${tby + 24} M ${tbx + 140} ${tby + 13} V ${tby + 24}` +
+    ` M ${tbx + 45} ${tby + 24} V ${tby + 35} M ${tbx + 90} ${tby + 24} V ${tby + 35} M ${tbx + 120} ${tby + 24} V ${tby + 35} M ${tbx + 145} ${tby + 24} V ${FRAME.y1} M ${tbx + 60} ${tby + 35} V ${FRAME.y1} M ${tbx + 105} ${tby + 35} V ${FRAME.y1}" stroke-width="0.25"/>` +
     `</g>` +
     `<g class="titletext">` +
-    `<text x="${tbx + 2}" y="${tby + 4}" class="small">${esc(t.title)}</text>` +
-    `<text x="${tbx + 2}" y="${tby + 11}" class="big" data-testid="sheet-title">${esc(meta.title)}</text>` +
-    `<text x="${tbx + 2}" y="${tby + 18}" class="small">${esc(t.scale)}</text>` +
-    `<text x="${tbx + 2}" y="${tby + 23}" class="mid" data-scale="${esc(scaleLabel(scale))}">${esc(scaleLabel(scale))}</text>` +
-    `<text x="${tbx + 62}" y="${tby + 18}" class="small">${esc(t.date)}</text>` +
-    `<text x="${tbx + 62}" y="${tby + 23}" class="mid">${esc(meta.date)}</text>` +
-    `<text x="${tbx + 107}" y="${tby + 18}" class="small">${esc(t.units)}</text>` +
-    `<text x="${tbx + 107}" y="${tby + 23}" class="mid">A3</text>` +
-    `<text x="${tbx + 142}" y="${tby + 23}" class="mid">${esc(t.sheet)}</text>` +
-    `<text x="${tbx + 2}" y="${tby + 33}" class="small">${esc(t.made)}</text>` +
-    `<text x="${tbx + 62}" y="${tby + 33}" class="small">${esc(t.projection)}</text>` +
+    `<text x="${tbx + 2}" y="${tby + 3.2}" class="small">${esc(t.title)}</text>` +
+    `<text x="${tbx + 2}" y="${tby + 10.5}" class="big" data-testid="sheet-title">${esc(meta.title)}</text>` +
+    field(tbx + 120, tby, t.number, info.number ?? '', 'mid', 'sheet-number') +
+    field(tbx, tby + 13, t.material, info.material ?? '') +
+    field(tbx + 60, tby + 13, t.tol, info.tolerance ? `ISO 2768-${info.tolerance}` : '', 'mid', 'sheet-tolerance') +
+    field(tbx + 100, tby + 13, t.surface, info.ra ? `Ra ${dimText(info.ra, meta.lang)}` : '') +
+    `<text x="${tbx + 142}" y="${tby + 16.2}" class="small">${esc(t.scale)}</text>` +
+    `<text x="${tbx + 142}" y="${tby + 21.6}" class="mid" data-scale="${esc(scaleLabel(scale))}">${esc(scaleLabel(scale))}</text>` +
+    field(tbx, tby + 24, t.drawn, info.drawnBy ?? '') +
+    field(tbx + 45, tby + 24, t.checked, info.checkedBy ?? '') +
+    field(tbx + 90, tby + 24, t.date, meta.date) +
+    field(tbx + 120, tby + 24, t.rev, current, 'mid', 'sheet-rev') +
+    `<text x="${tbx + 147}" y="${tby + 30.5}" class="mid">${esc(t.sheet)}</text>` +
+    `<text x="${tbx + 2}" y="${tby + 40.5}" class="small">${esc(t.made)}</text>` +
+    `<text x="${tbx + 62}" y="${tby + 40.5}" class="small">${esc(t.units)} · A3</text>` +
+    `<text x="${tbx + 107}" y="${tby + 40.5}" class="small">${esc(t.projection)}</text>` +
     `</g>` +
-    projectionSymbol(tbx + 150, tby + 26);
+    projectionSymbol(tbx + 151, tby + 34) +
+    (info.ra ? surfaceSymbol(tbx - 34, FRAME.y1 - 14, `Ra ${dimText(info.ra, meta.lang)}`) : '');
   const marks = `<path d="M ${W / 2} 0 V 5 M ${W / 2} ${H} V ${H - 5} M 0 ${H / 2} H 5 M ${W} ${H / 2} H ${W - 5}" stroke="#000" stroke-width="0.5"/>`;
   const note = meta.skipped ? `<text x="${FRAME.x0 + 4}" y="${FRAME.y1 - 4}" class="small">${esc(t.skipped.replace('{n}', String(meta.skipped)))}</text>` : '';
   const svg =

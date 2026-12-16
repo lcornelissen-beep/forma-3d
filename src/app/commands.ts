@@ -331,6 +331,18 @@ export function exportBomCsv() {
   store.toast(store.t('toast.exportedCad', { name }));
 }
 
+/** Last computed views of the technical drawing: title block edits only re-lay the sheet. */
+let lastDrawing: { views: Awaited<ReturnType<typeof kernel.project>>; meta: Parameters<typeof buildSheet>[1]; section: boolean } | null = null;
+
+/** Re-lays the open technical drawing with the current title, title block fields and revisions. */
+export function refreshDrawing() {
+  if (!lastDrawing) return;
+  const doc = store.getState().doc;
+  const { views, meta, section } = lastDrawing;
+  const sheet = buildSheet(views, { ...meta, title: doc.name || 'FORMA', info: doc.sheet });
+  store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, ...(section ? { section: true } : {}) } });
+}
+
 /** Technical drawing; with `section` the front view becomes section A-A through the middle (hatched). */
 export async function makeDrawing(section = false) {
   const doc = store.getState().doc;
@@ -354,8 +366,9 @@ export async function makeDrawing(section = false) {
     const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
     const bom = liveParts(doc, solids).length ? await currentBom() : undefined;
     const axes = drawingAxes(doc, kept);
-    const sheet = buildSheet(views, { title: doc.name || 'FORMA', date, lang, skipped: smooth.length, bom, materialName: (id) => store.t(`mat.${id}`), axes, ...(section ? { section: { pos } } : {}) });
-    store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, ...(section ? { section: true } : {}) } });
+    const meta = { title: doc.name || 'FORMA', date, lang, skipped: smooth.length, bom, materialName: (id: string) => store.t(`mat.${id}` as never), axes, ...(section ? { section: { pos } } : {}) };
+    lastDrawing = { views, meta, section };
+    refreshDrawing();
   } catch (e) {
     store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
   }

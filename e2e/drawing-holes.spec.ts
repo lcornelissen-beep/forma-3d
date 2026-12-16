@@ -38,6 +38,18 @@ test('drawing takes hole sizes, a fit and hole positions from the model', async 
   await page.keyboard.press('Escape');
   await page.getByTestId('make-drawing').click();
   await expect(page.getByTestId('drawing-dialog')).toBeVisible({ timeout: 60_000 });
+  // title block: number, general tolerance, surface and a change, saved with the model (undo works)
+  await page.getByTestId('sheet-number').fill('LP-01');
+  await page.getByTestId('sheet-number').press('Enter');
+  await page.getByTestId('sheet-material').fill('S235JR');
+  await page.getByTestId('sheet-material').press('Enter');
+  await page.getByTestId('sheet-tolerance').selectOption('m');
+  await page.getByTestId('sheet-ra').selectOption('3.2');
+  await page.getByTestId('sheet-change').fill('Erstausgabe');
+  await page.getByTestId('sheet-change-add').click();
+  await expect(page.getByTestId('sheet-rev-0')).toContainText('Erstausgabe');
+  const sheet = await page.evaluate(() => JSON.parse(localStorage.getItem('forma.autosave.v1') ?? '{}').sheet);
+  expect(sheet).toMatchObject({ number: 'LP-01', material: 'S235JR', tolerance: 'm', ra: 3.2 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'test-results/82-drawing-holes.png' });
   const download = page.waitForEvent('download');
@@ -46,4 +58,5 @@ test('drawing takes hole sizes, a fit and hole positions from the model', async 
   expect(svg).toContain('data-note="Ø8 H7 (+0,015/0)"');
   expect(svg).toContain('data-note="3× Ø8"');
   expect(svg).toContain('class="dimension running"');
+  for (const v of ['LP-01', 'S235JR', 'ISO 2768-m', 'Ra 3,2', 'Erstausgabe']) expect(svg).toContain(v);
 });

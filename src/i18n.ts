@@ -1100,6 +1100,20 @@ const de = {
   'props.fit': "Passung (ISO 286)",
   'props.fit.none': "keine",
   'props.fit.note': "Abmaße {up} / {low} mm. Erscheint so in der Zeichnung.",
+  'sheet.title': "Schriftfeld",
+  'sheet.number': "Zeichnungsnummer",
+  'sheet.material': "Werkstoff",
+  'sheet.drawnBy': "Gezeichnet",
+  'sheet.checkedBy': "Geprüft",
+  'sheet.tolerance': "Allgemeintoleranz",
+  'sheet.tol.f': "ISO 2768-f (fein)",
+  'sheet.tol.m': "ISO 2768-m (mittel)",
+  'sheet.tol.c': "ISO 2768-c (grob)",
+  'sheet.tol.v': "ISO 2768-v (sehr grob)",
+  'sheet.surface': "Oberfläche (ISO 1302)",
+  'sheet.revisions': "Änderungen",
+  'sheet.change': "Was wurde geändert?",
+  'sheet.changeAdd': "Eintragen",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2204,6 +2218,20 @@ const en: Record<MessageKey, string> = {
   'props.fit': "Fit (ISO 286)",
   'props.fit.none': "none",
   'props.fit.note': "Deviations {up} / {low} mm. Shown like this in the drawing.",
+  'sheet.title': "Title block",
+  'sheet.number': "Drawing number",
+  'sheet.material': "Material",
+  'sheet.drawnBy': "Drawn",
+  'sheet.checkedBy': "Checked",
+  'sheet.tolerance': "General tolerance",
+  'sheet.tol.f': "ISO 2768-f (fine)",
+  'sheet.tol.m': "ISO 2768-m (medium)",
+  'sheet.tol.c': "ISO 2768-c (coarse)",
+  'sheet.tol.v': "ISO 2768-v (very coarse)",
+  'sheet.surface': "Surface (ISO 1302)",
+  'sheet.revisions': "Revisions",
+  'sheet.change': "What changed?",
+  'sheet.changeAdd': "Add",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

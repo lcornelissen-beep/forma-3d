@@ -33,3 +33,13 @@ describe('file format', () => {
     expect(() => deserialize(serialize(doc))).toThrow('error.file.corrupt');
   });
 });
+
+describe('drawing title block in the file', () => {
+  it('keeps valid fields and drops broken ones', () => {
+    const doc = { ...emptyDocument(), sheet: { number: 'X-1', tolerance: 'm' as const, ra: 1.6, revisions: [{ index: 'A', date: '1.1.2027', text: 'neu' }] } };
+    expect(deserialize(serialize(doc)).sheet).toEqual(doc.sheet);
+    const bad = JSON.parse(serialize(doc));
+    bad.sheet = { number: 5, tolerance: 'x', ra: -1, revisions: [{ index: 1 }] };
+    expect(deserialize(JSON.stringify(bad)).sheet).toBeUndefined();
+  });
+});

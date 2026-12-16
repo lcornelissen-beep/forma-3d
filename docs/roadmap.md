@@ -287,3 +287,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 
 - `core/fits.ts`: ISO 286-2 Abmaße für H7/H8/H11 und h6/h7/g6/f7/k6/m6/p6 bis 500 mm. `fit` an Kreis (Tasche oder Rundkörper) und Bohrung, Auswahl in den Eigenschaften mit Abmaßen.
 - `drawingAxes()` liefert je Achse einen Hinweis (`AxisNote`: Ø, Passung, Tiefe, Gewinde, Senkung). `holeAnnotations()` in `io/drawing.ts`: in jeder Ansicht, in der Bohrungen von vorn zu sehen sind, eine Hinweislinie je Bohrungsart („4× Ø8 H7 (+0,015/0)“), Platz per kleiner Suche (keine Überdeckung mit Bohrungen, anderen Texten, Blattrand), Lagemaße als steigende Bemaßung (ISO 129-1) von der linken und oberen/unteren Kante.
+
+## Technik Phase 13b (Schriftfeld, Toleranzen, Änderungen)
+
+- `FormaDocument.sheet` (`SheetInfo`): Zeichnungsnummer, Werkstoff, Gezeichnet/Geprüft, Allgemeintoleranz ISO 2768-1 (f/m/c/v), Oberfläche Ra (ISO-1302-Sammelangabe neben dem Schriftfeld), Änderungsliste (Index A, B …, Datum, Name). Schriftfeld nach DIN EN ISO 7200 (180 × 44 mm), Änderungstabelle über der Stückliste.
+- Formular rechts im Zeichnungsdialog; Änderungen laufen über `commit()` (Undo) und legen nur das Blatt neu an (`refreshDrawing()` mit den zuletzt berechneten Ansichten, kein neuer Kernel-Lauf).
+- Maßstabswahl: die Draufsicht darf bis unter die Oberkante des Schriftfelds reichen, wenn sie links davon bleibt.

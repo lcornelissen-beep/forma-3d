@@ -1,8 +1,8 @@
 import { MeasurePanel } from './MeasurePanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
-import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, registerViewport, runCommand } from '../app/commands';
-import { addStandardPart, stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit } from '../core/store';
+import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, refreshDrawing, registerViewport, runCommand } from '../app/commands';
+import { addStandardPart, stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, updateSheetInfo } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
@@ -13,6 +13,7 @@ import { useT } from './useT';
 import { describeChange } from '../core/undoNames';
 import { STD_KINDS, STD_SIZES, defaultLength, stdLengths, type StdKind } from '../core/stdparts';
 import type { MessageKey } from '../i18n';
+import type { SheetInfo } from '../core/model';
 
 function ViewportHost() {
   const ref = useRef<HTMLDivElement>(null);
@@ -159,7 +160,14 @@ function DrawingDialog() {
     <div className="overlay overlay-top" onMouseDown={close}>
       <div className="dialog drawing-dialog" role="dialog" aria-label={t('drawing.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="drawing-dialog">
         <h2>{t(sheet.kind === 'arch' ? 'drawing.archTitle' : 'drawing.title')} <span className="muted small" data-testid="drawing-scale">{t('drawing.scale', { s: sheet.scale })}</span></h2>
-        <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
+        {sheet.kind === 'arch' ? (
+          <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
+        ) : (
+          <div className="drawing-body">
+            <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
+            <SheetInfoForm />
+          </div>
+        )}
         <p className="muted small">{t(sheet.kind === 'arch' ? 'drawing.archNote' : 'drawing.note')}</p>
         <div className="dialog-actions">
           {sheet.kind !== 'arch' && (
@@ -171,6 +179,89 @@ function DrawingDialog() {
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
           <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Text field that commits on Enter or leaving it (empty clears the value). */
+function SheetField({ label, value, onCommit, testId }: { label: string; value: string; onCommit: (v: string) => void; testId: string }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        data-testid={testId}
+        value={v}
+        maxLength={120}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => v.trim() !== value && onCommit(v.trim())}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') setV(value);
+          e.stopPropagation();
+        }}
+      />
+    </label>
+  );
+}
+
+/** Title block fields, general tolerance, surface and the change list of the technical drawing. */
+function SheetInfoForm() {
+  const t = useT();
+  const info = useStore((s) => s.doc.sheet) ?? {};
+  const lang = useStore((s) => s.lang);
+  const [change, setChange] = useState('');
+  const set = (patch: Partial<SheetInfo>) => {
+    updateSheetInfo(patch);
+    refreshDrawing();
+  };
+  const revs = info.revisions ?? [];
+  const addRevision = () => {
+    const text = change.trim();
+    if (!text) return;
+    const index = String.fromCharCode(65 + (revs.length % 26));
+    const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
+    set({ revisions: [...revs, { index, date, text, ...(info.drawnBy ? { by: info.drawnBy } : {}) }] });
+    setChange('');
+  };
+  return (
+    <div className="sheet-info" data-testid="sheet-info">
+      <div className="section-label">{t('sheet.title')}</div>
+      <SheetField label={t('sheet.number')} value={info.number ?? ''} onCommit={(v) => set({ number: v || undefined })} testId="sheet-number" />
+      <SheetField label={t('sheet.material')} value={info.material ?? ''} onCommit={(v) => set({ material: v || undefined })} testId="sheet-material" />
+      <SheetField label={t('sheet.drawnBy')} value={info.drawnBy ?? ''} onCommit={(v) => set({ drawnBy: v || undefined })} testId="sheet-drawn" />
+      <SheetField label={t('sheet.checkedBy')} value={info.checkedBy ?? ''} onCommit={(v) => set({ checkedBy: v || undefined })} testId="sheet-checked" />
+      <label className="field">
+        <span>{t('sheet.tolerance')}</span>
+        <select data-testid="sheet-tolerance" value={info.tolerance ?? ''} onChange={(e) => set({ tolerance: (e.target.value || undefined) as SheetInfo['tolerance'] })}>
+          <option value="">{t('props.fit.none')}</option>
+          {(['f', 'm', 'c', 'v'] as const).map((k) => (
+            <option key={k} value={k}>{t(`sheet.tol.${k}` as MessageKey)}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>{t('sheet.surface')}</span>
+        <select data-testid="sheet-ra" value={info.ra ?? ''} onChange={(e) => set({ ra: e.target.value ? Number(e.target.value) : undefined })}>
+          <option value="">{t('props.fit.none')}</option>
+          {[0.4, 0.8, 1.6, 3.2, 6.3, 12.5, 25].map((r) => (
+            <option key={r} value={r}>Ra {lang === 'de' ? String(r).replace('.', ',') : r} µm</option>
+          ))}
+        </select>
+      </label>
+      <div className="section-label">{t('sheet.revisions')}</div>
+      {revs.map((r, i) => (
+        <div key={i} className="rev-row" data-testid={`sheet-rev-${i}`}>
+          <strong>{r.index}</strong>
+          <span>{r.text}</span>
+          <button className="icon-btn ghost small" aria-label={t('history.delete')} title={t('history.delete')} onClick={() => set({ revisions: revs.filter((_, k) => k !== i) })}><Icon.trash /></button>
+        </div>
+      ))}
+      <div className="rev-add">
+        <input data-testid="sheet-change" aria-label={t('sheet.change')} placeholder={t('sheet.change')} value={change} maxLength={120} onChange={(e) => setChange(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') addRevision(); }} />
+        <button className="chip" onClick={addRevision} disabled={!change.trim()} data-testid="sheet-change-add">{t('sheet.changeAdd')}</button>
       </div>
     </div>
   );

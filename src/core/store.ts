@@ -8,7 +8,7 @@ import { fixFor } from './fixes';
 import { mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor, type Mate } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -1679,6 +1679,16 @@ function partCenter(bodies: string[]): [number, number, number] {
 
 export function updatePart(id: string, patch: Partial<Part>) {
   commit({ ...state.doc, parts: (state.doc.parts ?? []).map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+}
+
+/** Title block fields of the technical drawing (empty values are removed). */
+export function updateSheetInfo(patch: Partial<SheetInfo>) {
+  const next: SheetInfo = { ...(state.doc.sheet ?? {}), ...patch };
+  for (const k of Object.keys(next) as (keyof SheetInfo)[]) {
+    const v = next[k];
+    if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete next[k];
+  }
+  commit({ ...state.doc, sheet: Object.keys(next).length ? next : undefined });
 }
 
 /** Instances: another copy of the part, set beside the last one (part width plus a gap along X). */

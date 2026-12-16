@@ -1,4 +1,4 @@
-import type { Feature, FormaDocument, Part } from './model';
+import type { Feature, FormaDocument, Part, SheetInfo } from './model';
 
 export const AUTOSAVE_KEY = 'forma.autosave.v1';
 
@@ -173,5 +173,18 @@ export function deserialize(text: string): FormaDocument {
     if (sup.length) doc.suppressed = sup;
   }
   if (isNum(o.rollback) && Number.isInteger(o.rollback) && o.rollback >= 0 && o.rollback < o.features.length) doc.rollback = o.rollback;
+  const sh = o.sheet as SheetInfo | undefined;
+  if (sh && typeof sh === 'object') {
+    const str = (v: unknown) => (typeof v === 'string' && v.length <= 200 ? v : undefined);
+    const out: SheetInfo = {};
+    for (const k of ['number', 'material', 'drawnBy', 'checkedBy'] as const) if (str(sh[k])) out[k] = str(sh[k]);
+    if (sh.tolerance === 'f' || sh.tolerance === 'm' || sh.tolerance === 'c' || sh.tolerance === 'v') out.tolerance = sh.tolerance;
+    if (isNum(sh.ra) && sh.ra > 0) out.ra = sh.ra;
+    if (Array.isArray(sh.revisions)) {
+      const revs = sh.revisions.filter((r) => !!r && typeof r.index === 'string' && typeof r.date === 'string' && typeof r.text === 'string' && (r.by === undefined || typeof r.by === 'string')).slice(0, 30);
+      if (revs.length) out.revisions = revs;
+    }
+    if (Object.keys(out).length) doc.sheet = out;
+  }
   return doc;
 }

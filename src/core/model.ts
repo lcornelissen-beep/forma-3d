@@ -591,6 +591,22 @@ export interface FormaDocument {
   suppressed?: string[];
   /** rollback bar: only features before this index are built; new features are inserted here */
   rollback?: number;
+  /** title block and notes of the technical drawing */
+  sheet?: SheetInfo;
+}
+
+/** Title block fields (DIN EN ISO 7200), general tolerance (ISO 2768-1) and surface (ISO 1302) of the drawing. */
+export interface SheetInfo {
+  number?: string;
+  material?: string;
+  drawnBy?: string;
+  checkedBy?: string;
+  /** ISO 2768-1 tolerance class; missing = none printed */
+  tolerance?: 'f' | 'm' | 'c' | 'v';
+  /** general surface roughness Ra in µm, e.g. 3.2 */
+  ra?: number;
+  /** change list, oldest first; the last index is the current revision */
+  revisions?: { index: string; date: string; text: string; by?: string }[];
 }
 
 export interface Storey {

@@ -134,6 +134,17 @@ describe('technical drawing', () => {
     writeFileSync('test-results/drawing-holes.svg', sheet.svg);
   });
 
+  it('fills the title block, prints general tolerance, surface and the change list', () => {
+    const views = projectBodies(replicad as never, allBodySpecs(part()));
+    const info = { number: 'FB-1001', material: 'S235JR', drawnBy: 'LC', tolerance: 'm' as const, ra: 3.2, revisions: [{ index: 'A', date: '16.12.2026', text: 'Bohrung Ø60', by: 'LC' }, { index: 'B', date: '17.12.2026', text: 'Fase ergänzt' }] };
+    const sheet = buildSheet(views, { title: 'Lagerbock', date: '17.12.2026', lang: 'de', info });
+    for (const v of ['FB-1001', 'S235JR', 'ISO 2768-m', 'Ra 3,2', 'Fase ergänzt', 'Zeichnungsnummer']) expect(sheet.svg).toContain(v);
+    expect(sheet.svg).toMatch(/data-testid="sheet-rev">B</);
+    expect(sheet.svg).toContain('class="revisions"');
+    expect(sheet.svg).toContain('class="surface"');
+    writeFileSync('test-results/drawing-titleblock.svg', sheet.svg);
+  });
+
   it('writes hole callouts', () => {
     expect(noteText({ d: 6.8, thread: 'M8', depth: 12 }, 'de')).toBe('M8 × 12 tief');
     expect(noteText({ d: 9, head: { kind: 'counterbore', d: 15, depth: 9 } }, 'en')).toBe("Ø9, C'bore Ø15 × 9 deep");

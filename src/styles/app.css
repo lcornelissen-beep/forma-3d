@@ -250,6 +250,13 @@ input.has-formula { border-color: var(--accent); }
 .icon-btn.small-text { font-size: var(--text-xs); font-weight: 600; width: auto; padding: 0 var(--space-1); white-space: nowrap; }
 .drawing-dialog { width: min(1100px, 94vw); }
 .drawing-dialog h2 { display: flex; align-items: baseline; gap: var(--space-3); }
+.drawing-body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-3); align-items: start; }
+.sheet-info { display: flex; flex-direction: column; gap: var(--space-1); max-height: calc(100vh - 260px); overflow-y: auto; font-size: var(--text-xs); }
+.sheet-info .field { grid-template-columns: 1fr; gap: 2px; }
+.rev-row { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-1); align-items: center; }
+.rev-add { display: flex; gap: var(--space-1); }
+.rev-add input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text); padding: 0 var(--space-2); font-size: var(--text-xs); }
+.rev-add input:focus { outline: none; border-color: var(--accent); }
 .drawing-sheet { display: block; width: 100%; max-width: calc((100vh - 230px) * 420 / 297); margin-inline: auto; aspect-ratio: 420 / 297; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius-s); margin-bottom: var(--space-3); }
 .overlay.overlay-top { padding-top: 4vh; }
 .part-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px 24px; gap: var(--space-1); align-items: center; margin-bottom: 2px; }
