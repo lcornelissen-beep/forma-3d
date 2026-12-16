@@ -142,8 +142,37 @@ function pathDrawing(r: R, sw: NonNullable<BodySpec['sweep']>) {
 }
 
 function swept(r: R, sw: NonNullable<BodySpec['sweep']>): Shape {
+  if (!sw.closed && (sw.twist || (sw.scale !== undefined && sw.scale !== 1))) return twistedSweep(r, sw);
   const path = pathDrawing(r, sw).sketchOnPlane('XY', sw.elevation) as Replicad.Sketch;
   return path.sweepSketch((plane) => drawing(r, sw.profile).sketchOnPlane(plane) as Replicad.Sketch, { transitionMode: 'round' }) as Shape;
+}
+
+/** Profile turned by `deg` and scaled around its centre (0, 0); arcs keep their bulges. */
+function turnedProfile(p: ProfileSpec, deg: number, k: number): ProfileSpec {
+  if (p.kind === 'circle') return { kind: 'circle', cx: p.cx * k, cy: p.cy * k, r: p.r * k };
+  const a = (deg * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  return { kind: 'poly', points: p.points.map((q) => ({ x: (q.x * c - q.y * s) * k, y: (q.x * s + q.y * c) * k })), bulges: p.bulges };
+}
+
+/**
+ * Sweep with a turn and/or a changing size: a smooth loft through profiles placed across the path
+ * (normal = path direction, local y = up), each turned and scaled a bit more.
+ */
+function twistedSweep(r: R, sw: NonNullable<BodySpec['sweep']>): Shape {
+  const wire = (pathDrawing(r, sw).sketchOnPlane('XY', sw.elevation) as Replicad.Sketch).wire;
+  const twist = sw.twist ?? 0;
+  const scale = sw.scale ?? 1;
+  const n = Math.max(6, Math.min(36, Math.ceil(Math.abs(twist) / 20) + 4 + (sw.smooth || sw.path.bulges.some((b) => Math.abs(b) > 1e-9) || sw.path.points.length > 2 ? 8 : 0)));
+  const sections: Replicad.Sketch[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const p = wire.pointAt(t);
+    const d = wire.tangentAt(t).normalized();
+    const plane = new r.Plane([p.x, p.y, p.z], [-d.y, d.x, 0], [d.x, d.y, d.z]);
+    sections.push(drawing(r, turnedProfile(sw.profile, twist * t, 1 + (scale - 1) * t)).sketchOnPlane(plane) as Replicad.Sketch);
+  }
+  return sections[0].loftWith(sections.slice(1), { ruled: false }) as Shape;
 }
 
 function lofted(r: R, l: NonNullable<BodySpec['loft']>): Shape {

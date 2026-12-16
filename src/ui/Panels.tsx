@@ -1099,6 +1099,12 @@ export function PropertiesPanel() {
             <LengthField testId="prop-axis-gap" label={t('props.revolveGap')} value={f.axisGap ?? 0} bind={{ featureId: f.id, key: 'axisGap' }} />
           </>
         )}
+        {f.type === 'sweep' && (
+          <>
+            <CountField label={t('props.twist')} testId="prop-twist" value={f.twist ?? 0} onCommit={(twist) => Number.isFinite(twist) && Math.abs(twist) <= 3600 && editFeature(f.id, { twist: twist || undefined })} />
+            <CountField label={t('props.endScale')} testId="prop-end-scale" value={Math.round((f.scale ?? 1) * 100)} onCommit={(v) => v > 0 && v <= 1000 && editFeature(f.id, { scale: v === 100 ? undefined : v / 100 })} />
+          </>
+        )}
         <p className="field-note">{t(f.type === 'revolve' ? 'props.revolveNote' : f.type === 'sweep' ? 'props.sweepNote' : 'props.loftNote')}</p>
         <MaterialPicker featureId={f.id} value={f.material} />
         <div className="chips">

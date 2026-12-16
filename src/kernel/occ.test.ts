@@ -554,3 +554,35 @@ describe('Phase 11d: split, variable fillet, revolve axis', () => {
     expect(rv('left', 1) / (Math.PI * (4 - 1) * 2)).toBeCloseTo(1, 2); // ring from r 1 to 2, h 2
   });
 });
+
+describe('Phase 11f: sweep with twist and taper', () => {
+  const sweepDoc = (twist?: number, scale?: number, closed = false): FormaDocument => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'pr', type: 'rect', name: 'Profil', x: 5, y: 5, w: 0.2, h: 0.2 },
+      { id: 'pa', type: 'polyline', name: 'Pfad', points: [{ x: 0, y: 0 }, { x: 2, y: 0 }, ...(closed ? [{ x: 2, y: 2 }] : [])], closed },
+      { id: 'sw', type: 'sweep', name: 'S', target: 'pr', path: 'pa', ...(twist ? { twist } : {}), ...(scale ? { scale } : {}) },
+    ];
+    return d;
+  };
+  const vol = (doc: FormaDocument) => {
+    const [spec] = allBodySpecs(doc);
+    const b = buildBody(replicad, spec);
+    expect(b.errors).toEqual([]);
+    return volume(b.mesh!);
+  };
+
+  it('a twisted square bar keeps its volume', () => {
+    expect(vol(sweepDoc()) / 0.08).toBeCloseTo(1, 2);
+    expect(vol(sweepDoc(90)) / 0.08).toBeCloseTo(1, 1);
+  });
+
+  it('tapering to half the size: frustum volume', () => {
+    // a²·L·(1 + k + k²)/3 with k = 0.5
+    expect(vol(sweepDoc(undefined, 0.5)) / ((0.08 * 1.75) / 3)).toBeCloseTo(1, 1);
+  });
+
+  it('closed paths cannot be twisted', () => {
+    expect(rebuild(sweepDoc(90, undefined, true)).errors).toEqual([{ featureId: 'sw', code: 'sweep-twist' }]);
+  });
+});

@@ -83,6 +83,9 @@ export interface SolidShape {
     smooth?: Vec2[];
     closed: boolean;
     elevation: number;
+    /** open paths: profile turn (degrees) and end size */
+    twist?: number;
+    scale?: number;
     /** expanded path for the preview */
     pathPoints: Vec2[];
     radius: number;
@@ -123,6 +126,7 @@ export type RebuildErrorCode =
   | 'revolve-profile'
   | 'loft-profiles'
   | 'sweep-profiles'
+  | 'sweep-twist'
   | 'stair-geometry'
   | 'pattern-count'
   | 'hole-size'
@@ -405,13 +409,19 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         res.errors.push({ featureId: f.id, code: 'sweep-profiles' });
         continue;
       }
+      const twist = f.twist ?? 0;
+      const scale = f.scale ?? 1;
+      if (!Number.isFinite(twist) || !(scale > 0) || ((twist !== 0 || scale !== 1) && path.shape.closed)) {
+        res.errors.push({ featureId: f.id, code: 'sweep-twist' });
+        continue;
+      }
       consumed.add(prof.f.id);
       consumed.add(path.f.id);
       const pts = prof.shape.points;
       const xs = pts.map((p) => p.x);
       const ys = pts.map((p) => p.y);
       const c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-      const radius = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
+      const radius = (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2) * Math.max(1, scale);
       const ch = sketchChain(prof.f);
       const pf = path.f;
       const pathChain = pf.type === 'circle' ? sketchChain(pf) : pf.type === 'rect' ? sketchChain(pf) : { points: pf.points, bulges: pf.points.map((_, i) => pf.bulges?.[i] ?? 0) };
@@ -438,6 +448,8 @@ export function rebuild(doc: FormaDocument): RebuildResult {
           ...(pf.type === 'polyline' && pf.smooth ? { smooth: pf.points } : {}),
           closed: path.shape.closed,
           elevation: e,
+          ...(twist ? { twist } : {}),
+          ...(scale !== 1 ? { scale } : {}),
           pathPoints: pp,
           radius,
         },

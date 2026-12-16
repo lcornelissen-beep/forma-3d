@@ -301,6 +301,10 @@ export interface SweepFeature {
   target: string;
   /** path sketch (open or closed line, arc chain or spline) */
   path: string;
+  /** open paths: turn of the profile from start to end (degrees) */
+  twist?: number;
+  /** open paths: size of the profile at the end (1 = same) */
+  scale?: number;
   params?: Record<string, ParamExpr>;
   material?: string;
 }

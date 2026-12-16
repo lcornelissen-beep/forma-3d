@@ -55,6 +55,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'refPlanes', cat: 'cad', title: 'help.refPlanes.title', text: 'help.refPlanes.body', command: 'plane.front' },
   { id: 'pathPattern', cat: 'cad', title: 'help.pathPattern.title', text: 'help.pathPattern.body', command: 'curvePattern' },
   { id: 'split', cat: 'cad', title: 'help.split.title', text: 'help.split.body', command: 'split' },
+  { id: 'sweepTwist', cat: 'cad', title: 'help.sweepTwist.title', text: 'help.sweepTwist.body', command: 'sweep' },
   { id: 'variableFillet', cat: 'cad', title: 'help.variableFillet.title', text: 'help.variableFillet.body', command: 'fillet' },
   { id: 'pickFilter', cat: 'basics', title: 'help.pickFilter.title', text: 'help.pickFilter.body', command: 'pick.edge' },
   { id: 'navigate', cat: 'basics', title: 'help.navigate.title', text: 'help.navigate.body', command: 'nav.forma' },

@@ -33,7 +33,7 @@ export interface BodySpec {
   /** revolved body: (radius, height) chain around a vertical axis */
   revolve?: { axis: Vec2; chain: { points: Vec2[]; bulges: number[] }; angle: number };
   /** sweep of a centered profile along a path at height `elevation` */
-  sweep?: { profile: ProfileSpec; path: { points: Vec2[]; bulges: number[] }; smooth?: Vec2[]; closed: boolean; elevation: number };
+  sweep?: { profile: ProfileSpec; path: { points: Vec2[]; bulges: number[] }; smooth?: Vec2[]; closed: boolean; elevation: number; twist?: number; scale?: number };
   /** loft from profile a at height ea to profile b at height eb */
   loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number };
   y0: number;
@@ -109,6 +109,8 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
             ...(solid.sweep.smooth ? { smooth: solid.sweep.smooth } : {}),
             closed: solid.sweep.closed,
             elevation: solid.sweep.elevation,
+            ...(solid.sweep.twist ? { twist: solid.sweep.twist } : {}),
+            ...(solid.sweep.scale !== undefined && solid.sweep.scale !== 1 ? { scale: solid.sweep.scale } : {}),
           },
         }
       : {}),

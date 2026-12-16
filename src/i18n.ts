@@ -1019,6 +1019,12 @@ const de = {
   'fix.height': "Höhe {v} übernehmen",
   'fix.hole': "Passende Bohrungsmaße übernehmen",
   'fix.suppress': "Schritt vorerst ausblenden",
+  'props.twist': "Verdrehung (°)",
+  'props.endScale': "Größe am Ende (%)",
+  'error.sweep-twist': "Verdrehen und Verjüngen gehen nur entlang eines offenen Pfads.",
+  'fix.twist': "Ohne Verdrehung bauen",
+  'help.sweepTwist.title': "Sweep verdrehen und verjüngen",
+  'help.sweepTwist.body': "Wähle einen Sweep im Verlauf. „Verdrehung“ dreht das Profil vom Anfang bis zum Ende des Pfads um so viele Grad (z. B. 360 für eine gedrehte Säule), „Größe am Ende“ verkleinert oder vergrößert es gleichmäßig (z. B. 50 % für ein spitz zulaufendes Horn). Das geht bei offenen Pfaden.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2042,6 +2048,12 @@ const en: Record<MessageKey, string> = {
   'fix.height': "Use height {v}",
   'fix.hole': "Use matching hole sizes",
   'fix.suppress': "Hide this step for now",
+  'props.twist': "Twist (°)",
+  'props.endScale': "Size at the end (%)",
+  'error.sweep-twist': "Twist and taper only work along an open path.",
+  'fix.twist': "Build without twist",
+  'help.sweepTwist.title': "Twist and taper a sweep",
+  'help.sweepTwist.body': "Select a sweep in the history. “Twist” turns the profile by that many degrees from the start to the end of the path (e.g. 360 for a twisted column), “Size at the end” shrinks or grows it evenly (e.g. 50 % for a tapering horn). This works on open paths.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
