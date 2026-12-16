@@ -537,6 +537,32 @@ export interface Part {
   turn?: [number, number, number];
 }
 
+/**
+ * A face or axis of a body by what made it, so it is found again after changes: a horizontal plane
+ * (bottom `y0` or top `y1` of the body, of a pocket or of a merged tool body) or the vertical axis of a
+ * round feature (circle profile, round pocket, hole).
+ */
+export interface MateRef {
+  /** body (push/pull …) id as in rebuild().solids */
+  body: string;
+  /** the body itself, a cut, a merged tool or a hole */
+  feature: string;
+  /** plane: which end; missing = axis */
+  end?: 'y0' | 'y1';
+}
+
+/** Lasting assembly mate: `part` is moved so that its reference lies on the other one. */
+export interface Mate {
+  id: string;
+  kind: 'stack' | 'concentric';
+  /** the part that moves */
+  part: string;
+  a: MateRef;
+  b: MateRef;
+  /** stack: gap between the two planes (m) */
+  offset?: number;
+}
+
 export interface FormaDocument {
   format: 'forma';
   version: 1;
@@ -553,6 +579,8 @@ export interface FormaDocument {
   views?: SavedView[];
   /** assembly: named parts made of bodies (bill of materials, exploded view) */
   parts?: Part[];
+  /** assembly: lasting mates that keep parts in place when the model changes */
+  mates?: Mate[];
   /** suppressed features (and everything built on them) are skipped by the rebuild, like in SolidWorks */
   suppressed?: string[];
   /** rollback bar: only features before this index are built; new features are inserted here */

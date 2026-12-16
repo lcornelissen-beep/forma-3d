@@ -1077,6 +1077,17 @@ const de = {
   'std.short.capscrew': "Zylinderschraube",
   'std.short.nut': "Mutter",
   'std.short.washer': "Scheibe",
+  'mate.title': "Verknüpfungen (bleiben erhalten)",
+  'mate.top': "oben",
+  'mate.bottom': "unten",
+  'mate.stack': "{a} liegt auf {b}",
+  'mate.concentric': "{a} mittig zu {b}",
+  'mate.broken': "Fläche fehlt",
+  'mate.offset': "Abstand",
+  'parts.mate.lastingStack': "{name} liegt jetzt auf der Fläche und bleibt dort, auch wenn sich das Modell ändert.",
+  'parts.mate.lastingAxis': "{name} ist jetzt mittig ausgerichtet und bleibt es, auch wenn sich das Modell ändert.",
+  'help.mates.title': "Verknüpfungen in Baugruppen",
+  'help.mates.body': "Wähle ein Bauteil im Bereich Bauteile (Nummer anklicken) und dann „Fläche an Fläche“. Klicke eine Fläche des Bauteils und dann eine Fläche eines anderen Körpers. Zwei waagerechte Flächen werden aufeinandergelegt, zwei runde Flächen (Zylinder, Bohrung) mittig ausgerichtet. Die Verknüpfung bleibt erhalten: wird die Platte dicker oder die Bohrung verschoben, wandert das Teil mit. Unter dem Bauteil siehst du alle Verknüpfungen, kannst einen Abstand eingeben oder sie löschen.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2158,6 +2169,17 @@ const en: Record<MessageKey, string> = {
   'std.short.capscrew': "Cap screw",
   'std.short.nut': "Nut",
   'std.short.washer': "Washer",
+  'mate.title': "Mates (kept when the model changes)",
+  'mate.top': "top",
+  'mate.bottom': "bottom",
+  'mate.stack': "{a} lies on {b}",
+  'mate.concentric': "{a} centred on {b}",
+  'mate.broken': "face missing",
+  'mate.offset': "Gap",
+  'parts.mate.lastingStack': "{name} now lies on the face and stays there when the model changes.",
+  'parts.mate.lastingAxis': "{name} is now centred and stays so when the model changes.",
+  'help.mates.title': "Mates in assemblies",
+  'help.mates.body': "Select a part in the Parts section (click its number), then “Face to face”. Click a face of the part, then a face of another body. Two level faces are put together, two round faces (cylinder, hole) are centred. The mate is kept: if the plate gets thicker or the hole moves, the part follows. Below the part you see all its mates, can type a gap or delete them.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

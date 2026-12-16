@@ -108,7 +108,7 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   const far = corners.sort((a, b) => Math.hypot(b[0] - bc.x, b[1] - bc.y) - Math.hypot(a[0] - bc.x, a[1] - bc.y))[0];
   const onBase = await page.evaluate(([x, z]) => (window as any).__forma.project(x, 3, z), far);
   await page.mouse.click(onBase.x, onBase.y);
-  await expect(page.getByText('liegt jetzt an')).toBeVisible();
+  await expect(page.getByText('liegt jetzt auf der Fläche')).toBeVisible();
   const placed = await page.evaluate(() => (window as any).__forma.parts()[1]);
   expect(Math.abs(placed.turn[0])).toBe(180);
   await expect.poll(async () => (await size())[1]).toBeLessThan(before[1] + 0.01);

@@ -155,6 +155,17 @@ export function deserialize(text: string): FormaDocument {
     if (!(Array.isArray(parts) && parts.every(ok))) throw new Error('error.file.corrupt');
     if (parts.length) doc.parts = parts;
   }
+  const mates = o.mates;
+  if (Array.isArray(mates)) {
+    const ref = (r: unknown) => {
+      const x = r as { body?: unknown; feature?: unknown; end?: unknown };
+      return !!x && typeof x.body === 'string' && typeof x.feature === 'string' && (x.end === undefined || x.end === 'y0' || x.end === 'y1');
+    };
+    const ok = mates.filter(
+      (m) => !!m && typeof m.id === 'string' && (m.kind === 'stack' || m.kind === 'concentric') && typeof m.part === 'string' && ref(m.a) && ref(m.b) && (m.offset === undefined || isNum(m.offset)),
+    );
+    if (ok.length) doc.mates = ok;
+  }
   const ids = new Set(o.features.map((f) => f.id));
   if (Array.isArray(o.suppressed)) {
     const sup = o.suppressed.filter((id): id is string => typeof id === 'string' && ids.has(id));

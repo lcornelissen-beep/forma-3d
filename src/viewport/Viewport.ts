@@ -10,7 +10,7 @@ import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './mat
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { explodeOffsets } from '../core/bom';
-import { placementMatrix } from '../core/placement';
+import { isPlaced, placementMatrix } from '../core/placement';
 import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -1018,6 +1018,8 @@ export class Viewport {
     this.cageGrips = [];
     if (s.tool !== 'select' || s.selection.length !== 1 || (s.draft && s.draft.kind !== 'grip' && s.draft.kind !== 'cage')) return;
     const doc = previewDoc(s);
+    // a moved/turned assembly part: handles would sit where the sketch was drawn, not where the part is
+    if (inPlacedPart(doc, s.selection[0])) return;
     const f = findFeature(doc, s.selection[0]);
     // SubD body: the control cage points are the handles
     if (f?.type === 'pushpull' && f.subd && f.subd.levels > 0) {
@@ -1060,6 +1062,7 @@ export class Viewport {
     const showFor = s.draft?.kind === 'grip' ? true : !s.draft;
     if (!showFor || s.tool !== 'select' || s.selection.length !== 1) return;
     const doc = previewDoc(s);
+    if (inPlacedPart(doc, s.selection[0])) return;
     for (const d of dimensionsFor(doc, s.selection[0])) {
       const el = document.createElement(d.editable ? 'button' : 'span');
       el.className = `dim ${d.editable ? 'editable' : ''}`;
@@ -2418,4 +2421,11 @@ export class Viewport {
     const v = this.gizmoViewAt(e);
     if (v) this.setView(v);
   };
+}
+
+/** Is this feature part of a body in a moved or turned assembly part? */
+function inPlacedPart(doc: FormaDocument, id: string): boolean {
+  const body = bodyIdOf(doc, id) ?? (isSketch(findFeature(doc, id)) ? bodyIdOf(doc, pushPullFor(doc, id)?.id ?? '') : undefined);
+  const part = body ? doc.parts?.find((p) => p.bodies.includes(body)) : undefined;
+  return !!part && isPlaced(part.move, part.turn);
 }

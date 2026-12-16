@@ -31,7 +31,7 @@
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 | 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
 | 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung, Ein-Klick-Lösungen für fehlerhafte Schritte, Sweep mit Verdrehung und Verjüngung, ebene Flächen direkt verschieben (auch an importierten Teilen), Austragen bis Körper | 🔨 läuft (11a–h fertig; offen: Gewinde als Geometrie, Fläche löschen, Loft mit Führungskurven) |
-| 12 | Baugruppen: Kollisionsprüfung (Überschneidungen mit Volumen, so wie die Teile stehen), Normteile (Sechskant- und Zylinderschrauben, Muttern, Scheiben M3–M20 nach ISO) | 🔨 läuft (12a–b fertig) |
+| 12 | Baugruppen: Kollisionsprüfung (Überschneidungen mit Volumen, so wie die Teile stehen), Normteile (Sechskant- und Zylinderschrauben, Muttern, Scheiben M3–M20 nach ISO), dauerhafte Verknüpfungen (aufeinanderlegen mit Abstand, mittig ausrichten) | 🔨 läuft (12a–c fertig) |
 
 ## Nächste konkrete Schritte
 
@@ -42,7 +42,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 
 
 1. Echtzeit-Zusammenarbeit (mehrere Personen gleichzeitig): braucht einen Sync-Server (z. B. Yjs/WebSocket); Teilen per Link gibt es schon
-2. Baugruppen: dauerhafte Verknüpfungen (Mates bleiben bei Änderungen erhalten), mehrfach eingesetzte Bauteile als echte Kopien im Modell
+2. Baugruppen: mehrfach eingesetzte Bauteile als echte Kopien im Modell, Verknüpfungen für schräge Flächen und Winkel
 3. Zeichnungen: Einzelmaße per Klick, Detailansichten
 4. Weitere Tutorials (Assistent, Teilen, Baugruppe), Leonards Rückmeldungen aus dem Test einarbeiten
 5. Oberfläche, noch offen aus dem UI-Prompt: eigene Tooltips mit 500 ms Verzögerung und Mini-Animation, „Wusstest du?“-Tipps nach Umwegen, Tastenkürzel umbelegen, ViewCube mit Kanten/Ecken
@@ -267,3 +267,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 
 - `core/stdparts.ts`: Maßtabellen ISO 4017/4762/4032/7089 (M3–M20), `stdFeatures()` baut normale Skizzen + Push/Pull (Schraube = Kopf ∪ Schaft, Innensechskant/Bohrung als Tasche von oben). `addStandardPart()` setzt das Teil rechts neben das Modell, legt ein Bauteil mit Normbezeichnung an (Stückliste). Dialog `StdPartsDialog` (App.tsx), Befehl `stdParts`.
 - Millimeter zeigen jetzt bis zu zwei Nachkommastellen, wenn nötig (5,3 mm statt 5 mm).
+
+## Technik Phase 12c (dauerhafte Verknüpfungen)
+
+- `FormaDocument.mates` (`core/mates.ts`): Referenzen über das erzeugende Feature (`MateRef`: Körper, Feature = Körper/Tasche/Werkzeug/Bohrung, `end` y0/y1 für waagerechte Ebenen, sonst senkrechte Achse aus dem Umriss-Schwerpunkt). `solveMates()` läuft in jedem `commit()`, verschiebt nur `move` des bewegten Teils (stack: y, konzentrisch: x/z), zweimal für Ketten; fehlende Flächen → `broken`.
+- „Fläche an Fläche“ legt bei zwei waagerechten oder zwei runden Flächen automatisch eine dauerhafte Verknüpfung an (vorher Drehen per `mateFlush`, bei Ebenen landet die erste Klickstelle auf der zweiten). Liste mit Abstand und Löschen unter „Lage von …“. Griffe/Maße werden bei verschobenen Bauteilen ausgeblendet.

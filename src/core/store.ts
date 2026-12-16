@@ -1,13 +1,14 @@
 import { solidBox, type BomRow } from './bom';
-import { mateFlush } from './placement';
+import { applyToPoint, mateFlush, placementMatrix } from './placement';
 import { trimAt } from './trim';
 import { constraintValid, solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { fixFor } from './fixes';
+import { mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor, type Mate } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -150,7 +151,7 @@ export interface AppState {
   /** result of the last collision check: overlapping body pairs (null = not checked) */
   collisions: { a: string; b: string; volume: number }[] | null;
   /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
-  mate: { partId: string; a: { point: [number, number, number]; normal: [number, number, number] } | null } | null;
+  mate: { partId: string; a: { body: string; point: [number, number, number]; normal: [number, number, number] } | null } | null;
   /** AI assistant side panel */
   assistantOpen: boolean;
   /** all side panels hidden so the model gets the whole screen */
@@ -303,6 +304,8 @@ function autosave(doc: FormaDocument) {
 /** Every model change goes through here: one undo step per commit. */
 export function commit(doc: FormaDocument, extra: Partial<AppState> = {}) {
   doc = normalizeHistory(state.doc, doc);
+  // lasting mates: parts follow the faces they are mated to
+  if (doc.mates?.length) doc = solveMates(doc).doc;
   const past = [...state.past, state.doc].slice(-HISTORY_LIMIT);
   const validIds = new Set(doc.features.map((f) => f.id));
   setState({ doc, past, future: [], selection: state.selection.filter((id) => validIds.has(id)), subSel: [], ...extra });
@@ -1600,14 +1603,36 @@ export function pickMateFace(bodyId: string, point: [number, number, number], no
   const own = part.bodies.includes(bodyId);
   if (!m.a) {
     if (!own) return toast(t('parts.mate.pickOwn'), 'error');
-    setState({ mate: { ...m, a: { point, normal } }, hint: 'hint.mate.b' });
+    setState({ mate: { ...m, a: { body: bodyId, point, normal } }, hint: 'hint.mate.b' });
     return;
   }
   if (own) return toast(t('parts.mate.pickOther'), 'error');
-  const placed = rebuild(state.doc).solids.find((s) => part.bodies.includes(s.id));
+  const doc = state.doc;
+  const ra = refAt(doc, m.a.body, m.a.point, m.a.normal);
+  const rb = refAt(doc, bodyId, point, normal);
+  const kind = ra && rb ? mateKindFor(ra, rb) : null;
+  const placed = rebuild(doc).solids.find((s) => part.bodies.includes(s.id));
   const center = placed?.place?.center ?? partCenter(part.bodies);
-  const r = mateFlush({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center }, m.a.point, m.a.normal, point, normal);
-  commit({ ...state.doc, parts: (state.doc.parts ?? []).map((p) => (p.id === part.id ? { ...p, ...r } : p)) }, { mate: null, hint: null });
+  // flat faces: first turn the part so the faces look at each other; round faces keep the turn
+  const r: { move?: [number, number, number]; turn?: [number, number, number] } = kind === 'concentric' ? {} : mateFlush({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center }, m.a.point, m.a.normal, point, normal);
+  // level faces: also slide the part sideways so the clicked spot lands where the second click was
+  if (kind === 'stack' && r.move && r.turn) {
+    const before = placementMatrix({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center });
+    const after = placementMatrix({ move: r.move, turn: r.turn, center });
+    const p = m.a.point;
+    const d = [p[0] - before[12], p[1] - before[13], p[2] - before[14]];
+    const local: [number, number, number] = [0, 1, 2].map((i) => before[i * 4] * d[0] + before[i * 4 + 1] * d[1] + before[i * 4 + 2] * d[2]) as [number, number, number];
+    const now = applyToPoint(after, ...local);
+    r.move = [r.move[0] + point[0] - now[0], r.move[1], r.move[2] + point[2] - now[2]];
+  }
+  const parts = (doc.parts ?? []).map((p) => (p.id === part.id ? { ...p, ...r } : p));
+  if (ra && rb && kind) {
+    const mate: Mate = { id: newId('mate'), kind, part: part.id, a: ra, b: rb };
+    commit({ ...doc, parts, mates: [...(doc.mates ?? []), mate] }, { mate: null, hint: null });
+    toast(t(kind === 'stack' ? 'parts.mate.lastingStack' : 'parts.mate.lastingAxis', { name: part.name }));
+    return;
+  }
+  commit({ ...doc, parts }, { mate: null, hint: null });
   toast(t('parts.mate.done', { name: part.name }));
 }
 
@@ -1630,7 +1655,18 @@ export function updatePart(id: string, patch: Partial<Part>) {
 }
 
 export function removePart(id: string) {
-  commit({ ...state.doc, parts: (state.doc.parts ?? []).filter((p) => p.id !== id) });
+  const mates = (state.doc.mates ?? []).filter((m) => m.part !== id);
+  commit({ ...state.doc, parts: (state.doc.parts ?? []).filter((p) => p.id !== id), mates: mates.length ? mates : undefined });
+}
+
+/** Lasting mates: change the gap of a stack mate or remove a mate (the part stays where it is). */
+export function updateMate(id: string, patch: Partial<Pick<Mate, 'offset'>>) {
+  commit({ ...state.doc, mates: (state.doc.mates ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)) });
+}
+
+export function removeMate(id: string) {
+  const mates = (state.doc.mates ?? []).filter((m) => m.id !== id);
+  commit({ ...state.doc, mates: mates.length ? mates : undefined });
 }
 
 /** Adds a sketch relation to a polyline and solves the sketch. Conflicts are refused with a message. */

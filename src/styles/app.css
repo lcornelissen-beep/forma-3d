@@ -440,3 +440,8 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .collision-row { background: transparent; border: 1px solid var(--warning); color: var(--text); font: inherit; cursor: pointer; text-align: left; font-size: var(--text-s); padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); }
 .collision-row:hover { background: var(--surface-hover); }
 .std-dialog { width: min(520px, 92vw); display: flex; flex-direction: column; gap: var(--space-3); }
+.mate-list { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0; }
+.mate-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-1); font-size: var(--text-s); }
+.mate-row > span { grid-column: 1 / 2; }
+.mate-row .field { grid-column: 1 / -1; }
+.mate-row.broken > span { color: var(--warning); }

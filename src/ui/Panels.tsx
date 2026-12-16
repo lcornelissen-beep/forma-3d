@@ -4,14 +4,15 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
-import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature } from '../core/model';
+import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { solveMates } from '../core/mates';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
@@ -1739,6 +1740,31 @@ function VariablesSection() {
  * Where a part sits in the assembly. Shown like the rest of FORMA: X and Y in the plan, Z up
  * (world: x, z, y). Turning happens around the part's own centre.
  */
+/** Lasting mates of a part: what it lies on or is lined up with; gap of a stack mate; remove. */
+function MateList({ part }: { part: Part }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const mates = (doc.mates ?? []).filter((m) => m.part === part.id);
+  const broken = useMemo(() => new Set(solveMates(doc).broken), [doc]);
+  if (!mates.length) return null;
+  const refName = (r: MateRef) => {
+    const n = findFeature(doc, r.feature)?.name ?? '?';
+    return r.end ? `${n} (${t(r.end === 'y1' ? 'mate.top' : 'mate.bottom')})` : n;
+  };
+  return (
+    <div className="mate-list" data-testid="mate-list">
+      <div className="section-label">{t('mate.title')}</div>
+      {mates.map((m, i) => (
+        <div key={m.id} className={`mate-row ${broken.has(m.id) ? 'broken' : ''}`} data-testid={`mate-${i}`}>
+          <span>{t(m.kind === 'stack' ? 'mate.stack' : 'mate.concentric', { a: refName(m.a), b: refName(m.b) })}{broken.has(m.id) ? ` – ${t('mate.broken')}` : ''}</span>
+          {m.kind === 'stack' && <LengthField testId={`mate-offset-${i}`} label={t('mate.offset')} value={m.offset ?? 0} onCommit={(v) => updateMate(m.id, { offset: v || undefined })} />}
+          <button className="icon-btn ghost small" onClick={() => removeMate(m.id)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`mate-remove-${i}`}><Icon.trash /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PartPlacement({ part, onClose }: { part: Part; onClose: () => void }) {
   const t = useT();
   const move = part.move ?? [0, 0, 0];
@@ -1779,6 +1805,7 @@ function PartPlacement({ part, onClose }: { part: Part; onClose: () => void }) {
           <button className="chip" onClick={() => setTurn(a.w, turn[a.w] + 90)} data-testid={`part-turn-${a.label.toLowerCase()}-plus`}>+90°</button>
         </div>
       ))}
+      <MateList part={part} />
       <div className="chips">
         <button className="chip" onClick={() => startMate(part.id)} data-testid="part-mate">{t('parts.mate')}</button>
         <button className="chip" onClick={() => updatePart(part.id, { move: undefined, turn: undefined })} data-testid="part-place-reset">{t('parts.placeReset')}</button>
