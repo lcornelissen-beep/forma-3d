@@ -66,6 +66,8 @@ export interface AppState {
   edgePick: string | null;
   /** tool set: modelling (CAD) or architecture (walls, doors, windows, stairs, storeys) */
   workspace: Workspace;
+  /** sketch plane for new drawings: auto = face under the mouse or ground; top/front/right = fixed main planes through the origin */
+  workPlane: WorkPlane;
   /** small pop-up next to the mouse asking for the next value (height, wall thickness, radius …) */
   quick: Quick | null;
   /** screen position (client px) of the mouse when the pop-up opened */
@@ -129,6 +131,7 @@ export function createInitialState(): AppState {
     segmentMode: 'line',
     navPreset: p.nav,
     workspace: p.workspace as Workspace,
+    workPlane: 'auto',
     contextMenu: null,
     kernelErrors: {},
     activeLayer: DEFAULT_LAYER,
@@ -215,6 +218,19 @@ export function redo() {
 }
 
 export type Workspace = 'model' | 'arch';
+
+export type WorkPlane = 'auto' | 'top' | 'front' | 'right';
+
+/** Main plane a sketch is drawn on, as a vertical sketch face (top = none, drawn in plan). */
+export function workPlaneFace(p: WorkPlane): SketchFace | null {
+  if (p === 'front') return { origin: { x: 0, y: 0 }, u: { x: 1, y: 0 } };
+  if (p === 'right') return { origin: { x: 0, y: 0 }, u: { x: 0, y: -1 } };
+  return null;
+}
+
+export function setWorkPlane(workPlane: WorkPlane) {
+  setState({ workPlane, draft: null, snap: null });
+}
 
 export function setWorkspace(workspace: Workspace) {
   if (state.workspace === workspace) return;

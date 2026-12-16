@@ -47,6 +47,7 @@ import {
   setState,
   subscribe,
   trimSketchAt,
+  workPlaneFace,
 } from '../core/store';
 import type { MessageKey } from '../i18n';
 
@@ -150,6 +151,8 @@ export class Viewport {
   private lastSnap: PlanSnap | null = null;
   private lineMaterials: LineMaterial[] = [];
   private guide: THREE.Line;
+  /** the chosen main sketch plane (Oben/Vorne/Rechts), shown while drawing */
+  private planeShow: THREE.Group;
   private gripGroup = new THREE.Group();
   private grips: { featureId: string; index: number; p: Vec2; elevation: number; face?: SketchFace }[] = [];
   private hoverGrip = -1;
@@ -222,6 +225,18 @@ export class Viewport {
     this.snapMarker.renderOrder = 10;
     this.snapMarker.visible = false;
     this.scene.add(this.snapMarker);
+
+    const planeSize = 6;
+    this.planeShow = new THREE.Group();
+    this.planeShow.add(
+      new THREE.Mesh(new THREE.PlaneGeometry(planeSize, planeSize), new THREE.MeshBasicMaterial({ color: 0x4f8cff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false })),
+      new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3((x * planeSize) / 2, (y * planeSize) / 2, 0))),
+        new THREE.LineBasicMaterial({ color: 0x4f8cff, transparent: true, opacity: 0.6 }),
+      ),
+    );
+    this.planeShow.visible = false;
+    this.scene.add(this.planeShow);
 
     this.guide = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -349,6 +364,11 @@ export class Viewport {
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip') this.controls.enabled = true;
+    this.planeShow.visible = s.workPlane !== 'auto' && this.isDrawingTool(s.tool) && s.tool !== 'stair' && !s.wallMode;
+    if (this.planeShow.visible) {
+      this.planeShow.position.set(0, s.workPlane === 'top' ? activeElevation(s) + 0.002 : 0, 0);
+      this.planeShow.rotation.set(s.workPlane === 'top' ? -Math.PI / 2 : 0, s.workPlane === 'right' ? Math.PI / 2 : 0, 0);
+    }
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -1033,7 +1053,7 @@ export class Viewport {
     const candidates: { p: Vec2; kind: string }[] = [];
     if (s.draft?.kind === 'polyline' && s.draft.points.length >= 3) candidates.push({ p: s.draft.points[0], kind: 'start' });
     candidates.push(...snapPoints(s.doc).filter((c) => (face ? sameFace(c.face, face) : !c.face && Math.abs(c.elevation - y0) < 1e-6)));
-    if (!face && Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
+    if (face ? Math.hypot(face.origin.x, face.origin.y) < 1e-9 : Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
     // lines on this plane: sketch outlines and body edges, for crossings and "on line"
     const segs = this.planeSegments(s, face, y0);
     const near = segs.filter(([a, b]) => {
@@ -1126,6 +1146,11 @@ export class Viewport {
       return d.elevation ?? 0;
     }
     if ((s.tool === 'line' && s.wallMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
+    if (s.workPlane !== 'auto') {
+      // a fixed main plane like in SolidWorks: top = ground of the storey, front/right = vertical through the origin
+      this.face = workPlaneFace(s.workPlane);
+      return this.face ? 0 : activeElevation(s);
+    }
     const hit = this.pick();
     if (hit?.kind === 'solid' && hit.face === 'y+') return hit.point.y;
     if (hit?.kind === 'solid' && Math.abs(hit.normal.y) < 0.1) {

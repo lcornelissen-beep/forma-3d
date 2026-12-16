@@ -604,6 +604,20 @@ const de = {
   'ws.arch': 'Architektur',
   'snap.cross': 'Schnittpunkt',
   'snap.onLine': 'Auf Linie',
+  'plane.label': 'Skizzenebene',
+  'plane.auto': 'Automatisch',
+  'plane.top': 'Oben',
+  'plane.front': 'Vorne',
+  'plane.right': 'Rechts',
+  'plane.auto.title': 'Skizzenebene: automatisch (Boden oder die Fläche unter der Maus)',
+  'plane.top.title': 'Skizzenebene: Oben (Boden)',
+  'plane.front.title': 'Skizzenebene: Vorne (senkrecht durch den Nullpunkt)',
+  'plane.right.title': 'Skizzenebene: Rechts (senkrecht durch den Nullpunkt)',
+  'props.onPlaneFront': 'Liegt auf der Ebene Vorne. Push/Pull zieht sie nach vorne oder hinten heraus.',
+  'props.onPlaneRight': 'Liegt auf der Ebene Rechts. Push/Pull zieht sie nach rechts oder links heraus.',
+  'hint.plane': 'Zeichne auf der gewählten Skizzenebene. Oben im Bild lässt sich die Ebene wechseln.',
+  'help.plane': 'Skizzenebene wählen (Oben, Vorne, Rechts)',
+  'help.planeText': 'Wie in SolidWorks kannst du vor dem Zeichnen eine Ebene wählen. Sobald Linie, Rechteck oder Kreis aktiv ist, erscheint oben die Leiste „Skizzenebene“. Oben ist der Boden, Vorne und Rechts stehen senkrecht durch den Nullpunkt. Die Kamera dreht sich gerade auf die Ebene. „Automatisch“ zeichnet auf dem Boden oder auf der Fläche unter der Maus.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1212,6 +1226,20 @@ const en: Record<MessageKey, string> = {
   'ws.arch': 'Architecture',
   'snap.cross': 'Intersection',
   'snap.onLine': 'On line',
+  'plane.label': 'Sketch plane',
+  'plane.auto': 'Auto',
+  'plane.top': 'Top',
+  'plane.front': 'Front',
+  'plane.right': 'Right',
+  'plane.auto.title': 'Sketch plane: automatic (ground or the face under the mouse)',
+  'plane.top.title': 'Sketch plane: Top (ground)',
+  'plane.front.title': 'Sketch plane: Front (vertical through the origin)',
+  'plane.right.title': 'Sketch plane: Right (vertical through the origin)',
+  'props.onPlaneFront': 'Lies on the Front plane. Push/Pull pulls it forwards or backwards.',
+  'props.onPlaneRight': 'Lies on the Right plane. Push/Pull pulls it to the right or left.',
+  'hint.plane': 'Draw on the chosen sketch plane. Switch the plane at the top of the view.',
+  'help.plane': 'Choose a sketch plane (Top, Front, Right)',
+  'help.planeText': 'Like in SolidWorks you can pick a plane before drawing. As soon as Line, Rectangle or Circle is active, the "Sketch plane" bar appears at the top. Top is the ground, Front and Right stand upright through the origin. The camera turns to face the plane. "Auto" draws on the ground or on the face under the mouse.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

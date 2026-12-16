@@ -32,6 +32,26 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair', only: 'arch' },
 ];
 
+/** Sketch plane like in SolidWorks: pick Oben/Vorne/Rechts before drawing, or let FORMA use the face under the mouse. */
+export function PlaneBar() {
+  const t = useT();
+  const tool = useStore((s) => s.tool);
+  const wallMode = useStore((s) => s.wallMode);
+  const plane = useStore((s) => s.workPlane);
+  const workspace = useStore((s) => s.workspace);
+  if (workspace !== 'model' || wallMode || !(tool === 'line' || tool === 'rect' || tool === 'circle')) return null;
+  return (
+    <div className="plane-bar floating" role="group" aria-label={t('plane.label')} data-testid="plane-bar">
+      <span>{t('plane.label')}</span>
+      {(['auto', 'top', 'front', 'right'] as const).map((p) => (
+        <button key={p} className={`chip ${plane === p ? 'on' : ''}`} aria-pressed={plane === p} data-testid={`plane-${p}`} title={t(`plane.${p}.title`)} onClick={() => runCommand(`plane.${p}`)}>
+          {t(`plane.${p}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Toolbar() {
   const t = useT();
   const tool = useStore((s) => s.tool);
@@ -91,6 +111,12 @@ export function HintBar() {
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
   if (tool === 'line' && getState().splineMode) defaults.line = ['hint.spline.start', 'hint.spline.next'];
   const segmentMode = useStore((s) => s.segmentMode);
+  const workPlane = useStore((s) => s.workPlane);
+  if (!wallMode && (workPlane === 'front' || workPlane === 'right')) {
+    defaults.rect = ['hint.plane', 'hint.rect.end'];
+    defaults.circle = ['hint.plane', 'hint.circle.edge'];
+    if (!getState().splineMode) defaults.line = ['hint.plane', 'hint.line.next'];
+  }
   const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : defaults[tool][draft ? 1 : 0];
   // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
   const transient = hint && hint !== 'hint.grip' && !Object.values(defaults).some(([a, b]) => a === hint || b === hint);
@@ -866,7 +892,13 @@ export function PropertiesPanel() {
         <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} bind={{ featureId: sketch.id, key: 'elevation' }} />
       )}
       {isSketch(sketch) && sketch.face && (
-        <p className="muted" data-testid="prop-on-face">{t('props.onFace')}</p>
+        <p className="muted" data-testid="prop-on-face">
+          {!sketch.face.host && Math.hypot(sketch.face.origin.x, sketch.face.origin.y) < 1e-9 && Math.abs(sketch.face.u.y) < 1e-9
+            ? t('props.onPlaneFront')
+            : !sketch.face.host && Math.hypot(sketch.face.origin.x, sketch.face.origin.y) < 1e-9 && Math.abs(sketch.face.u.x) < 1e-9
+              ? t('props.onPlaneRight')
+              : t('props.onFace')}
+        </p>
       )}
       {sketch?.type === 'rect' && (
         <>

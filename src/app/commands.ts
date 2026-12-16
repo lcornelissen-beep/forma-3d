@@ -250,6 +250,11 @@ export function flyToView(id: string) {
 }
 
 const view = (v: ViewName) => () => viewport?.setView(v);
+/** choose the sketch plane and look straight at it (like "Normal auf" in SolidWorks) */
+const plane = (p: store.WorkPlane) => () => {
+  store.setWorkPlane(p);
+  if (p !== 'auto') viewport?.setView(p);
+};
 
 export const commands: Command[] = [
   { id: 'tool.select', title: 'tool.select', keywords: 'select auswahl pointer zeiger', shortcut: 'V', run: () => store.setTool('select') },
@@ -286,6 +291,10 @@ export const commands: Command[] = [
   { id: 'view.top', title: 'cmd.viewTop', keywords: 'top oben draufsicht grundriss plan', run: view('top') },
   { id: 'view.front', title: 'cmd.viewFront', keywords: 'front vorne vorderansicht', run: view('front') },
   { id: 'view.right', title: 'cmd.viewRight', keywords: 'right rechts seitenansicht', run: view('right') },
+  { id: 'plane.auto', title: 'plane.auto.title', keywords: 'ebene skizzenebene automatisch fläche plane auto face', run: plane('auto') },
+  { id: 'plane.top', title: 'plane.top.title', keywords: 'ebene skizzenebene oben draufsicht boden xz top plane', run: plane('top') },
+  { id: 'plane.front', title: 'plane.front.title', keywords: 'ebene skizzenebene vorne vorderansicht xy front plane', run: plane('front') },
+  { id: 'plane.right', title: 'plane.right.title', keywords: 'ebene skizzenebene rechts seitenansicht yz right plane', run: plane('right') },
   { id: 'view.iso', title: 'cmd.viewIso', keywords: 'iso isometrisch perspektive home', run: view('iso') },
   { id: 'zoomFit', title: 'cmd.zoomFit', keywords: 'zoom fit extents alles zeigen einpassen', shortcut: 'F', run: () => viewport?.zoomToFit() },
   { id: 'new', title: 'cmd.new', keywords: 'new neu leeren', run: () => { if (confirm(store.t('confirm.new'))) store.newProject(); } },
