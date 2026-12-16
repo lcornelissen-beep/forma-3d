@@ -1012,6 +1012,13 @@ const de = {
   'help.split.body': "Wähle einen Körper und rufe „Körper teilen“ auf (Befehle oder Alle → Ändern). Die Schnittebene liegt zuerst waagerecht in der Mitte. In den Eigenschaften stellst du Richtung, Lage, welches Teil bleibt und den Abstand der Teile ein. Schneller: Auswahl „Fläche“, eine gerade Fläche anklicken und „Hier teilen“.",
   'help.variableFillet.title': "Veränderliche Verrundung",
   'help.variableFillet.body': "Eine Verrundung kann am Anfang und am Ende jeder Kante einen anderen Radius haben. Wähle die Verrundung im Verlauf, schalte „Veränderlicher Radius“ ein und gib den Radius am Ende ein.",
+  'fix.thickness': "Wandstärke {v} übernehmen",
+  'fix.radius': "Kleineren Radius {v} probieren",
+  'fix.split': "Ebene in die Körpermitte legen",
+  'fix.count': "Anzahl {n} übernehmen",
+  'fix.height': "Höhe {v} übernehmen",
+  'fix.hole': "Passende Bohrungsmaße übernehmen",
+  'fix.suppress': "Schritt vorerst ausblenden",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2028,6 +2035,13 @@ const en: Record<MessageKey, string> = {
   'help.split.body': "Select a body and run “Split body” (commands or All → Modify). The plane starts horizontal through the middle. In Properties you set its direction, position, which part stays and the gap between the parts. Faster: pick mode “Face”, click a flat face and choose “Split here”.",
   'help.variableFillet.title': "Variable fillet",
   'help.variableFillet.body': "A fillet can have a different radius at the start and the end of each edge. Select the fillet in the history, turn on “Variable radius” and type the end radius.",
+  'fix.thickness': "Use wall thickness {v}",
+  'fix.radius': "Try smaller radius {v}",
+  'fix.split': "Move plane to the middle of the body",
+  'fix.count': "Use count {n}",
+  'fix.height': "Use height {v}",
+  'fix.hole': "Use matching hole sizes",
+  'fix.suppress': "Hide this step for now",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

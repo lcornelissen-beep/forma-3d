@@ -47,8 +47,12 @@ test('split a body, keep one side, and give a fillet a variable radius', async (
   await page.getByTestId('prop-split-offset').fill('200');
   await page.getByTestId('prop-split-offset').press('Enter');
   await expect(history.locator('.has-error')).toHaveCount(1, { timeout: 60_000 });
-  await page.keyboard.press('Control+z');
+  // one-click fix: the plane goes back into the middle of the body
+  await expect(history.locator('.fix-btn')).toHaveText('Ebene in die Körpermitte legen');
+  await page.screenshot({ path: 'test-results/72-fix-button.png' });
+  await history.locator('.fix-btn').click();
   await expect(history.locator('.has-error')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('prop-split-offset')).toHaveValue('40 mm');
 
   // variable fillet on the block
   await history.getByText('Block').click();

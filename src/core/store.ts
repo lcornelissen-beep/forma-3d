@@ -4,6 +4,7 @@ import { trimAt } from './trim';
 import { constraintValid, solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
+import { fixFor } from './fixes';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
@@ -1262,6 +1263,14 @@ export function rollbackAfter(id: string) {
 }
 
 /** Suppress or unsuppress features (their children follow). */
+/** One-click fix for a broken step (see fixes.ts): one undo step. */
+export function applyFix(featureId: string, code: string): boolean {
+  const fix = fixFor(state.doc, featureId, code);
+  if (fix.patch) editFeature(featureId, fix.patch);
+  else toggleSuppress([featureId]);
+  return true;
+}
+
 export function toggleSuppress(ids: string[]) {
   const ids2 = ids.filter((id) => state.doc.features.some((f) => f.id === id));
   if (!ids2.length) return;

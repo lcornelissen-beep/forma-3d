@@ -30,7 +30,7 @@
 | 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 | 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
-| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung | 🔨 läuft (11a–d fertig) |
+| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung, Ein-Klick-Lösungen für fehlerhafte Schritte | 🔨 läuft (11a–e fertig) |
 
 ## Nächste konkrete Schritte
 
@@ -44,7 +44,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 2. Baugruppen: dauerhafte Verknüpfungen (Mates bleiben bei Änderungen erhalten), mehrfach eingesetzte Bauteile als echte Kopien im Modell
 3. Zeichnungen: Einzelmaße per Klick, Detailansichten
 4. Weitere Tutorials (Assistent, Teilen, Baugruppe), Leonards Rückmeldungen aus dem Test einarbeiten
-5. Oberfläche, noch offen aus dem UI-Prompt: eigene Tooltips mit 500 ms Verzögerung und Mini-Animation, „Wusstest du?“-Tipps nach Umwegen, Tastenkürzel umbelegen, Fehler mit Ein-Klick-Lösung („Größter möglicher Radius: 4,8 mm [Übernehmen]“), ViewCube mit Kanten/Ecken
+5. Oberfläche, noch offen aus dem UI-Prompt: eigene Tooltips mit 500 ms Verzögerung und Mini-Animation, „Wusstest du?“-Tipps nach Umwegen, Tastenkürzel umbelegen, ViewCube mit Kanten/Ecken
 6. GitHub-CI: die E2E-Tests laufen auf den langsamen GitHub-Rechnern (Software-WebGL) teilweise in Zeitüberschreitungen; seit 16.12. mit längeren Zeiten, einem Worker und einer Wiederholung. Lokal sind alle Tests grün.
 
 ## Technik Phase 10 (Fundament für Konstrukteure)
@@ -238,3 +238,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 - `RevolveFeature.axisEdge`/`axisGap`: `revolveShape()` bildet die Skizze je nach Kante auf (Radius, Höhe) ab; spiegelnde Abbildungen drehen die Bogen-Richtung um.
 - `FilletFeature.radius2`: replicad `fillet([r1, r2])` je Kante.
 - Tests: OCC-Tests (Volumen je Seite, Fehler, Radien, Drehachsen), E2E `split-body`.
+
+## Technik Phase 11e (Ein-Klick-Fehlerlösungen)
+
+- `core/fixes.ts` `fixFor(doc, id, code)`: konkrete Reparatur, wo sie sich berechnen lässt (Wandstärke unter der Grenze, halber Radius, Ebene in die Körpermitte, Anzahl 2–200, Höhe aus der Skizzengröße, Bohrungsmaße), sonst „Schritt vorerst ausblenden“ (Unterdrücken). `applyFix()` = ein Undo-Schritt. Knopf `.fix-btn` unter der Fehlermeldung im Verlauf.

@@ -10,7 +10,8 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { fixFor } from '../core/fixes';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
@@ -941,6 +942,27 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
       </div>
       <p className="muted small">{t('sub.more')}</p>
     </aside>
+  );
+}
+
+/** One-click repair under a broken history step. */
+function FixButton({ featureId, code, index }: { featureId: string; code: string; index: number }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const fix = fixFor(doc, featureId, code);
+  return (
+    <button
+      className="fix-btn"
+      data-testid={`fix-${index}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        applyFix(featureId, code);
+      }}
+    >
+      {t(fix.key, { v: fix.length !== undefined ? formatLength(fix.length, unit, lang) : '', n: fix.count ?? '' })}
+    </button>
   );
 }
 
@@ -2193,7 +2215,12 @@ export function HistoryPanel() {
                   <Icon.trash />
                 </button>
               </span>
-              {err && !off && <p className="history-error">{t(`error.${err}`)}</p>}
+              {err && !off && (
+                <p className="history-error">
+                  {t(`error.${err}`)}
+                  <FixButton featureId={f.id} code={err} index={fi} />
+                </p>
+              )}
             </li>
             </Fragment>
           );
