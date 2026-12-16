@@ -128,10 +128,33 @@ const PALETTES: Record<'dark' | 'light', Palette> = {
 
 /** Adaptive snapping step based on how far the camera is away. */
 export function snapStepFor(distance: number): number {
+  // small parts in mm: 0.5 / 1 / 5 mm when the camera is close
+  if (distance < 0.15) return 0.0005;
+  if (distance < 0.5) return 0.001;
+  if (distance < 1.5) return 0.005;
   if (distance < 3) return 0.01;
   if (distance < 12) return 0.05;
   if (distance < 40) return 0.1;
   return 0.5;
+}
+
+/**
+ * Size of the working scene, from the area and its unit: mm = a small part (about 20 cm across),
+ * cm = furniture size, m and the architecture area = a house.
+ */
+export function sceneScale(s: { workspace: 'model' | 'arch'; displayUnit: string }): number {
+  if (s.workspace === 'arch' || s.displayUnit === 'm') return 1;
+  return s.displayUnit === 'cm' ? 0.25 : 0.022;
+}
+
+/** Start view: a small part on the desk, or a house on the plot. */
+export function homePosition(scale: number): THREE.Vector3 {
+  return new THREE.Vector3(9, 7, 11).multiplyScalar(scale);
+}
+
+/** Closest the camera gets when it frames the model ("Zoom fit", views). */
+function minViewDistance(scale: number): number {
+  return Math.max(0.1, 4 * scale);
 }
 
 export class Viewport {
@@ -164,6 +187,7 @@ export class Viewport {
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
   private last: Partial<AppState> = {};
+  private yAxis: THREE.Line | null = null;
   private sun!: THREE.DirectionalLight;
   private photo: PhotoRenderer | null = null;
   private tour: { pos: THREE.CatmullRomCurve3; tgt: THREE.CatmullRomCurve3; start: number; ms: number; resolve: () => void } | null = null;
@@ -187,7 +211,8 @@ export class Viewport {
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.01, 2000);
-    this.camera.position.set(9, 7, 11);
+    // modelling starts at part size (about 25 cm across), architecture at house size
+    this.camera.position.copy(homePosition(sceneScale(getState())));
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -270,7 +295,7 @@ export class Viewport {
       const st = getState();
       this.buildModel(st);
       this.publishKernelState(st);
-      if (this.photo) this.photo.setModel(this.model, this.sun.position, this.camera);
+      if (this.photo) this.photo.setModel(this.model, this.sun.position.clone().sub(this.sun.target.position), this.camera);
     });
     this.sync(true);
     this.loop();
@@ -327,12 +352,14 @@ export class Viewport {
     if (force || s.theme !== this.last.theme) this.buildGrid(s.theme);
     if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
     if (force || s.sunHour !== this.last.sunHour) {
+      this.sun.target.position.set(0, 0, 0);
       if (s.sunHour === null) this.sun.position.set(12, 22, 9);
       else {
         const d = sunDirection(s.sunHour);
         this.sun.position.set(d.x * 30, d.y * 30, d.z * 30);
       }
       this.sun.intensity = s.sunHour === null ? 2.2 : 2.6;
+      this.fitShadow();
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
@@ -347,7 +374,7 @@ export class Viewport {
       if (s.photo) {
         this.hover = null;
         this.photo ??= new PhotoRenderer(this.renderer);
-        this.photo.setModel(this.model, this.sun.position, this.camera);
+        this.photo.setModel(this.model, this.sun.position.clone().sub(this.sun.target.position), this.camera);
       } else if (this.photo) {
         this.photo.dispose();
         this.photo = null;
@@ -375,7 +402,14 @@ export class Viewport {
       this.snapMarker.visible = false;
       this.guide.visible = false;
     }
-    this.last = { theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
+    // switching area with an empty model: jump to that area's scale (part vs. house)
+    if (this.last.workspace && (s.workspace !== this.last.workspace || s.displayUnit !== this.last.displayUnit) && !s.doc.features.length) {
+      const scale = sceneScale(s);
+      const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+      const goal = dir.multiplyScalar(homePosition(scale).length());
+      if (Math.abs(goal.length() - this.camDistance()) > this.camDistance() * 0.3) this.animateTo(goal, new THREE.Vector3());
+    }
+    this.last = { workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
   }
 
   /**
@@ -421,6 +455,7 @@ export class Viewport {
       uniforms: {
         uColor: { value: new THREE.Color(p.gridMajor) },
         uFade: { value: 60 },
+        uCell: { value: 0.1 },
       },
       vertexShader: `
         varying vec3 vPos;
@@ -432,6 +467,7 @@ export class Viewport {
       fragmentShader: `
         uniform vec3 uColor;
         uniform float uFade;
+        uniform float uCell;
         varying vec3 vPos;
         float line(vec2 p, float size) {
           vec2 c = p / size;
@@ -441,9 +477,9 @@ export class Viewport {
         void main() {
           float d = length(vPos.xz - cameraPosition.xz);
           float fade = 1.0 - smoothstep(uFade * 0.45, uFade, d);
-          float minor = line(vPos.xz, 0.1) * (1.0 - smoothstep(uFade * 0.06, uFade * 0.18, d));
-          float major = line(vPos.xz, 1.0) * (1.0 - smoothstep(uFade * 0.3, uFade * 0.7, d));
-          float ten = line(vPos.xz, 10.0);
+          float minor = line(vPos.xz, uCell) * (1.0 - smoothstep(uFade * 0.06, uFade * 0.18, d));
+          float major = line(vPos.xz, uCell * 10.0) * (1.0 - smoothstep(uFade * 0.3, uFade * 0.7, d));
+          float ten = line(vPos.xz, uCell * 100.0);
           float a = max(max(minor * 0.18, major * 0.55), ten * 0.85) * fade;
           vec4 col = vec4(uColor, a);
           vec2 fw = fwidth(vPos.xz);
@@ -458,10 +494,10 @@ export class Viewport {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), this.gridMaterial);
     plane.rotation.x = -Math.PI / 2;
     plane.renderOrder = -1;
-    const yAxis = new THREE.Line(
+    const yAxis = (this.yAxis = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1.5, 0)]),
       new THREE.LineBasicMaterial({ color: 0x30a46c }),
-    );
+    ));
     this.grid.add(plane, yAxis);
   }
 
@@ -698,7 +734,26 @@ export class Viewport {
     }
   }
 
+  /** Shadow box around the model: sharp shadows for a 50 mm part as well as for a house. */
+  private fitShadow() {
+    const box = this.modelBounds();
+    const center = box.getCenter(new THREE.Vector3());
+    const r = Math.max(box.getSize(new THREE.Vector3()).length() * 0.75, 0.1);
+    const dir = this.sun.position.clone().sub(this.sun.target.position).normalize();
+    this.sun.target.position.copy(center);
+    this.sun.position.copy(center).addScaledVector(dir, r * 3);
+    this.sun.target.updateMatrixWorld();
+    const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
+    sc.left = sc.bottom = -r;
+    sc.right = sc.top = r;
+    sc.near = r * 0.1;
+    sc.far = r * 6;
+    sc.updateProjectionMatrix();
+    this.sun.shadow.bias = -0.0005 * Math.min(1, r / 10);
+  }
+
   private buildModel(s: AppState) {
+    queueMicrotask(() => this.fitShadow());
     const p = PALETTES[s.theme];
     this.clearGroup(this.model);
     this.lineMaterials = [];
@@ -890,7 +945,7 @@ export class Viewport {
     this.clearGroup(this.edgeMarks);
     const f = s.edgePick ? findFeature(s.doc, s.edgePick) : undefined;
     if (f?.type !== 'fillet') return;
-    const r = Math.max(0.03, this.camDistance() * 0.006);
+    const r = this.camDistance() * 0.006;
     for (const p of f.points ?? []) {
       const dot = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false }));
       dot.position.set(p.x, p.y, p.z);
@@ -1503,7 +1558,10 @@ export class Viewport {
 
   private modelBounds(): THREE.Box3 {
     const box = new THREE.Box3().setFromObject(this.model);
-    if (box.isEmpty()) box.set(new THREE.Vector3(-3, 0, -3), new THREE.Vector3(3, 2, 3));
+    if (box.isEmpty()) {
+      const h = 3 * sceneScale(getState());
+      box.set(new THREE.Vector3(-h, 0, -h), new THREE.Vector3(h, h * 0.66, h));
+    }
     return box;
   }
 
@@ -1561,7 +1619,7 @@ export class Viewport {
     const box = this.modelBounds();
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
-    const dist = Math.max(size * 1.4, 4);
+    const dist = Math.max(size * 1.4, minViewDistance(sceneScale(getState())));
     const dir = {
       top: new THREE.Vector3(0, 1, 0.0001),
       front: new THREE.Vector3(0, 0.0001, 1),
@@ -1576,7 +1634,7 @@ export class Viewport {
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-    this.animateTo(center.clone().addScaledVector(dir, Math.max(size * 1.4, 4)), center);
+    this.animateTo(center.clone().addScaledVector(dir, Math.max(size * 1.4, minViewDistance(sceneScale(getState())))), center);
   }
 
   private animateTo(pos: THREE.Vector3, target: THREE.Vector3) {
@@ -1671,7 +1729,21 @@ export class Viewport {
       }
     }
     this.controls.update();
-    if (this.gridMaterial) this.gridMaterial.uniforms.uFade.value = Math.max(40, this.camDistance() * 5);
+    const camD = this.camDistance();
+    if (this.yAxis) this.yAxis.scale.y = Math.max(0.01, camD * 0.12) / 1.5;
+    if (this.gridMaterial) {
+      // grid follows the zoom: 1 mm cells on a small part, 10 cm cells on a house
+      const cell = Math.pow(10, Math.max(-3, Math.min(-1, Math.floor(Math.log10(camD / 6)) - 1)));
+      this.gridMaterial.uniforms.uCell.value = cell;
+      this.gridMaterial.uniforms.uFade.value = Math.max(cell * 400, camD * 5);
+    }
+    // near/far follow the zoom so tiny parts are not clipped and depth stays precise
+    const near = Math.min(0.01, Math.max(0.0002, camD * 0.002));
+    if (Math.abs(this.camera.near - near) > near * 0.2) {
+      this.camera.near = near;
+      this.camera.far = Math.max(200, camD * 400);
+      this.camera.updateProjectionMatrix();
+    }
     const scale = this.camera.position.distanceTo(this.snapMarker.position) * 0.0045;
     this.snapMarker.scale.setScalar(scale);
     if (this.photo) {

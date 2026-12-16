@@ -53,12 +53,19 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
   }
   const pp = pushPullFor(doc, sketch.id);
   if (pp) {
-    // height label floats over the middle of the top face, away from corner handles and edge labels
     const pts = outlineOf(sketch).points;
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);
     const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-    out.push({ featureId: pp.id, ref: { kind: 'height' }, value: Math.abs(pp.distance), at: center, y: e + pp.distance, editable: true, prefix: 'H', ...(sketch.face ? { off: pp.distance } : {}) });
+    if (sketch.face) out.push({ featureId: pp.id, ref: { kind: 'height' }, value: Math.abs(pp.distance), at: center, y: e + pp.distance, editable: true, prefix: 'H', off: pp.distance });
+    else {
+      // plan sizes sit on the top edges of the body; the height sits on the front corner edge,
+      // so no label covers the top face (holes, sketches drawn on it)
+      const top = e + Math.max(0, pp.distance);
+      for (const d of out) d.y = top;
+      const corner = pts.reduce((best, p) => (p.x + p.y > best.x + best.y ? p : best), pts[0]);
+      out.push({ featureId: pp.id, ref: { kind: 'height' }, value: Math.abs(pp.distance), at: corner, y: e + pp.distance / 2, editable: true, prefix: 'H' });
+    }
   }
   return sketch.face ? out.map((d) => ({ ...d, face: sketch.face })) : out;
 }

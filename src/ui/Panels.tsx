@@ -233,6 +233,25 @@ function MaterialPicker({ featureId, value }: { featureId: string; value?: strin
  * shape just drawn, the wall thickness of a hollowed body, the radius of picked edges. Digits typed
  * anywhere go into it; Enter applies, Esc closes.
  */
+/** Round to 1, 2 or 5 times a power of ten (0.005, 0.01, 0.02 …). */
+export function niceLength(v: number): number {
+  const e = Math.pow(10, Math.floor(Math.log10(v)));
+  const m = v / e;
+  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e;
+}
+
+/** Suggestions in the pop-up that fit the part: a 100 mm plate gets 25/50/100/200 mm, a house 0.5–3 m. */
+function quickPresets(kind: 'extrude' | 'shell' | 'fillet' | 'hole', f: Feature | undefined, workspace: Workspace): number[] {
+  if (kind === 'extrude' && isSketch(f)) {
+    const pts = outlineOf(f).points;
+    const size = Math.max(Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y)));
+    if (workspace === 'arch' && size > 1) return [0.5, 1, 2, 3];
+    if (size > 0) return [...new Set([size / 4, size / 2, size, size * 2].map(niceLength))];
+  }
+  if (kind === 'extrude') return workspace === 'arch' ? [0.5, 1, 2, 3] : [0.005, 0.01, 0.02, 0.05];
+  return workspace === 'arch' ? [0.01, 0.02, 0.05, 0.1] : [0.001, 0.002, 0.005, 0.01];
+}
+
 export function QuickPanel() {
   const t = useT();
   const quick = useStore((s) => s.quick);
@@ -241,6 +260,7 @@ export function QuickPanel() {
   const draft = useStore((s) => s.draft);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
+  const workspace = useStore((s) => s.workspace);
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const f = quick ? findFeature(doc, quick.kind === 'extrude' ? quick.sketchId : quick.featureId) : undefined;
@@ -307,7 +327,7 @@ export function QuickPanel() {
   const fmt = (v: number) => formatLength(v, unit, lang);
   if (quick.kind === 'hole') return null;
   const title: MessageKey = quick.kind === 'extrude' ? 'quick.extrude' : quick.kind === 'shell' ? 'quick.shell' : fillet?.mode === 'chamfer' ? 'quick.chamfer' : 'quick.fillet';
-  const presets = quick.kind === 'extrude' ? [0.5, 1, 2, 3] : quick.kind === 'shell' ? [0.01, 0.02, 0.05, 0.1] : [0.01, 0.02, 0.05, 0.1];
+  const presets = quickPresets(quick.kind, f, workspace);
   const current = f.type === 'shell' ? f.thickness : f.type === 'fillet' ? f.radius : null;
   // the height pop-up sits next to the mouse; for picking edges it stays out of the way at the top
   const nearMouse = quick.kind === 'extrude' && at;
