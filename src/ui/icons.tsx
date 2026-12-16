@@ -54,6 +54,7 @@ export const Icon = {
   help: () => <Svg><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01" /></Svg>,
   trash: () => <Svg><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Svg>,
   warn: () => <Svg><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></Svg>,
+  clock: () => <Svg><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Svg>,
   panels: () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M8 4v16M16 4v16" /></Svg>,
   chevron: () => <Svg><path d="M9 6l6 6-6 6" /></Svg>,
   fit: () => <Svg><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Svg>,

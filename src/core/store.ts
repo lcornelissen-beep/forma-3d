@@ -109,6 +109,10 @@ export interface AppState {
   assistantOpen: boolean;
   /** all side panels hidden so the model gets the whole screen */
   panelsHidden: boolean;
+  /** list of undo steps (Ctrl+Alt+Z) */
+  undoListOpen: boolean;
+  /** help topic to show when the help opens (from the command palette) */
+  helpTopic: string | null;
   /** bumped when a model is loaded: the viewport fits the camera to it */
   fitRequest: number;
   kernelPending: boolean;
@@ -189,6 +193,8 @@ export function createInitialState(): AppState {
     bom: null,
     assistantOpen: false,
     panelsHidden: false,
+    undoListOpen: false,
+    helpTopic: null,
     fitRequest: 0,
     mate: null,
     kernelPending: false,
@@ -249,6 +255,11 @@ export function undo() {
   if (!prev) return toast(t('toast.nothingToUndo'));
   setState({ doc: prev, past: state.past.slice(0, -1), future: [state.doc, ...state.future], draft: null, selection: [] });
   autosave(prev);
+}
+
+/** Jump in the undo list: negative = back, positive = forward. */
+export function stepHistory(n: number) {
+  for (let i = 0; i < Math.abs(n); i++) (n < 0 ? undo : redo)();
 }
 
 export function redo() {

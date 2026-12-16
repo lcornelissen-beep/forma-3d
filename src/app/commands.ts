@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n';
+import { questionWords } from '../ui/help';
 import { rememberRecent } from '../io/recent';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
@@ -535,6 +536,7 @@ export const commands: Command[] = [
     },
   })),
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
+  { id: 'undoList', title: 'cmd.undoList', keywords: 'verlauf history undo liste rückgängig schritte zurück springen', shortcut: 'Ctrl+Alt+Z', run: () => store.setState({ undoListOpen: !store.getState().undoListOpen }) },
   { id: 'togglePanels', title: 'cmd.togglePanels', keywords: 'panels ausblenden einblenden vollbild fokus hide show fullscreen zen seitenleisten', shortcut: 'Ctrl+.', run: () => store.setState({ panelsHidden: !store.getState().panelsHidden }) },
   { id: 'assistant', title: 'cmd.assistant', keywords: 'ki ai assistent assistant claude chat frage fragen hilfe ändern automatisch sprache text', shortcut: 'Ctrl+J', run: () => store.setState({ assistantOpen: !store.getState().assistantOpen }) },
   { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
@@ -547,7 +549,7 @@ store.setCommandRunner(runCommand);
 
 /** Simple ranked search over title + synonyms. */
 export function searchCommands(query: string, translate: (k: MessageKey) => string): Command[] {
-  const q = query.trim().toLowerCase();
+  const q = questionWords(query.trim());
   if (!q) return commands;
   const words = q.split(/\s+/);
   return commands

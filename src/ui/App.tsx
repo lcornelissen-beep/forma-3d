@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, registerViewport, runCommand } from '../app/commands';
-import { activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
 import { PdfImportDialog } from './PdfImportDialog';
 import { AssistantPanel } from './AssistantPanel';
-import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
+import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
+import { describeChange } from '../core/undoNames';
 import type { MessageKey } from '../i18n';
 
 function ViewportHost() {
@@ -67,6 +68,7 @@ function TopBar() {
         <div className="sep" />
         <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} aria-label={t('cmd.undo')} data-testid="undo"><Icon.undo /></button>
         <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`} aria-label={t('cmd.redo')}><Icon.redo /></button>
+        <UndoList />
       </div>
       {/* find anything */}
       <div className="tb-group tb-center">
@@ -97,6 +99,40 @@ function TopBar() {
         <button className="icon-btn" onClick={() => runCommand('help')} title={`${t('cmd.help')} (?)`} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
       </div>
     </header>
+  );
+}
+
+/** Every undo step with its name; a click jumps there (Ctrl+Alt+Z). */
+function UndoList() {
+  const t = useT();
+  const open = useStore((s) => s.undoListOpen);
+  const past = useStore((s) => s.past);
+  const future = useStore((s) => s.future);
+  const doc = useStore((s) => s.doc);
+  const all = [...past, doc, ...future];
+  const here = past.length;
+  const label = (i: number) => {
+    if (i === 0) return { kind: 'other' as const, text: t('undo.start') };
+    const c = describeChange(all[i - 1], all[i]);
+    return { kind: c.kind, text: c.kind === 'other' ? t('undo.change') : `${t(`undo.${c.kind}`)} ${c.name}` };
+  };
+  const rows = all.map((_, i) => ({ i, ...label(i) })).reverse().slice(0, 40);
+  return (
+    <div className="sun-control">
+      <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setState({ undoListOpen: !open })} disabled={all.length < 2} title={`${t('cmd.undoList')} (Ctrl+Alt+Z)`} aria-label={t('cmd.undoList')} aria-expanded={open} data-testid="undo-list-toggle">
+        <Icon.clock />
+      </button>
+      {open && (
+        <div className="sun-pop floating undo-list" role="listbox" aria-label={t('cmd.undoList')} data-testid="undo-list">
+          {rows.map((r) => (
+            <button key={r.i} role="option" aria-selected={r.i === here} className={`undo-row ${r.i === here ? 'here' : ''} ${r.i > here ? 'future' : ''}`} onClick={() => { stepHistory(r.i - here); setState({ undoListOpen: false }); }} data-testid={`undo-row-${r.i}`}>
+              <span className={`undo-kind ${r.kind}`} aria-hidden="true" />
+              <span>{r.text}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -351,6 +387,7 @@ function useShortcuts() {
       }
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
+        if (s.undoListOpen) return setState({ undoListOpen: false });
         if (s.mate) return setState({ mate: null, hint: null });
         if (inField) return;
         if (s.photo) return setPhoto(false);
@@ -363,6 +400,10 @@ function useShortcuts() {
       if (e.key === 'Tab' && s.tool === 'line') {
         e.preventDefault();
         return toggleSegmentMode();
+      }
+      if (mod && e.altKey && k === 'z') {
+        e.preventDefault();
+        return runCommand('undoList');
       }
       if (mod && k === 'z') {
         e.preventDefault();
@@ -440,6 +481,7 @@ export function App() {
           {!panelsHidden && <PropertiesPanel />}
           <Tutorial />
           <PlaneBar />
+          <ActionBar />
           <div className="bottom">
             <HintBar />
             <Toolbar />

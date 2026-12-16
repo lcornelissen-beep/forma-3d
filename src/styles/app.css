@@ -373,3 +373,24 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .start-recent button:hover { background: var(--surface-hover); }
 .start-recent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-recent small { color: var(--text-muted); flex-shrink: 0; }
+
+/* actions right next to the selection */
+.action-bar { position: fixed; z-index: 7; display: flex; gap: 2px; padding: var(--space-1); animation: pop var(--motion-base) var(--ease); }
+.action-bar .icon-btn.danger:hover { color: var(--danger); }
+.field .scrub { cursor: ew-resize; user-select: none; touch-action: none; }
+.field .scrub:hover { color: var(--text); }
+
+/* undo list */
+.undo-list { left: 0; right: auto; width: 260px; max-height: 60vh; overflow-y: auto; gap: 0; padding: var(--space-1); }
+.undo-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; border: 0; background: transparent; color: var(--text); padding: 6px var(--space-2); border-radius: var(--radius-s); cursor: pointer; text-align: left; font-size: var(--text-s); }
+.undo-row span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-row:hover { background: var(--surface-hover); }
+.undo-row.here { background: var(--surface-active); font-weight: 600; }
+.undo-row.future { color: var(--text-muted); }
+.undo-kind { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--border); }
+.undo-kind.add { background: var(--success); }
+.undo-kind.remove { background: var(--danger); }
+.undo-kind.edit { background: var(--accent); }
+.palette-group { padding: var(--space-2) var(--space-3) var(--space-1); font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.palette-list button span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.palette-list button svg { width: 16px; height: 16px; color: var(--text-muted); }

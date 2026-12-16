@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../i18n';
-import { HELP_TOPICS, TUTORIALS, fold, searchHelp, tutorialById } from './help';
+import { HELP_TOPICS, TUTORIALS, fold, questionWords, searchHelp, tutorialById } from './help';
 import { createInitialState } from '../core/store';
 import { emptyDocument } from '../core/model';
 
@@ -41,5 +41,13 @@ describe('help center', () => {
     expect(tutorialById('nope').id).toBe('basics');
     const organic = tutorialById('organic');
     expect(organic.done[2]({ ...s, zebra: true })).toBe(true);
+  });
+});
+
+describe('questions in the command palette', () => {
+  it('keeps only the words that matter', () => {
+    expect(questionWords('Wie mache ich eine Bohrung?')).toBe('bohrung');
+    expect(questionWords('how do I make a roof')).toBe('roof');
+    expect(questionWords('wie')).toBe('wie');
   });
 });

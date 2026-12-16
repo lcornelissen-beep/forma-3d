@@ -774,6 +774,15 @@ const de = {
   'start.open': 'Öffnen',
   'start.tutorial': 'Tutorial',
   'start.recent': 'Zuletzt',
+  'actions.label': 'Aktionen für die Auswahl',
+  'field.scrub': 'Ziehen ändert den Wert · Pfeiltasten im Feld · Umschalt ×10 · Alt ÷10',
+  'cmd.undoList': 'Verlauf (alle Schritte)',
+  'undo.start': 'Anfang',
+  'undo.change': 'Änderung',
+  'undo.add': '+',
+  'undo.remove': '−',
+  'undo.edit': '✎',
+  'palette.help': 'Hilfe',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1552,6 +1561,15 @@ const en: Record<MessageKey, string> = {
   'start.open': 'Open',
   'start.tutorial': 'Tutorial',
   'start.recent': 'Recent',
+  'actions.label': 'Actions for the selection',
+  'field.scrub': 'Drag to change · arrow keys in the field · Shift ×10 · Alt ÷10',
+  'cmd.undoList': 'History (all steps)',
+  'undo.start': 'Start',
+  'undo.change': 'Change',
+  'undo.add': '+',
+  'undo.remove': '−',
+  'undo.edit': '✎',
+  'palette.help': 'Help',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

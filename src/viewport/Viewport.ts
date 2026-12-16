@@ -77,6 +77,24 @@ const SNAP_LABEL: Record<string, MessageKey> = {
   cross: 'snap.cross',
 };
 
+export type ScreenRect = { x0: number; y0: number; x1: number; y1: number };
+let selRect: ScreenRect | null = null;
+const selListeners = new Set<() => void>();
+function publishSelectionRect(r: ScreenRect | null) {
+  if (r && selRect && Math.abs(r.x0 - selRect.x0) < 1 && Math.abs(r.y0 - selRect.y0) < 1 && Math.abs(r.x1 - selRect.x1) < 1 && Math.abs(r.y1 - selRect.y1) < 1) return;
+  if (!r && !selRect) return;
+  selRect = r;
+  selListeners.forEach((l) => l());
+}
+/** Screen rectangle of the current selection, updated while the camera moves. */
+export const selectionRect = {
+  get: () => selRect,
+  subscribe(l: () => void) {
+    selListeners.add(l);
+    return () => selListeners.delete(l);
+  },
+};
+
 export type ViewName = 'top' | 'front' | 'right' | 'back' | 'left' | 'iso';
 
 function closestOnSegment(a: Vec2, b: Vec2, p: Vec2): Vec2 {
@@ -203,6 +221,9 @@ export class Viewport {
   private gizmoHover: ViewName | null = null;
   /** after loading a model the camera fits it, also when the CAD kernel delivers bodies a bit later */
   private fitUntil = 0;
+  private longPress = 0;
+  /** world box of the selection (for the action bar next to it) */
+  private selBox: THREE.Box3 | null = null;
   private yAxis: THREE.Line | null = null;
   private sun!: THREE.DirectionalLight;
   private photo: PhotoRenderer | null = null;
@@ -638,7 +659,7 @@ export class Viewport {
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData = { kind: 'solid', id: pickId, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd };
+    mesh.userData = { kind: 'solid', id: pickId, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd, sel: selected };
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, solid.subd ? 40 : 25), new THREE.LineBasicMaterial({ color: p.edge })));
     if (solid.subd && selected) {
       // control cage of the subdivision surface
@@ -740,6 +761,7 @@ export class Viewport {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = {
+      sel: this.isSolidSelected(solid, s),
       kind: 'solid',
       kernel: true,
       id: solid.id,
@@ -798,7 +820,10 @@ export class Viewport {
   }
 
   private buildModel(s: AppState) {
-    queueMicrotask(() => this.fitShadow());
+    queueMicrotask(() => {
+      this.fitShadow();
+      this.updateSelBox();
+    });
     const p = PALETTES[s.theme];
     this.clearGroup(this.model);
     this.lineMaterials = [];
@@ -844,7 +869,7 @@ export class Viewport {
       const isSel = selected.has(sk.id);
       const isHover = hover?.kind === 'sketch' && hover.id === sk.id;
       const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
-      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id) };
+      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id), sel: isSel };
       if (sk.fillable) {
         const shape = new THREE.Shape(sk.points.map((q) => new THREE.Vector2(q.x, sk.face ? q.y : -q.y)));
         const fill = new THREE.Mesh(
@@ -1343,6 +1368,10 @@ export class Viewport {
   }
 
   private onPointerMove = (e: PointerEvent) => {
+    if (this.longPress && this.downAt && Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 8) {
+      clearTimeout(this.longPress);
+      this.longPress = 0;
+    }
     this.setMouse(e);
     notePointer(e.clientX, e.clientY);
     const s = getState();
@@ -1476,6 +1505,20 @@ export class Viewport {
   private onPointerDown = (e: PointerEvent) => {
     this.fitUntil = 0;
     this.downAt = { x: e.clientX, y: e.clientY };
+    // touch / pen: a long press opens the quick menu (like a right click)
+    if (this.longPress) clearTimeout(this.longPress);
+    if (e.pointerType !== 'mouse' && e.isPrimary && getState().tool === 'select' && !getState().draft) {
+      const at = { x: e.clientX, y: e.clientY };
+      this.longPress = window.setTimeout(() => {
+        this.longPress = 0;
+        if (!this.downAt || Math.hypot(this.downAt.x - at.x, this.downAt.y - at.y) > 1) return;
+        this.downAt = null;
+        this.setMouse(e);
+        const hit = this.pick();
+        if (hit && !getState().selection.includes(hit.id)) select(hit.id);
+        openContextMenu(at.x, at.y);
+      }, 550);
+    }
     if (e.button !== 0) return;
     this.setMouse(e);
     const s = getState();
@@ -1648,6 +1691,10 @@ export class Viewport {
   };
 
   private onPointerUp = (e: PointerEvent) => {
+    if (this.longPress) {
+      clearTimeout(this.longPress);
+      this.longPress = 0;
+    }
     const s = getState();
     if (s.photo) return;
     if (s.mate && e.button === 0 && this.downAt) {
@@ -1901,7 +1948,29 @@ export class Viewport {
     this.renderer.render(this.scene, this.camera);
     if (this.dims.length) this.positionDims();
     this.drawGizmo();
+    this.publishSelRect();
   };
+
+  // ---------- selection box for the action bar ----------
+
+  private updateSelBox() {
+    const box = new THREE.Box3();
+    for (const o of this.model.children) if (o.userData.sel && o.visible) box.expandByObject(o);
+    this.selBox = box.isEmpty() || !getState().selection.length ? null : box;
+    if (!this.selBox) publishSelectionRect(null);
+  }
+
+  private publishSelRect() {
+    if (!this.selBox) return;
+    const b = this.selBox;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
+      const q = this.toScreen(p);
+      x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
+    }
+    publishSelectionRect({ x0, y0, x1, y1 });
+  }
 
   // ---------- axis triad ----------
 

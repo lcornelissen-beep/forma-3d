@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { selectionRect } from '../viewport/Viewport';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
@@ -8,7 +9,7 @@ import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
-import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
+import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { recentList } from '../io/recent';
@@ -559,9 +560,44 @@ function LengthField({
     setEditing(null);
     if (Math.abs(v - value) > 1e-9) onCommit?.(v);
   };
+  // arrow keys and dragging the label change the value in steps that fit the unit (Shift ×10, Alt ÷10)
+  const step = (e: { shiftKey: boolean; altKey: boolean }) => (unit === 'mm' ? 0.001 : unit === 'cm' ? 0.01 : 0.1) * (e.shiftKey ? 10 : 1) * (e.altKey ? 0.1 : 1);
+  const current = () => parseLength(editingRef.current ?? formatLength(value, unit, lang), unit, evalVariables(doc).values) ?? value;
+  const nudge = (v: number) => setEditing(formatLength(Math.round(v * 1e6) / 1e6, unit, lang));
+  const scrub = useRef<{ x: number; start: number } | null>(null);
+  const scrubbed = useRef(false);
   return (
     <label className="field">
-      <span>{label}</span>
+      <span
+        className="scrub"
+        title={t('field.scrub')}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          (e.target as HTMLElement).setPointerCapture(e.pointerId);
+          scrub.current = { x: e.clientX, start: value };
+          scrubbed.current = false;
+        }}
+        onPointerMove={(e) => {
+          const sc = scrub.current;
+          if (!sc) return;
+          const n = Math.round((e.clientX - sc.x) / 4);
+          if (n !== 0) scrubbed.current = true;
+          if (n !== 0 || editingRef.current !== null) nudge(Math.max(sc.start > 0 ? step(e) : -Infinity, sc.start + n * step(e)));
+        }}
+        onPointerUp={() => {
+          if (!scrub.current) return;
+          scrub.current = null;
+          if (editingRef.current !== null) commit();
+        }}
+        onClick={(e) => {
+          // a drag is not a click into the field
+          if (scrubbed.current) e.preventDefault();
+          scrubbed.current = false;
+        }}
+      >
+        {label}
+      </span>
       <input
         data-testid={testId}
         value={shown}
@@ -579,6 +615,11 @@ function LengthField({
             setEditing(null);
             setError(false);
             (e.target as HTMLInputElement).blur();
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const v = current() + (e.key === 'ArrowUp' ? 1 : -1) * step(e);
+            nudge(value > 0 ? Math.max(step(e), v) : v);
           }
         }}
       />
@@ -1580,7 +1621,13 @@ export function CommandPalette() {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => searchCommands(q, (k) => t(k)), [q, t]);
+  const cmds = useMemo(() => searchCommands(q, (k) => t(k)), [q, t]);
+  // questions also find help articles ("wie mache ich eine Bohrung")
+  const topics = useMemo(() => (q.trim().length > 2 ? searchHelp(questionWords(q), (k) => t(k)).slice(0, 4) : []), [q, t]);
+  const results: ({ kind: 'cmd'; id: string; title: MessageKey; shortcut?: string } | { kind: 'help'; id: string; title: MessageKey })[] = [
+    ...cmds.map((c) => ({ kind: 'cmd' as const, id: c.id, title: c.title, shortcut: c.shortcut })),
+    ...topics.map((h) => ({ kind: 'help' as const, id: h.id, title: h.title })),
+  ];
   useEffect(() => {
     if (open) {
       setQ('');
@@ -1590,9 +1637,10 @@ export function CommandPalette() {
   }, [open]);
   if (!open) return null;
   const close = () => setState({ paletteOpen: false });
-  const run = (id: string) => {
+  const run = (r: (typeof results)[number]) => {
     close();
-    runCommand(id);
+    if (r.kind === 'help') setState({ helpOpen: true, helpTopic: r.id });
+    else runCommand(r.id);
   };
   return (
     <div className="overlay" onMouseDown={close}>
@@ -1611,7 +1659,7 @@ export function CommandPalette() {
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') setIdx((i) => Math.min(i + 1, results.length - 1));
               else if (e.key === 'ArrowUp') setIdx((i) => Math.max(i - 1, 0));
-              else if (e.key === 'Enter' && results[idx]) run(results[idx].id);
+              else if (e.key === 'Enter' && results[idx]) run(results[idx]);
               else if (e.key === 'Escape') close();
               else return;
               e.preventDefault();
@@ -1620,10 +1668,11 @@ export function CommandPalette() {
         </div>
         <ul className="palette-list">
           {results.map((c, i) => (
-            <li key={c.id}>
-              <button className={i === idx ? 'active' : ''} onMouseEnter={() => setIdx(i)} onClick={() => run(c.id)}>
-                <span>{t(c.title)}</span>
-                {c.shortcut && <kbd>{c.shortcut}</kbd>}
+            <li key={`${c.kind}-${c.id}`}>
+              {c.kind === 'help' && (i === 0 || results[i - 1].kind !== 'help') && <div className="palette-group">{t('palette.help')}</div>}
+              <button className={i === idx ? 'active' : ''} onMouseEnter={() => setIdx(i)} onClick={() => run(c)} data-testid={c.kind === 'help' ? `palette-help-${c.id}` : undefined}>
+                <span>{c.kind === 'help' && <Icon.help />}{t(c.title)}</span>
+                {c.kind === 'cmd' && c.shortcut && <kbd>{c.shortcut}</kbd>}
               </button>
             </li>
           ))}
@@ -1670,6 +1719,14 @@ export function HelpDialog() {
   const [tab, setTab] = useState<HelpTab>('topics');
   const [query, setQuery] = useState('');
   const [topicId, setTopicId] = useState(HELP_TOPICS[0].id);
+  const wanted = useStore((s) => s.helpTopic);
+  useEffect(() => {
+    if (!open || !wanted) return;
+    setTab('topics');
+    setQuery('');
+    setTopicId(wanted);
+    setState({ helpTopic: null });
+  }, [open, wanted]);
   const found = useMemo(() => searchHelp(query, (k) => t(k)), [query, t]);
   if (!open) return null;
   const close = () => setState({ helpOpen: false });
@@ -1779,10 +1836,63 @@ export function ToastView() {
 
 
 /** Radial quick menu (right-click). Items depend on the selection. */
+/** The 3–6 actions that fit the selection, shown right above it (below it if there is no room). */
+export function selectionActions(doc: import('../core/model').FormaDocument, selection: string[]): string[] {
+  const feats = selection.map((id) => findFeature(doc, id)).filter((f): f is Feature => !!f);
+  if (!feats.length) return [];
+  const body = (f: Feature) => ['pushpull', 'revolve', 'loft', 'sweep', 'boolean', 'shell', 'pattern', 'fillet', 'hole'].includes(f.type);
+  if (feats.length === 2 && feats.every(body)) return ['union', 'subtract', 'intersect', 'delete'];
+  if (feats.length > 1) return ['delete'];
+  const f = feats[0];
+  if (isSketch(f)) return f.type === 'polyline' && !f.closed ? ['tool.offset', 'sweep', 'delete'] : ['tool.pushpull', 'revolve', 'tool.offset', 'delete'];
+  if (body(f)) return ['fillet', 'tool.hole', 'shell', 'mirror', 'circularPattern', 'delete'];
+  if (f.type === 'wall') return f.closed ? ['tool.door', 'tool.window', 'floorSlab', 'roof', 'delete'] : ['tool.door', 'tool.window', 'delete'];
+  return [];
+}
+
+const ACTION_ICONS: Record<string, () => React.JSX.Element> = {
+  union: Icon.boolean, subtract: Icon.boolean, intersect: Icon.boolean, delete: Icon.trash,
+  'tool.offset': Icon.offset, sweep: Icon.sweep, 'tool.pushpull': Icon.pushpull, revolve: Icon.revolve,
+  fillet: Icon.fillet, 'tool.hole': Icon.hole, shell: Icon.shell, mirror: Icon.mirror, circularPattern: Icon.circular,
+  'tool.door': Icon.door, 'tool.window': Icon.window, floorSlab: Icon.slab, roof: Icon.roof,
+};
+
+export function ActionBar() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const selection = useStore((s) => s.selection);
+  const busy = useStore((s) => !!s.draft || s.tool !== 'select' || !!s.edgePick || !!s.quick || !!s.contextMenu);
+  const rect = useSyncExternalStore(selectionRect.subscribe, selectionRect.get);
+  const ids = useMemo(() => selectionActions(doc, selection), [doc, selection]);
+  const ref = useRef<HTMLDivElement>(null);
+  if (busy || !rect || ids.length < 2) return null;
+  const w = ref.current?.offsetWidth ?? ids.length * 40;
+  const cx = (rect.x0 + rect.x1) / 2;
+  const left = Math.min(Math.max(cx - w / 2, 8), window.innerWidth - w - 8);
+  // above the selection; under the top bar there is no room → below it
+  const above = rect.y0 - 52;
+  const top = above > 64 ? above : Math.min(rect.y1 + 12, window.innerHeight - 140);
+  const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
+  return (
+    <div ref={ref} className="action-bar floating" style={{ left, top }} role="toolbar" aria-label={t('actions.label')} data-testid="action-bar">
+      {items.map((c) => {
+        const I = ACTION_ICONS[c.id] ?? Icon.select;
+        return (
+          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''}`} onClick={() => runCommand(c.id)} title={`${t(c.title)}${c.shortcut ? ` (${c.shortcut})` : ''}`} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
+            <I />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ContextMenu() {
   const t = useT();
   const menu = useStore((s) => s.contextMenu);
   const hasSelection = useStore((s) => s.selection.length > 0);
+  const doc = useStore((s) => s.doc);
+  const selection = useStore((s) => s.selection);
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setState({ contextMenu: null });
@@ -1790,8 +1900,9 @@ export function ContextMenu() {
     return () => window.removeEventListener('keydown', onKey);
   }, [menu]);
   if (!menu) return null;
+  const fitting = selectionActions(doc, selection);
   const ids = hasSelection
-    ? ['tool.pushpull', 'delete', 'zoomFit', 'view.top', 'undo', 'tool.select']
+    ? [...fitting, ...['zoomFit', 'undo'].filter(() => fitting.length < 7)].slice(0, 8).concat(fitting.length ? [] : ['tool.pushpull', 'delete', 'view.top', 'tool.select'])
     : ['tool.line', 'tool.arc', 'tool.rect', 'tool.circle', 'tool.pushpull', 'zoomFit', 'view.iso', 'undo'];
   const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
   const RX = items.length > 6 ? 140 : 120;

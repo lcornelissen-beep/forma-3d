@@ -63,6 +63,17 @@ export function fold(s: string): string {
     .replace(/[̀-ͯ]/g, '');
 }
 
+const FILLER = new Set(
+  'wie mache macht machen ich man kann können eine einen einem einer ein der die das den dem des was wo welche welcher wann warum ist sind mit in im zu zum zur auf an von für bitte geht gehe how do does i can you a an the to make what where which is are with in on of for please'.split(' '),
+);
+
+/** A question ("wie mache ich eine Bohrung?") reduced to its search words ("bohrung"). */
+export function questionWords(query: string): string {
+  const words = query.toLowerCase().replace(/[?!.,]/g, ' ').split(/\s+/).filter(Boolean);
+  const kept = words.filter((w) => !FILLER.has(w));
+  return (kept.length ? kept : words).join(' ');
+}
+
 /** Topics whose title or text contain every word of the query; title hits first. */
 export function searchHelp(query: string, tr: (k: MessageKey) => string, topics = HELP_TOPICS): HelpTopic[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
