@@ -3,15 +3,16 @@ import { selectionRect } from '../viewport/Viewport';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
-import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
+import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
-import { formatLength, parseLength } from '../core/units';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { formatArea, formatLength, parseLength } from '../core/units';
+import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -236,6 +237,11 @@ export function Toolbar() {
         </Fragment>
         );
       })}
+      <span className="tool-sep" aria-hidden="true" />
+      <button className="tool tool-all" onClick={() => setState({ paletteOpen: true })} title={t('cmd.allFunctions')} data-testid="tool-all">
+        <Icon.grid />
+        <span className="tool-label">{t('tool.all')}</span>
+      </button>
     </nav>
   );
 }
@@ -808,15 +814,147 @@ function NameField({ feature }: { feature: Feature }) {
   );
 }
 
+/**
+ * Selection filter, shown while selecting once there are bodies: whole bodies, or single faces, edges or
+ * corners of them (the way SolidWorks/Fusion users expect to click into a body).
+ */
+export function SelectBar() {
+  const t = useT();
+  const tool = useStore((s) => s.tool);
+  const filter = useStore((s) => s.pickFilter);
+  const draft = useStore((s) => !!s.draft);
+  const photo = useStore((s) => !!s.photo);
+  const edgePick = useStore((s) => !!s.edgePick);
+  const doc = useStore((s) => s.doc);
+  const hasBody = useMemo(() => rebuild(doc).solids.length > 0, [doc]);
+  if (tool !== 'select' || draft || photo || edgePick || !hasBody) return null;
+  return (
+    <div className="plane-bar floating" role="group" aria-label={t('pick.label')} data-testid="select-bar">
+      <span>{t('pick.label')}</span>
+      {(['body', 'face', 'edge', 'vertex'] as PickFilter[]).map((k) => (
+        <button key={k} className={`chip ${filter === k ? 'on' : ''}`} aria-pressed={filter === k} data-testid={`pick-${k}`} title={t(`pick.${k}.title` as MessageKey)} onClick={() => setPickFilter(k)}>
+          {t(`pick.${k}` as MessageKey)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const DIRS: [string, [number, number, number]][] = [
+  ['dir.up', [0, 1, 0]],
+  ['dir.down', [0, -1, 0]],
+  ['dir.front', [0, 0, 1]],
+  ['dir.back', [0, 0, -1]],
+  ['dir.right', [1, 0, 0]],
+  ['dir.left', [-1, 0, 0]],
+];
+
+/** What was picked with the selection filter: sizes, the distance between two, and what to do with it. */
+function SubSelPanel({ items }: { items: SubElement[] }) {
+  const t = useT();
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const fmt = (v: number) => formatLength(v, unit, lang);
+  if (items.length === 2) {
+    const d = distanceBetween(items[0], items[1]);
+    return (
+      <aside className="panel right floating" data-testid="subsel-panel">
+        <h2>{t('sub.two')}</h2>
+        <p className="muted small">{items.map((x) => t(`sub.${x.kind}` as MessageKey)).join(' · ')}</p>
+        <dl className="readonly">
+          <dt>{d.parallel ? t('sub.parallel') : t('sub.distance')}</dt>
+          <dd data-testid="sub-distance">{fmt(d.distance)}</dd>
+          {d.delta && (
+            <>
+              <dt>ΔX</dt>
+              <dd>{fmt(Math.abs(d.delta[0]))}</dd>
+              <dt>ΔY</dt>
+              <dd>{fmt(Math.abs(d.delta[2]))}</dd>
+              <dt>ΔZ</dt>
+              <dd>{fmt(Math.abs(d.delta[1]))}</dd>
+            </>
+          )}
+        </dl>
+      </aside>
+    );
+  }
+  const el = items[0];
+  const facing = el.normal ? DIRS.find(([, v]) => v[0] * el.normal![0] + v[1] * el.normal![1] + v[2] * el.normal![2] > 0.999)?.[0] ?? 'dir.slanted' : null;
+  return (
+    <aside className="panel right floating" data-testid="subsel-panel">
+      <h2>{t(`sub.${el.kind}` as MessageKey)}</h2>
+      <dl className="readonly">
+        {el.kind === 'face' && (
+          <>
+            <dt>{t('sub.area')}</dt>
+            <dd data-testid="sub-area">{formatArea(el.area ?? 0, unit, lang)}</dd>
+            <dt>{t('sub.kind')}</dt>
+            <dd>{el.normal ? t('sub.flat') : t('sub.curved')}</dd>
+            {facing && (
+              <>
+                <dt>{t('sub.facing')}</dt>
+                <dd>{t(facing as MessageKey)}</dd>
+              </>
+            )}
+          </>
+        )}
+        {el.kind === 'edge' && (
+          <>
+            <dt>{t('sub.length')}</dt>
+            <dd data-testid="sub-length">{fmt(el.length ?? 0)}</dd>
+            {el.radius && (
+              <>
+                <dt>{t('sub.radius')}</dt>
+                <dd data-testid="sub-radius">{fmt(el.radius)}</dd>
+                <dt>{t('sub.diameter')}</dt>
+                <dd>{fmt(el.radius * 2)}</dd>
+              </>
+            )}
+          </>
+        )}
+        {el.kind === 'vertex' && el.pts && (
+          <>
+            <dt>X</dt>
+            <dd data-testid="sub-x">{fmt(el.pts[0])}</dd>
+            <dt>Y</dt>
+            <dd data-testid="sub-y">{fmt(el.pts[2])}</dd>
+            <dt>Z</dt>
+            <dd data-testid="sub-z">{fmt(el.pts[1])}</dd>
+          </>
+        )}
+      </dl>
+      <div className="chips">
+        {el.kind === 'face' && (
+          <>
+            <button className="chip" data-testid="sub-draw" onClick={() => runCommand('tool.rect')}>{t('sub.drawOn')}</button>
+            <button className="chip" data-testid="sub-pushpull" onClick={() => runCommand('tool.pushpull')}>{t('sub.pushpull')}</button>
+          </>
+        )}
+        {el.kind === 'edge' && (
+          <>
+            <button className="chip" data-testid="sub-fillet" onClick={() => filletPickedEdge('round')}>{t('sub.fillet')}</button>
+            <button className="chip" data-testid="sub-chamfer" onClick={() => filletPickedEdge('chamfer')}>{t('sub.chamfer')}</button>
+          </>
+        )}
+        <button className="chip" data-testid="sub-measure" onClick={() => runCommand('tool.measure')}>{t('sub.measure')}</button>
+      </div>
+      <p className="muted small">{t('sub.more')}</p>
+    </aside>
+  );
+}
+
 export function PropertiesPanel() {
   const t = useT();
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
+  const subSel = useStore((s) => s.subSel);
   const quickOpen = useStore((s) => s.quick?.kind === 'hole' && s.selection[0] === s.quick.featureId);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
   const measuring = useStore((s) => s.tool === 'measure');
-  if (!selection.length || measuring) return null;
+  if (measuring) return null;
+  if (subSel.length) return <SubSelPanel items={subSel} />;
+  if (!selection.length) return null;
   if (selection.length > 1)
     return (
       <aside className="panel right floating">
@@ -2019,10 +2157,11 @@ export function CommandPalette() {
   const cmds = useMemo(() => searchCommands(q, (k) => t(k)), [q, t]);
   // questions also find help articles ("wie mache ich eine Bohrung")
   const topics = useMemo(() => (q.trim().length > 2 ? searchHelp(questionWords(q), (k) => t(k)).slice(0, 4) : []), [q, t]);
-  const results: ({ kind: 'cmd'; id: string; title: MessageKey; shortcut?: string } | { kind: 'help'; id: string; title: MessageKey })[] = [
-    ...cmds.map((c) => ({ kind: 'cmd' as const, id: c.id, title: c.title, shortcut: c.shortcut })),
-    ...topics.map((h) => ({ kind: 'help' as const, id: h.id, title: h.title })),
-  ];
+  // nothing typed: every function, grouped (Sketch, Solids, Modify, …) so it can be browsed
+  const browsing = !q.trim();
+  const results: ({ kind: 'cmd'; id: string; title: MessageKey; shortcut?: string; group?: MessageKey } | { kind: 'help'; id: string; title: MessageKey; group?: undefined })[] = browsing
+    ? groupedCommands().flatMap((g) => g.items.map((c, i) => ({ kind: 'cmd' as const, id: c.id, title: c.title, shortcut: c.shortcut, group: i === 0 ? g.title : undefined })))
+    : [...cmds.map((c) => ({ kind: 'cmd' as const, id: c.id, title: c.title, shortcut: c.shortcut })), ...topics.map((h) => ({ kind: 'help' as const, id: h.id, title: h.title }))];
   useEffect(() => {
     if (open) {
       setQ('');
@@ -2065,6 +2204,7 @@ export function CommandPalette() {
           {results.map((c, i) => (
             <li key={`${c.kind}-${c.id}`}>
               {c.kind === 'help' && (i === 0 || results[i - 1].kind !== 'help') && <div className="palette-group">{t('palette.help')}</div>}
+              {c.group && <div className="palette-group" data-testid="palette-group">{t(c.group)}</div>}
               <button className={i === idx ? 'active' : ''} onMouseEnter={() => setIdx(i)} onClick={() => run(c)} data-testid={c.kind === 'help' ? `palette-help-${c.id}` : undefined}>
                 <span>{c.kind === 'help' && <Icon.help />}{t(c.title)}</span>
                 {c.kind === 'cmd' && c.shortcut && <kbd>{c.shortcut}</kbd>}
@@ -2256,7 +2396,7 @@ export function ActionBar() {
   const t = useT();
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
-  const busy = useStore((s) => !!s.draft || s.tool !== 'select' || !!s.edgePick || !!s.quick || !!s.contextMenu);
+  const busy = useStore((s) => !!s.draft || s.tool !== 'select' || !!s.edgePick || !!s.quick || !!s.contextMenu || s.subSel.length > 0);
   const rect = useSyncExternalStore(selectionRect.subscribe, selectionRect.get);
   const ids = useMemo(() => selectionActions(doc, selection), [doc, selection]);
   const ref = useRef<HTMLDivElement>(null);

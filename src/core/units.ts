@@ -137,3 +137,11 @@ export function formatLength(meters: number, unit: LengthUnit = 'm', lang = 'de'
   });
   return `${nf.format(Object.is(v, -0) ? 0 : v)} ${unit}`;
 }
+
+/** An area (m²) in the square of the display unit, e.g. "1.200 mm²". */
+export function formatArea(m2: number, unit: LengthUnit = 'm', lang = 'de'): string {
+  const digits = unit === 'm' ? 2 : unit === 'cm' ? 1 : 0;
+  const v = m2 / (FACTOR[unit] * FACTOR[unit]);
+  const nf = new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${nf.format(v)} ${unit}²`;
+}

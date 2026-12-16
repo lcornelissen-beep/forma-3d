@@ -53,6 +53,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'measure', cat: 'cad', title: 'help.measure', text: 'help.measureText', command: 'tool.measure' },
   { id: 'sketchShapes', cat: 'cad', title: 'help.sketchShapes.title', text: 'help.sketchShapes.body', command: 'tool.slot' },
   { id: 'refPlanes', cat: 'cad', title: 'help.refPlanes.title', text: 'help.refPlanes.body', command: 'plane.front' },
+  { id: 'pickFilter', cat: 'basics', title: 'help.pickFilter.title', text: 'help.pickFilter.body', command: 'pick.edge' },
+  { id: 'navigate', cat: 'basics', title: 'help.navigate.title', text: 'help.navigate.body', command: 'nav.forma' },
   { id: 'extrudeOptions', cat: 'cad', title: 'help.extrudeOptions.title', text: 'help.extrudeOptions.body' },
   { id: 'ribDome', cat: 'cad', title: 'help.ribDome.title', text: 'help.ribDome.body', command: 'rib' },
   { id: 'tree', cat: 'cad', title: 'help.tree', text: 'help.treeText', command: 'rollbackHere' },

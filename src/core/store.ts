@@ -32,8 +32,32 @@ export interface Toast {
   kind: 'info' | 'error';
 }
 
+/** A face, edge or corner of a body, picked with the selection filter (world coordinates, metres). */
+export interface SubElement {
+  body: string;
+  kind: 'face' | 'edge' | 'vertex';
+  /** face: triangles (x, y, z per corner) */
+  tris?: number[];
+  /** edge: polyline points; vertex: the point (x, y, z each) */
+  pts?: number[];
+  /** face: area (m²), plane normal if flat, centre */
+  area?: number;
+  normal?: [number, number, number];
+  center?: [number, number, number];
+  /** edge: length (m), radius if it is a circle or arc */
+  length?: number;
+  radius?: number;
+  closed?: boolean;
+}
+
+export type PickFilter = 'body' | 'face' | 'edge' | 'vertex';
+
 export interface AppState {
   doc: FormaDocument;
+  /** what a click in the selection tool picks: whole bodies, or their faces, edges or corners */
+  pickFilter: PickFilter;
+  /** picked faces / edges / corners (two of them: the distance between them is shown) */
+  subSel: SubElement[];
   past: FormaDocument[];
   future: FormaDocument[];
   selection: string[];
@@ -197,6 +221,8 @@ export function createInitialState(): AppState {
     circleShape: 'circle',
     polygonSides: 6,
     slotWidth: 0, // automatic: a third of the slot length
+    pickFilter: 'body',
+    subSel: [],
     construction: false,
     quick: null,
     quickAt: null,
@@ -271,14 +297,14 @@ export function commit(doc: FormaDocument, extra: Partial<AppState> = {}) {
   doc = normalizeHistory(state.doc, doc);
   const past = [...state.past, state.doc].slice(-HISTORY_LIMIT);
   const validIds = new Set(doc.features.map((f) => f.id));
-  setState({ doc, past, future: [], selection: state.selection.filter((id) => validIds.has(id)), ...extra });
+  setState({ doc, past, future: [], selection: state.selection.filter((id) => validIds.has(id)), subSel: [], ...extra });
   autosave(doc);
 }
 
 export function undo() {
   const prev = state.past[state.past.length - 1];
   if (!prev) return toast(t('toast.nothingToUndo'));
-  setState({ doc: prev, past: state.past.slice(0, -1), future: [state.doc, ...state.future], draft: null, selection: [] });
+  setState({ doc: prev, past: state.past.slice(0, -1), future: [state.doc, ...state.future], draft: null, selection: [], subSel: [] });
   autosave(prev);
 }
 
@@ -290,7 +316,7 @@ export function stepHistory(n: number) {
 export function redo() {
   const next = state.future[0];
   if (!next) return toast(t('toast.nothingToRedo'));
-  setState({ doc: next, future: state.future.slice(1), past: [...state.past, state.doc], draft: null, selection: [] });
+  setState({ doc: next, future: state.future.slice(1), past: [...state.past, state.doc], draft: null, selection: [], subSel: [] });
   autosave(next);
 }
 
@@ -373,12 +399,44 @@ export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode 
   if (wallMode || roomMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
   else if (tool === 'hole' || splineMode) setWorkspace('model');
   if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
-  setState({ tool, measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode });
+  setState({ tool, subSel: [], measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode });
 }
 
 export function setNavPreset(navPreset: NavPreset) {
   localStorage.setItem('forma.nav', navPreset);
   setState({ navPreset });
+}
+
+/** Selection filter: whole bodies, or faces, edges or corners of them. */
+export function setPickFilter(pickFilter: PickFilter) {
+  setState({ pickFilter, subSel: [], selection: [], tool: 'select', draft: null, hint: pickFilter === 'body' ? null : (`hint.pick.${pickFilter}` as const) });
+}
+
+/** A face / edge / corner was clicked: replaces the picked ones, or (Shift) adds a second for a distance. */
+export function pickSub(el: SubElement | null, additive = false) {
+  if (!el) return setState({ subSel: additive ? state.subSel : [] });
+  const same = (a: SubElement) => a.body === el.body && a.kind === el.kind && JSON.stringify(a.pts ?? a.center) === JSON.stringify(el.pts ?? el.center);
+  if (additive && state.subSel.some(same)) return setState({ subSel: state.subSel.filter((a) => !same(a)) });
+  const subSel = additive ? [...state.subSel, el].slice(-2) : [el];
+  // the body itself stays unselected: no grips or size labels over the picked face / edge / corner
+  setState({ subSel, selection: [] });
+}
+
+/** Rounds (or chamfers) the picked edge: a fillet on its body with just this edge. */
+export function filletPickedEdge(mode: 'round' | 'chamfer' = 'round'): boolean {
+  const e = state.subSel.find((x) => x.kind === 'edge');
+  if (!e?.pts || e.pts.length < 6) return false;
+  const pts = e.pts;
+  setState({ selection: [e.body] });
+  if (!addFillet(mode)) return false;
+  const id = state.selection[0];
+  // a point in the middle of the edge marks it for the kernel
+  const k = Math.floor((pts.length / 3 - 1) / 2) * 3;
+  const a = { x: pts[k], y: pts[k + 1], z: pts[k + 2] };
+  const b = { x: pts[k + 3], y: pts[k + 4], z: pts[k + 5] };
+  toggleFilletEdge(id, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, [a, b]);
+  setState({ edgePick: id });
+  return true;
 }
 
 export function select(id: string | null, additive = false) {

@@ -3,6 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, triMesh, type EdgeGraph, type TriMesh } from './subpick';
 import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './materials';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
@@ -25,6 +28,8 @@ import type { FormaDocument } from '../core/model';
 import { dist, offsetFrame, snapPoints } from '../core/sketch';
 import {
   type AppState,
+  type SubElement,
+  pickSub,
   addPolylinePoint,
   cancelDraft,
   editDimension,
@@ -163,6 +168,30 @@ export function snapStepFor(distance: number, viewportPx = 900, fovDeg = 45): nu
   return Math.round(step * 1e6) / 1e6;
 }
 
+/** Identity of a picked face / edge / corner (for hover changes). */
+function subKey(el: SubElement | null): string {
+  if (!el) return '';
+  const pts = el.pts ?? el.center ?? [];
+  return `${el.body}:${el.kind}:${pts.length}:${pts.slice(0, 6).map((v) => v.toFixed(6)).join(',')}`;
+}
+
+let dotTex: THREE.Texture | null = null;
+/** Round dot for corner markers. */
+function dotTexture(): THREE.Texture {
+  if (dotTex) return dotTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(32, 32, 28, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 8;
+  g.strokeStyle = 'rgba(255,255,255,0.0)';
+  dotTex = new THREE.CanvasTexture(c);
+  return dotTex;
+}
+
 /**
  * Size of the working scene, from the area and its unit: mm = a small part (about 20 cm across),
  * cm = furniture size, m and the architecture area = a house.
@@ -227,6 +256,11 @@ export class Viewport {
   private gizmoDrag: { x: number; y: number; moved: boolean } | null = null;
   private navHint!: HTMLDivElement;
   private frameNo = 0;
+  /** face / edge / corner under the mouse (selection filter) and the picked ones, drawn on top */
+  private subHover: SubElement | null = null;
+  private subGroup = new THREE.Group();
+  private triCache = new WeakMap<THREE.Object3D, TriMesh>();
+  private edgeCache = new WeakMap<THREE.Object3D, EdgeGraph>();
   private gridPlane: THREE.Mesh | null = null;
   /** after loading a model the camera fits it, also when the CAD kernel delivers bodies a bit later */
   private fitUntil = 0;
@@ -283,7 +317,7 @@ export class Viewport {
     shadowCatcher.rotation.x = -Math.PI / 2;
     shadowCatcher.receiveShadow = true;
     shadowCatcher.position.y = -0.001;
-    this.scene.add(hemi, sun, shadowCatcher, this.grid, this.model, this.gripGroup);
+    this.scene.add(hemi, sun, shadowCatcher, this.grid, this.model, this.gripGroup, this.subGroup);
     // soft studio reflections, so metals and glossy materials do not turn black
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -435,6 +469,10 @@ export class Viewport {
       this.fitShadow();
     }
     if (force || s.measure !== this.last.measure) this.buildMeasure(s);
+    if (force || s.subSel !== this.last.subSel || s.pickFilter !== this.last.pickFilter || s.theme !== this.last.theme || s.doc !== this.last.doc) {
+      if (s.pickFilter === 'body' || s.doc !== this.last.doc) this.subHover = null;
+      this.drawSub(s);
+    }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
     if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.explode !== this.last.explode) {
@@ -508,7 +546,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, explode: s.explode };
+    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, explode: s.explode };
   }
 
   /**
@@ -732,6 +770,8 @@ export class Viewport {
   }
 
   private isSolidSelected(solid: SolidShape, s: AppState): boolean {
+    // a picked face / edge / corner is highlighted by itself, not the whole body
+    if (s.subSel.length) return false;
     return (
       s.selection.includes(solid.id) ||
       solid.booleans.some((b) => s.selection.includes(b.feature.id) || this.isSolidSelected(b.tool, s)) ||
@@ -1299,6 +1339,144 @@ export class Viewport {
     return { x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height };
   }
 
+  /** Solid meshes of the model (bodies), for picking faces / edges / corners. */
+  private solidMeshes(): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    for (const o of this.model.children) if (o instanceof THREE.Mesh && o.userData.kind === 'solid' && !o.userData.locked) out.push(o);
+    return out;
+  }
+
+  private trisOf(mesh: THREE.Mesh): TriMesh {
+    let m = this.triCache.get(mesh);
+    if (!m) {
+      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+      const pos = g.getAttribute('position');
+      const arr = new Float32Array(pos.count * 3);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        arr.set([v.x, v.y, v.z], i * 3);
+      }
+      m = triMesh(arr);
+      this.triCache.set(mesh, m);
+    }
+    return m;
+  }
+
+  private edgesOf(mesh: THREE.Mesh): { line: THREE.LineSegments; graph: EdgeGraph } | null {
+    const line = mesh.children.find((c): c is THREE.LineSegments => c instanceof THREE.LineSegments);
+    if (!line) return null;
+    let graph = this.edgeCache.get(line);
+    if (!graph) {
+      const pos = line.geometry.getAttribute('position');
+      const arr = new Float32Array(pos.count * 3);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(line.matrixWorld);
+        arr.set([v.x, v.y, v.z], i * 3);
+      }
+      graph = edgeGraph(arr);
+      this.edgeCache.set(line, graph);
+    }
+    return { line, graph };
+  }
+
+  /** World size of a few screen pixels at a distance from the camera. */
+  private pixelsToWorld(px: number, distance: number) {
+    const h = this.renderer.domElement.clientHeight || 900;
+    return (distance * 2 * Math.tan((this.camera.fov * Math.PI) / 360) * px) / h;
+  }
+
+  /** The face, edge or corner under the mouse, by the selection filter. */
+  private pickSubAt(s: AppState): SubElement | null {
+    const meshes = this.solidMeshes();
+    if (!meshes.length) return null;
+    this.model.updateMatrixWorld(true);
+    const surface = this.raycaster.intersectObjects(meshes, false)[0];
+    const bodyOf = (o: THREE.Object3D) => String(o.userData.id);
+    if (s.pickFilter === 'face') {
+      if (!surface || surface.faceIndex == null) return null;
+      const mesh = surface.object as THREE.Mesh;
+      const m = this.trisOf(mesh);
+      const f = faceInfo(m, faceRegion(m, surface.faceIndex));
+      return { body: bodyOf(mesh), kind: 'face', tris: f.tris, area: f.area, center: f.center, ...(f.normal ? { normal: f.normal } : {}) };
+    }
+    if (s.pickFilter === 'edge') {
+      const lines = meshes.map((m) => this.edgesOf(m)).filter((x): x is NonNullable<typeof x> => !!x);
+      const reach = this.pixelsToWorld(7, surface ? surface.distance : this.camDistance());
+      this.raycaster.params.Line = { threshold: reach };
+      const hits = this.raycaster.intersectObjects(lines.map((l) => l.line), false);
+      // an edge behind the body is not pickable
+      const hit = hits.find((h) => !surface || h.distance <= surface.distance + reach * 2);
+      if (!hit || hit.index == null) return null;
+      const owner = lines.find((l) => l.line === hit.object)!;
+      const e = edgeInfo(edgeChain(owner.graph, Math.floor(hit.index / 2)));
+      return { body: bodyOf(hit.object.parent!), kind: 'edge', pts: e.pts, length: e.length, closed: e.closed, ...(e.radius ? { radius: e.radius } : {}) };
+    }
+    // corners: the nearest one on screen that is not hidden behind a body
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const mouse = { x: ((this.mouse.x + 1) / 2) * r.width, y: ((1 - this.mouse.y) / 2) * r.height };
+    let best: { p: THREE.Vector3; d: number; body: string } | null = null;
+    for (const mesh of meshes) {
+      const eg = this.edgesOf(mesh);
+      if (!eg) continue;
+      for (const c of eg.graph.corners) {
+        const p = new THREE.Vector3(c[0], c[1], c[2]);
+        const q = this.toScreen(p);
+        const d = Math.hypot(q.x - mouse.x, q.y - mouse.y);
+        if (d < 14 && (!best || d < best.d)) {
+          const ray = new THREE.Raycaster(this.camera.position.clone(), p.clone().sub(this.camera.position).normalize());
+          const block = ray.intersectObjects(meshes, false)[0];
+          const far = this.camera.position.distanceTo(p);
+          if (block && block.distance < far - this.pixelsToWorld(3, far)) continue;
+          best = { p, d, body: bodyOf(mesh) };
+        }
+      }
+    }
+    return best ? { body: best.body, kind: 'vertex', pts: [best.p.x, best.p.y, best.p.z] } : null;
+  }
+
+  /** Picked faces / edges / corners in the accent colour, the one under the mouse in the hover colour. */
+  private drawSub(s: AppState) {
+    this.clearGroup(this.subGroup);
+    const p = PALETTES[s.theme];
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const draw = (el: SubElement, color: number, hover: boolean) => {
+      if (el.kind === 'face' && el.tris) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(el.tris, 3));
+        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: hover ? 0.3 : 0.5, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.renderOrder = 5;
+        this.subGroup.add(mesh);
+      } else if (el.kind === 'edge' && el.pts) {
+        const pts = el.pts;
+        const seg: number[] = [];
+        const n = pts.length / 3;
+        for (let i = 0; i + 1 < n + (el.closed ? 1 : 0); i++) {
+          const a = i * 3;
+          const b = ((i + 1) % n) * 3;
+          seg.push(pts[a], pts[a + 1], pts[a + 2], pts[b], pts[b + 1], pts[b + 2]);
+        }
+        const g = new LineSegmentsGeometry().setPositions(seg);
+        const mat = new LineMaterial({ color, linewidth: hover ? 3 : 4, worldUnits: false, depthTest: false, transparent: true });
+        mat.resolution.set(size.x, size.y);
+        const line = new LineSegments2(g, mat);
+        line.renderOrder = 6;
+        this.subGroup.add(line);
+      } else if (el.kind === 'vertex' && el.pts) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(el.pts.slice(0, 3), 3));
+        const mat = new THREE.PointsMaterial({ color, size: hover ? 11 : 13, sizeAttenuation: false, depthTest: false, transparent: true, map: dotTexture(), alphaTest: 0.5 });
+        const pt = new THREE.Points(g, mat);
+        pt.renderOrder = 7;
+        this.subGroup.add(pt);
+      }
+    };
+    for (const el of s.subSel) draw(el, p.accent, false);
+    if (this.subHover && s.tool === 'select' && s.pickFilter !== 'body' && !s.subSel.some((x) => subKey(x) === subKey(this.subHover))) draw(this.subHover, p.hover, true);
+  }
+
   private camDistance() {
     return this.camera.position.distanceTo(this.controls.target);
   }
@@ -1561,6 +1739,15 @@ export class Viewport {
     }
 
     if (s.draft) return;
+    if (s.tool === 'select' && s.pickFilter !== 'body') {
+      const h = this.pickSubAt(s);
+      if (subKey(h) !== subKey(this.subHover)) {
+        this.subHover = h;
+        this.drawSub(s);
+      }
+      this.renderer.domElement.style.cursor = h ? 'pointer' : 'default';
+      return;
+    }
     if (s.tool === 'select' && this.cageGrips.length) {
       const c = this.cageGripAt(e);
       if (c !== this.hoverCage) {
@@ -1847,6 +2034,7 @@ export class Viewport {
     this.downAt = null;
     if (moved > 4) return;
     this.setMouse(e);
+    if (s.pickFilter !== 'body') return pickSub(this.pickSubAt(s), e.shiftKey);
     const hit = this.pick();
     select(hit ? hit.id : null, e.shiftKey);
   };
@@ -2003,6 +2191,9 @@ export class Viewport {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.lineMaterials.forEach((m) => m.resolution.set(w, h));
+    this.subGroup.traverse((o) => {
+      if (o instanceof LineSegments2) (o.material as LineMaterial).resolution.set(w, h);
+    });
   }
 
   private loop = () => {

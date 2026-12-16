@@ -435,6 +435,11 @@ const plane = (p: store.WorkPlane) => () => {
 
 export const commands: Command[] = [
   { id: 'tool.select', title: 'tool.select', keywords: 'select auswahl pointer zeiger', shortcut: 'V', run: () => store.setTool('select') },
+  { id: 'allFunctions', title: 'cmd.allFunctions', keywords: 'alle funktionen übersicht was kann ich machen menü liste werkzeuge befehle all functions overview menu list tools what can i do', run: () => store.setState({ paletteOpen: true }) },
+  { id: 'pick.body', title: 'cmd.pick.body', keywords: 'auswahlfilter körper ganzer körper bauteil body filter select whole', run: () => store.setPickFilter('body') },
+  { id: 'pick.face', title: 'cmd.pick.face', keywords: 'auswahlfilter fläche flächen auswählen seite oberfläche face faces select surface', run: () => store.setPickFilter('face') },
+  { id: 'pick.edge', title: 'cmd.pick.edge', keywords: 'auswahlfilter kante kanten auswählen linie linien eines körpers edge edges select line', run: () => store.setPickFilter('edge') },
+  { id: 'pick.vertex', title: 'cmd.pick.vertex', keywords: 'auswahlfilter ecke ecken eckpunkt eckpunkte punkt punkte auswählen vertex vertices corner point select', run: () => store.setPickFilter('vertex') },
   { id: 'tool.line', title: 'tool.line', keywords: 'line linie polylinie polyline linienzug strecke zeichnen pline', shortcut: 'L', run: () => store.setTool('line') },
   { id: 'tool.arc', title: 'tool.arc', keywords: 'arc bogen kreisbogen tangential rundung curve', shortcut: 'A', run: () => store.setTool('line', 'arc') },
   { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
@@ -617,6 +622,31 @@ export function runCommand(id: string) {
 store.setCommandRunner(runCommand);
 
 /** Simple ranked search over title + synonyms. */
+/** Groups for browsing every function (palette with nothing typed, "All functions" button). */
+export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
+  { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
+  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'dome', 'rib'] },
+  { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'union', 'subtract', 'intersect'] },
+  { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
+  { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'photo', 'sun', 'theme', 'togglePanels'] },
+  { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'exportVideo', 'shareLink'] },
+];
+
+/** Every command in its group, the rest under "More". */
+export function groupedCommands(): { id: string; title: MessageKey; items: Command[] }[] {
+  const byId = new Map(commands.map((c) => [c.id, c]));
+  const used = new Set<string>();
+  const groups = COMMAND_GROUPS.map((g) => {
+    const items = g.ids.map((id) => byId.get(id)).filter((c): c is Command => !!c);
+    items.forEach((c) => used.add(c.id));
+    return { id: g.id, title: g.title, items };
+  });
+  const rest = commands.filter((c) => !used.has(c.id));
+  return [...groups, { id: 'more', title: 'group.more' as MessageKey, items: rest }];
+}
+
 export function searchCommands(query: string, translate: (k: MessageKey) => string): Command[] {
   const q = questionWords(query.trim());
   if (!q) return commands;

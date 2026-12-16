@@ -417,12 +417,14 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .palette-list button svg { width: 16px; height: 16px; color: var(--text-muted); }
 /* smaller screens: slimmer tools; the measurements box moves above the toolbar */
 @media (max-width: 1400px) {
-  .tool { width: 62px; }
+  .tool { width: 59px; }
+  .tool.tool-all { width: 44px; }
   .measure { bottom: 72px; }
 }
 /* tablets: slimmer tools, so the long architecture toolbar keeps clear of the axis cross */
 @media (max-width: 1240px) {
-  .tool { width: 56px; }
+  .tool { width: 52px; }
+  .tool.tool-all { width: 40px; }
 }
 
 /* measure panel */

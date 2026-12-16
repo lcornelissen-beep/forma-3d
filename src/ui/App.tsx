@@ -2,13 +2,13 @@ import { MeasurePanel } from './MeasurePanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, registerViewport, runCommand } from '../app/commands';
-import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
 import { PdfImportDialog } from './PdfImportDialog';
 import { AssistantPanel } from './AssistantPanel';
-import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
+import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 import { describeChange } from '../core/undoNames';
 import type { MessageKey } from '../i18n';
@@ -395,6 +395,9 @@ function useShortcuts() {
         if (s.edgePick) return setState({ edgePick: null });
         if (s.draft) return escapeDraft();
         if (s.tool !== 'select') return setTool('select');
+        // picked faces/edges/corners first, then back to whole bodies
+        if (s.subSel.length) return setState({ subSel: [], selection: [] });
+        if (s.pickFilter !== 'body') return setPickFilter('body');
         return setState({ selection: [] });
       }
       if (inField || s.paletteOpen || s.photo) return;
@@ -484,6 +487,7 @@ export function App() {
           {!panelsHidden && <MeasurePanel />}
           <Tutorial />
           <PlaneBar />
+          <SelectBar />
           <ActionBar />
           <div className="bottom">
             <HintBar />
