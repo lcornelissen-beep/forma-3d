@@ -49,6 +49,10 @@ docs/          Analyse, Design-System, Architektur, Roadmap, Master-Prompt
 e2e/           Playwright-Tests
 ```
 
+## Online ausprobieren
+
+https://lcornelissen-beep.github.io/forma-3d/ (wird bei jedem Push auf main neu gebaut).
+
 ## Ausprobieren ohne Installation (GitHub Codespaces)
 
 1. Auf GitHub im Repository auf den grünen Knopf **Code** klicken, Reiter **Codespaces**, dann **Create codespace on main**.
