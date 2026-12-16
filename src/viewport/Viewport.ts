@@ -68,9 +68,30 @@ const SNAP_LABEL: Record<string, MessageKey> = {
   center: 'snap.center',
   start: 'snap.close',
   origin: 'snap.origin',
+  cross: 'snap.cross',
 };
 
 export type ViewName = 'top' | 'front' | 'right' | 'iso';
+
+function closestOnSegment(a: Vec2, b: Vec2, p: Vec2): Vec2 {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-18 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return { x: a.x + dx * t, y: a.y + dy * t };
+}
+
+/** Crossing point of two segments (not at shared ends), or null. */
+function segmentCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
+  const r = { x: b.x - a.x, y: b.y - a.y };
+  const q = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * q.y - r.y * q.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / den;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  if (t < -1e-9 || t > 1 + 1e-9 || u < -1e-9 || u > 1 + 1e-9) return null;
+  return { x: a.x + r.x * t, y: a.y + r.y * t };
+}
 
 interface Hit {
   kind: 'sketch' | 'solid';
@@ -194,7 +215,7 @@ export class Viewport {
     pmrem.dispose();
 
     this.snapMarker = new THREE.Mesh(
-      new THREE.RingGeometry(0.6, 1, 24),
+      new THREE.RingGeometry(0.72, 1, 32),
       new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false, side: THREE.DoubleSide }),
     );
     this.snapMarker.rotation.x = -Math.PI / 2;
@@ -1013,12 +1034,31 @@ export class Viewport {
     if (s.draft?.kind === 'polyline' && s.draft.points.length >= 3) candidates.push({ p: s.draft.points[0], kind: 'start' });
     candidates.push(...snapPoints(s.doc).filter((c) => (face ? sameFace(c.face, face) : !c.face && Math.abs(c.elevation - y0) < 1e-6)));
     if (!face && Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
+    // lines on this plane: sketch outlines and body edges, for crossings and "on line"
+    const segs = this.planeSegments(s, face, y0);
+    const near = segs.filter(([a, b]) => {
+      const q = closestOnSegment(a, b, { x: pt.x, y: pt.z });
+      return pxDist(q) < 40;
+    });
+    for (let i = 0; i < near.length; i++)
+      for (let j = i + 1; j < near.length; j++) {
+        const x = segmentCross(near[i][0], near[i][1], near[j][0], near[j][1]);
+        if (x) candidates.push({ p: x, kind: 'cross' });
+      }
     let best: { p: Vec2; kind: string; d: number } | null = null;
     for (const c of candidates) {
       const d = pxDist(c.p);
       if (d < 12 && (!best || d < best.d - 2)) best = { ...c, d };
     }
     if (best) return { ...best.p, label: SNAP_LABEL[best.kind] };
+    // on a line: the nearest point of the nearest line (keeps the drawn point exactly on it)
+    let onLine: { p: Vec2; d: number } | null = null;
+    for (const [a, b] of near) {
+      const q = closestOnSegment(a, b, { x: pt.x, y: pt.z });
+      const d = pxDist(q);
+      if (d < 7 && (!onLine || d < onLine.d)) onLine = { p: q, d };
+    }
+    if (onLine) return { ...onLine.p, label: 'snap.onLine' };
 
     const step = snapStepFor(this.camDistance());
     const g = { x: snapTo(pt.x, step), y: snapTo(pt.z, step) };
@@ -1029,6 +1069,23 @@ export class Viewport {
       if (pxDist(onZ) < 10 && dist(onZ, from) > MIN_SIZE) return { ...onZ, label: 'snap.axisZ', axis: 'z' };
     }
     return { ...g, label: 'snap.grid' };
+  }
+
+  /** Straight pieces of every line lying in the current drawing plane (sketch coordinates). */
+  private planeSegments(s: AppState, face: SketchFace | null, y0: number): [Vec2, Vec2][] {
+    const res = rebuild(s.doc);
+    const out: [Vec2, Vec2][] = [];
+    const add = (pts: Vec2[], closed: boolean) => {
+      const n = closed ? pts.length : pts.length - 1;
+      for (let i = 0; i < n; i++) out.push([pts[i], pts[(i + 1) % pts.length]]);
+    };
+    for (const sk of res.sketches) if (face ? sameFace(sk.face, face) : !sk.face && Math.abs(sk.elevation - y0) < 1e-6) add(sk.points, sk.closed);
+    if (!face)
+      for (const b of res.solids) {
+        if (b.side) continue;
+        if (Math.abs(b.y1 - y0) < 1e-6 || Math.abs(b.y0 - y0) < 1e-6) add(b.outline, true);
+      }
+    return out;
   }
 
   private showSnap(p: PlanSnap, from: Vec2 | null) {
@@ -1586,7 +1643,7 @@ export class Viewport {
     }
     this.controls.update();
     if (this.gridMaterial) this.gridMaterial.uniforms.uFade.value = Math.max(40, this.camDistance() * 5);
-    const scale = this.camera.position.distanceTo(this.snapMarker.position) * 0.008;
+    const scale = this.camera.position.distanceTo(this.snapMarker.position) * 0.0045;
     this.snapMarker.scale.setScalar(scale);
     if (this.photo) {
       this.photo.render(this.camera);

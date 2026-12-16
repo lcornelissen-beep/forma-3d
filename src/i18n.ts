@@ -602,6 +602,8 @@ const de = {
   'ws.label': 'Bereich',
   'ws.model': 'Modellieren',
   'ws.arch': 'Architektur',
+  'snap.cross': 'Schnittpunkt',
+  'snap.onLine': 'Auf Linie',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1208,6 +1210,8 @@ const en: Record<MessageKey, string> = {
   'ws.label': 'Workspace',
   'ws.model': 'Modelling',
   'ws.arch': 'Architecture',
+  'snap.cross': 'Intersection',
+  'snap.onLine': 'On line',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

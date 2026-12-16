@@ -26,9 +26,17 @@ test('trim: click a piece between two crossing lines to cut it out', async ({ pa
     await page.keyboard.press('Escape');
   };
   await line(cx - 250, cy, cx + 250, cy);
-  await line(cx - 100, cy - 150, cx - 100, cy + 150);
+  await line(cx - 100, cy - 150, cx - 100, cy + 90);
   await line(cx + 100, cy - 150, cx + 100, cy + 150);
   await expect(history).toContainText('Linienzug 3');
+
+  // snapping: hovering a crossing snaps to the intersection, a plain line point snaps "on line"
+  await page.keyboard.press('l');
+  await page.mouse.move(cx - 98, cy + 3);
+  await expect(page.locator('.snap-chip')).toHaveText('Schnittpunkt');
+  await page.mouse.move(cx + 37, cy + 3);
+  await expect(page.locator('.snap-chip')).toHaveText('Auf Linie');
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: 'test-results/trim-before.png' });
 
   // trim the middle piece of the horizontal line: it splits into two lines
