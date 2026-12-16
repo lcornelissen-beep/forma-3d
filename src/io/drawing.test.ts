@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import { fileURLToPath } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { projectBodies } from '../kernel/occ';
 import { allBodySpecs } from '../kernel/spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
@@ -59,6 +59,7 @@ describe('technical drawing', () => {
     expect(sheet.svg).toContain('>300<');
     expect(sheet.svg).toContain('Lagerbock');
     expect(sheet.svg).toContain('stroke-dasharray');
+    mkdirSync('test-results', { recursive: true });
     writeFileSync('test-results/drawing-unit.svg', sheet.svg);
   });
 
