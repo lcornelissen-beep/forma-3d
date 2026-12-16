@@ -54,6 +54,36 @@ function validFeature(f: unknown): f is Feature {
     );
   if (o.type === 'boolean')
     return typeof o.target === 'string' && typeof o.tool === 'string' && (o.op === 'union' || o.op === 'subtract' || o.op === 'intersect');
+  if (o.type === 'roof')
+    return (
+      typeof o.target === 'string' &&
+      (o.kind === 'flat' || o.kind === 'shed' || o.kind === 'gable') &&
+      [o.pitch, o.overhang, o.thickness].every(isNum) &&
+      (o.ridge === 'x' || o.ridge === 'y')
+    );
+  if (o.type === 'stair') {
+    const st = o.start as { x?: unknown; y?: unknown } | undefined;
+    return (
+      !!st && isNum(st.x) && isNum(st.y) &&
+      [o.angle, o.width, o.height, o.steps, o.going].every(isNum) &&
+      (o.shape === undefined || o.shape === 'straight' || o.shape === 'L' || o.shape === 'U' || o.shape === 'spiral') &&
+      (o.turn === undefined || o.turn === 'left' || o.turn === 'right')
+    );
+  }
+  if (o.type === 'revolve') return typeof o.target === 'string' && isNum(o.angle);
+  if (o.type === 'loft') return typeof o.target === 'string' && typeof o.tool === 'string';
+  if (o.type === 'sweep') return typeof o.target === 'string' && typeof o.path === 'string';
+  if (o.type === 'hole') {
+    const v3 = (v: unknown) => !!v && typeof v === 'object' && [(v as { x: unknown }).x, (v as { y: unknown }).y, (v as { z: unknown }).z].every(isNum);
+    return (
+      typeof o.target === 'string' &&
+      v3(o.point) &&
+      v3(o.normal) &&
+      (o.kind === 'simple' || o.kind === 'countersink' || o.kind === 'counterbore' || o.kind === 'thread') &&
+      isNum(o.diameter) &&
+      [o.depth, o.headDiameter, o.headDepth, o.angle].every((v) => v === undefined || isNum(v))
+    );
+  }
   return false;
 }
 

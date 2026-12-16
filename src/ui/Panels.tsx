@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
-import { allRoofFaces, roofFacesText, type RoofFace } from '../core/roofFaces';
+import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
 import { type Part, DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
@@ -1347,7 +1347,7 @@ function RoiguardSection() {
           <tbody>
             {faces.map((f, i) => (
               <tr key={`${f.roofId}-${i}`}>
-                <td>{f.roofName} {sideName(f.side)}</td>
+                <td>{roofFaceName(f, sideName, t('roiguard.wing'))}</td>
                 <td>{formatLength(f.eave, unit, lang)}</td>
                 <td>{formatLength(f.rafter, unit, lang)}</td>
                 <td>{f.area.toFixed(1).replace('.', lang === 'de' ? ',' : '.')}</td>

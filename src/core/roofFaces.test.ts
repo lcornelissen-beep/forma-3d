@@ -33,3 +33,29 @@ describe('roof faces for the Roiguard generator', () => {
     expect(txt).toContain('Dach 1 front\tRechteck\t9,200\t9,200\t4,157');
   });
 });
+
+describe('L-shaped roofs', () => {
+  // L: 10 × 6 main block (x 0–10, y 0–6) and a 4 m wide wing to the south (x 6–10, y 6–11)
+  const L: WallFeature = { ...wall, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 11 }, { x: 6, y: 11 }, { x: 6, y: 6 }, { x: 0, y: 6 }], thickness: 0.2 };
+  it('main roof faces plus a trapezoid pair for the wing', () => {
+    const f = roofFaces(roof({ overhang: 0.5 }), L);
+    expect(f).toHaveLength(4);
+    const [front, back, w1, w2] = f;
+    // main: outer 10.2 × 6.2 plus overhang → 11.2 long, span 7.2
+    expect(back.form).toBe('rechteck');
+    expect(back.eave).toBeCloseTo(11.2, 6);
+    // the wing joins the front (south) face: rectangle with a valley cut-out
+    expect(front.form).toBe('kehle');
+    const cos = Math.cos(Math.PI / 6);
+    const ww = 4.2 + 1; // wing outer width plus overhang on both sides
+    expect(front.area).toBeCloseTo(11.2 * (3.6 / cos) - (ww * (ww / 2 / cos)) / 2, 6);
+    // wing: 5 m from the main wall face to its outer face → eave 5, ridge 5 + half the width
+    expect(w1.form).toBe('trapez');
+    expect(w1.wing).toBe(1);
+    expect([w1.side, w2.side]).toEqual(['left', 'right']);
+    expect(w1.eave).toBeCloseTo(5, 6);
+    expect(w1.ridge).toBeCloseTo(5 + ww / 2, 6);
+    expect(w1.rafter).toBeCloseTo(ww / 2 / cos, 6);
+    expect(roofFacesText(f, (s) => s)).toContain('Dach 1 Anbau 1 left\tTrapez\t5,000');
+  });
+});

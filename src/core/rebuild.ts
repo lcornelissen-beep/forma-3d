@@ -4,7 +4,7 @@ import { elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, t
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
-import { roofInfills, roofProfile, sideFootprint, sideHeights, stairParts, type SideProfile } from './arch';
+import { roofInfills, roofPieces, roofProfile, sideFootprint, sideHeights, stairParts, type SideProfile } from './arch';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
 export interface CutShape {
@@ -294,6 +294,10 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       bodies.set(f.id, solid);
       if (f.type === 'roof') {
         const w = walls.get(f.target)!;
+        // wings of L, T and U shaped roofs
+        (roofPieces(f, w) ?? []).slice(1).forEach((piece, i) =>
+          res.solids.push({ ...solid, id: `${f.id}:wing${i}`, side: piece.profile, outline: sideFootprint(piece.profile), ...sideHeights(piece.profile), cuts: [], fillets: [], shells: [], patterns: [], booleans: [] }),
+        );
         roofInfills(f, w).forEach((fill, i) =>
           res.solids.push({ ...solid, id: `${f.id}:fill${i}`, side: fill, outline: sideFootprint(fill), material: w.material, ...sideHeights(fill), cuts: [], fillets: [], shells: [], patterns: [], booleans: [] }),
         );

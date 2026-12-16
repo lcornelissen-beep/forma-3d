@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDocument, type FormaDocument, type RoofFeature, type StairFeature, type WallFeature } from './model';
 import { rebuild } from './rebuild';
-import { defaultStair, roofInfills, roofProfile, sideFootprint, stairComfort, stairProfile } from './arch';
+import { defaultStair, orthoSplit, roofInfills, roofPieces, roofProfile, sideFootprint, stairComfort, stairProfile } from './arch';
 import { signedArea } from './sketch';
 import { exportPlanSvg } from '../io/plan';
 
@@ -29,6 +29,40 @@ const room: WallFeature = {
 };
 const roof = (patch: Partial<RoofFeature> = {}): RoofFeature => ({ id: 'r', type: 'roof', name: 'Dach', target: 'w', kind: 'gable', pitch: 45, overhang: 0, thickness: 0.2, ridge: 'x', ...patch });
 const stair = (patch: Partial<StairFeature> = {}): StairFeature => ({ id: 's', type: 'stair', name: 'T', start: { x: 1, y: 1 }, angle: 0, width: 1, height: 2.75, steps: 16, going: 0.28, ...patch });
+
+describe('L, T and U shaped roofs', () => {
+  const L: WallFeature = { ...room, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 11 }, { x: 6, y: 11 }, { x: 6, y: 6 }, { x: 0, y: 6 }] };
+  it('splits an outline into the widest rectangle and its wings', () => {
+    const s = orthoSplit(L.points)!;
+    expect(s.main).toEqual({ minX: 0, maxX: 10, minY: 0, maxY: 6 });
+    expect(s.wings).toEqual([{ r: { minX: 6, maxX: 10, minY: 6, maxY: 11 }, side: 'y1' }]);
+    const T = [{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 6 }, { x: 8, y: 6 }, { x: 8, y: 10 }, { x: 4, y: 10 }, { x: 4, y: 6 }, { x: 0, y: 6 }];
+    expect(orthoSplit(T)!.wings).toHaveLength(1);
+    const U = [{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 9 }, { x: 9, y: 9 }, { x: 9, y: 5 }, { x: 3, y: 5 }, { x: 3, y: 9 }, { x: 0, y: 9 }];
+    expect(orthoSplit(U)!.wings).toHaveLength(2);
+    expect(orthoSplit([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 3, y: 4 }])).toBeNull();
+  });
+  it('gable roof over an L: main roof plus a wing that runs into it up to the main ridge', () => {
+    const pieces = roofPieces(roof({ overhang: 0.5, pitch: 30 }), L)!;
+    expect(pieces).toHaveLength(2);
+    const [main, wing] = pieces;
+    expect(main.ends).toEqual([true, true]);
+    // wing ridge along y, sweeps from the main ridge (y = 3) to the outer face plus overhang (11.1 + 0.5)
+    expect(wing.wing).toBe('y1');
+    expect(wing.profile.length).toBeCloseTo(11.6 - 3, 6);
+    expect(wing.ends).toEqual([false, true]);
+    // the wing ridge is lower than the main ridge (narrower span)
+    const top = (p: typeof main) => Math.max(...p.profile.points.map((q) => q.y));
+    expect(top(wing)).toBeLessThan(top(main));
+    // gable infills: two at the main roof, one at the outer end of the wing
+    expect(roofInfills(roof({ overhang: 0.5, pitch: 30 }), L)).toHaveLength(3);
+    // rebuild: roof, wing and infills, no errors
+    const doc: FormaDocument = { ...emptyDocument(), features: [L, roof({ overhang: 0.5, pitch: 30 })] };
+    const r = rebuild(doc);
+    expect(r.errors).toEqual([]);
+    expect(r.solids.map((x) => x.id)).toEqual(['w', 'r', 'r:wing0', 'r:fill0', 'r:fill1', 'r:fill2']);
+  });
+});
 
 describe('roofs', () => {
   it('gable roof: ridge in the middle, height from pitch, eaves at wall height', () => {

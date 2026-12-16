@@ -686,6 +686,7 @@ const de = {
   'ifc.failed': 'IFC-Import fehlgeschlagen: {msg}',
   'help.ifcImport': 'IFC-Modelle importieren',
   'help.ifcImportText': 'Mit „IFC↓“ im Bereich Geschosse öffnest du ein IFC-Modell aus Revit, ArchiCAD, Vectorworks oder Allplan. FORMA baut daraus eigene, bearbeitbare Bauteile: Wände mit Achse, Dicke und Höhe (zu Räumen verbunden), Türen und Fenster als Öffnungen in ihrer Wand, Decken als Umriss mit Dicke, Sattel-, Pult- und Flachdächer über geschlossenen Räumen sowie Stützen und Träger als extrudierte Umrisse. Bauteile mit freier Form (Sparren, Geländer, Möbel) werden übersprungen und gezählt. Bei leerer Zeichnung übernimmt FORMA auch die Geschosse.',
+  'roiguard.wing': 'Anbau',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1376,6 +1377,7 @@ const en: Record<MessageKey, string> = {
   'ifc.failed': 'IFC import failed: {msg}',
   'help.ifcImport': 'Import IFC models',
   'help.ifcImportText': '“IFC↓” in the storeys section opens an IFC model from Revit, ArchiCAD, Vectorworks or Allplan. FORMA rebuilds its own editable elements from it: walls with axis, thickness and height (joined into rooms), doors and windows as openings in their wall, slabs as an outline with a thickness, gable, shed and flat roofs over closed rooms, and columns and beams as extruded outlines. Free-form elements (rafters, railings, furniture) are skipped and counted. In an empty drawing FORMA also takes over the storeys.',
+  'roiguard.wing': 'wing',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

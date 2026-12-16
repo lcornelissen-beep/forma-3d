@@ -37,25 +37,20 @@ export function sideHeights(s: SideProfile): { y0: number; y1: number } {
   return { y0: Math.min(...ys), y1: Math.max(...ys) };
 }
 
-/** Roof over the bounding rectangle of the room (outer wall face plus overhang). */
-export function roofProfile(roof: RoofFeature, wall: WallFeature): SideProfile | null {
-  const g = wallGeometry(wall);
-  if (!g || !wall.closed || !(roof.thickness > 0) || !(roof.overhang >= 0)) return null;
-  const pts = expandChain(g.outer);
-  const xs = pts.map((p) => p.x);
-  const ys = pts.map((p) => p.y);
-  const o = roof.overhang;
-  const minX = Math.min(...xs) - o;
-  const maxX = Math.max(...xs) + o;
-  const minY = Math.min(...ys) - o;
-  const maxY = Math.max(...ys) + o;
+interface PlanRect {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/** Cross section of a roof over a plan rectangle (already including the overhang), swept along the ridge. */
+function rectRoof(roof: RoofFeature, r: PlanRect, alongX: boolean, top: number, o: number): SideProfile | null {
   // ridge along x: the profile spans plan y; ridge along y: it spans plan x
-  const alongX = roof.ridge === 'x';
   const u: Vec2 = alongX ? { x: 0, y: -1 } : { x: 1, y: 0 };
-  const origin: Vec2 = alongX ? { x: minX, y: maxY } : { x: minX, y: minY };
-  const span = alongX ? maxY - minY : maxX - minX;
-  const length = alongX ? maxX - minX : maxY - minY;
-  const top = (wall.elevation ?? 0) + wall.height;
+  const origin: Vec2 = alongX ? { x: r.minX, y: r.maxY } : { x: r.minX, y: r.minY };
+  const span = alongX ? r.maxY - r.minY : r.maxX - r.minX;
+  const length = alongX ? r.maxX - r.minX : r.maxY - r.minY;
   const t = roof.thickness;
   if (roof.kind === 'flat') return { origin, u, length, points: [{ x: 0, y: top }, { x: span, y: top }, { x: span, y: top + t }, { x: 0, y: top + t }] };
   if (!(roof.pitch > 0 && roof.pitch < 80)) return null;
@@ -64,8 +59,8 @@ export function roofProfile(roof: RoofFeature, wall: WallFeature): SideProfile |
   // the underside meets the outer wall face at wall height; the eaves hang lower
   const b = top - o * tan;
   if (roof.kind === 'shed') {
-    const r = span * tan;
-    return { origin, u, length, points: [{ x: 0, y: b }, { x: span, y: b + r }, { x: span, y: b + r + tv }, { x: 0, y: b + tv }] };
+    const rise = span * tan;
+    return { origin, u, length, points: [{ x: 0, y: b }, { x: span, y: b + rise }, { x: span, y: b + rise + tv }, { x: 0, y: b + tv }] };
   }
   const h = (span / 2) * tan;
   return {
@@ -81,6 +76,156 @@ export function roofProfile(roof: RoofFeature, wall: WallFeature): SideProfile |
       { x: 0, y: b + tv },
     ],
   };
+}
+
+export interface RoofPiece {
+  profile: SideProfile;
+  /** gable infill needed at the start / end of the sweep (the end lies on the outside of the building) */
+  ends: [boolean, boolean];
+  /** wing of an L, T or U shaped roof: the side of the main roof it joins */
+  wing?: 'x0' | 'x1' | 'y0' | 'y1';
+  /** plan rectangle of the piece without overhang (wings: up to the main ridge) */
+  rect: PlanRect;
+}
+
+/** Axis-parallel outline (L, T, U …) split into the main rectangle (widest span) and rectangular wings. */
+export function orthoSplit(pts: Vec2[]): { main: PlanRect; wings: { r: PlanRect; side: 'x0' | 'x1' | 'y0' | 'y1' }[] } | null {
+  const n = pts.length;
+  if (n < 4) return null;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    if (Math.abs(a.x - b.x) > 1e-6 && Math.abs(a.y - b.y) > 1e-6) return null;
+  }
+  const uniq = (v: number[]) => [...new Set(v.map((x) => Math.round(x * 1e6) / 1e6))].sort((p, q) => p - q);
+  const xs = uniq(pts.map((p) => p.x));
+  const ys = uniq(pts.map((p) => p.y));
+  if (xs.length > 12 || ys.length > 12) return null;
+  const inside = (x: number, y: number) => {
+    let c = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const a = pts[i];
+      const b = pts[j];
+      if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  const I = xs.length - 1;
+  const J = ys.length - 1;
+  const cell: boolean[][] = [];
+  for (let i = 0; i < I; i++) {
+    cell.push([]);
+    for (let j = 0; j < J; j++) cell[i].push(inside((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2));
+  }
+  const full = (i0: number, i1: number, j0: number, j1: number) => {
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (!cell[i][j]) return false;
+    return true;
+  };
+  // the main rectangle: widest span (shorter side), then the largest area
+  let best: { i0: number; i1: number; j0: number; j1: number; span: number; area: number } | null = null;
+  for (let i0 = 0; i0 < I; i0++)
+    for (let i1 = i0; i1 < I; i1++)
+      for (let j0 = 0; j0 < J; j0++)
+        for (let j1 = j0; j1 < J; j1++) {
+          if (!full(i0, i1, j0, j1)) continue;
+          const w = xs[i1 + 1] - xs[i0];
+          const h = ys[j1 + 1] - ys[j0];
+          const span = Math.min(w, h);
+          const area = w * h;
+          if (!best || span > best.span + 1e-6 || (Math.abs(span - best.span) < 1e-6 && area > best.area)) best = { i0, i1, j0, j1, span, area };
+        }
+  if (!best) return null;
+  const main: PlanRect = { minX: xs[best.i0], maxX: xs[best.i1 + 1], minY: ys[best.j0], maxY: ys[best.j1 + 1] };
+  const inMain = (i: number, j: number) => i >= best!.i0 && i <= best!.i1 && j >= best!.j0 && j <= best!.j1;
+  const seen = new Set<string>();
+  const wings: { r: PlanRect; side: 'x0' | 'x1' | 'y0' | 'y1' }[] = [];
+  for (let i = 0; i < I; i++)
+    for (let j = 0; j < J; j++) {
+      if (!cell[i][j] || inMain(i, j) || seen.has(`${i},${j}`)) continue;
+      // connected leftover cells form one wing; it has to be a rectangle
+      const stack = [[i, j]];
+      const comp: number[][] = [];
+      seen.add(`${i},${j}`);
+      while (stack.length) {
+        const [a, b] = stack.pop()!;
+        comp.push([a, b]);
+        for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const p = a + da;
+          const q = b + db;
+          if (p < 0 || q < 0 || p >= I || q >= J || !cell[p][q] || inMain(p, q) || seen.has(`${p},${q}`)) continue;
+          seen.add(`${p},${q}`);
+          stack.push([p, q]);
+        }
+      }
+      const i0 = Math.min(...comp.map((c) => c[0]));
+      const i1 = Math.max(...comp.map((c) => c[0]));
+      const j0 = Math.min(...comp.map((c) => c[1]));
+      const j1 = Math.max(...comp.map((c) => c[1]));
+      if (comp.length !== (i1 - i0 + 1) * (j1 - j0 + 1)) return null;
+      const r: PlanRect = { minX: xs[i0], maxX: xs[i1 + 1], minY: ys[j0], maxY: ys[j1 + 1] };
+      const eq = (p: number, q: number) => Math.abs(p - q) < 1e-6;
+      const overlapX = r.minX >= main.minX - 1e-6 && r.maxX <= main.maxX + 1e-6;
+      const overlapY = r.minY >= main.minY - 1e-6 && r.maxY <= main.maxY + 1e-6;
+      const side = eq(r.maxX, main.minX) && overlapY ? 'x0' : eq(r.minX, main.maxX) && overlapY ? 'x1' : eq(r.maxY, main.minY) && overlapX ? 'y0' : eq(r.minY, main.maxY) && overlapX ? 'y1' : null;
+      if (!side) return null;
+      wings.push({ r, side });
+    }
+  return { main, wings };
+}
+
+/**
+ * Roof pieces over a closed room. A rectangular room gets one piece over its bounding box; an L, T or
+ * U shaped room (gable or flat roof) gets the main roof over its widest part and one wing per arm whose
+ * ridge runs into the main roof up to its middle, so that the roofs meet in valleys.
+ */
+export function roofPieces(roof: RoofFeature, wall: WallFeature): RoofPiece[] | null {
+  const g = wallGeometry(wall);
+  if (!g || !wall.closed || !(roof.thickness > 0) || !(roof.overhang >= 0)) return null;
+  const pts = expandChain(g.outer);
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const o = roof.overhang;
+  const top = (wall.elevation ?? 0) + wall.height;
+  const box: PlanRect = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  const grow = (r: PlanRect, sides: ('x0' | 'x1' | 'y0' | 'y1')[]): PlanRect => ({
+    minX: r.minX - (sides.includes('x0') ? o : 0),
+    maxX: r.maxX + (sides.includes('x1') ? o : 0),
+    minY: r.minY - (sides.includes('y0') ? o : 0),
+    maxY: r.maxY + (sides.includes('y1') ? o : 0),
+  });
+  const all = ['x0', 'x1', 'y0', 'y1'] as const;
+  const split = roof.kind === 'shed' ? null : orthoSplit(pts);
+  if (!split || !split.wings.length) {
+    const p = rectRoof(roof, grow(box, [...all]), roof.ridge === 'x', top, o);
+    return p && [{ profile: p, ends: [true, true], rect: box }];
+  }
+  const out: RoofPiece[] = [];
+  const main = rectRoof(roof, grow(split.main, [...all]), roof.ridge === 'x', top, o);
+  if (!main) return null;
+  out.push({ profile: main, ends: [true, true], rect: split.main });
+  const mx = (split.main.minX + split.main.maxX) / 2;
+  const my = (split.main.minY + split.main.maxY) / 2;
+  for (const w of split.wings) {
+    // reach into the main roof up to its middle line, overhang on the three outer sides
+    const r: PlanRect = { ...w.r };
+    if (w.side === 'x0') r.maxX = mx;
+    if (w.side === 'x1') r.minX = mx;
+    if (w.side === 'y0') r.maxY = my;
+    if (w.side === 'y1') r.minY = my;
+    const outer = all.filter((s) => s !== ({ x0: 'x1', x1: 'x0', y0: 'y1', y1: 'y0' } as const)[w.side]);
+    const alongX = w.side === 'x0' || w.side === 'x1';
+    const p = rectRoof(roof, grow(r, outer), alongX, top, o);
+    if (!p) return null;
+    // sweeps run from min to max along the ridge; the outer gable is at the far end from the main roof
+    const atStart = w.side === 'x0' || w.side === 'y0';
+    out.push({ profile: p, ends: [atStart, !atStart], wing: w.side, rect: r });
+  }
+  return out;
+}
+
+/** Main roof piece (the whole roof for a rectangular room). */
+export function roofProfile(roof: RoofFeature, wall: WallFeature): SideProfile | null {
+  return roofPieces(roof, wall)?.[0]?.profile ?? null;
 }
 
 /** Run length of a stair: one tread less than risers (the last step is the upper floor). */
@@ -140,33 +285,34 @@ export function defaultStair(height: number): { steps: number; going: number } {
  * strip on the high side. They close the room up to the roof underside; same thickness as the wall.
  */
 export function roofInfills(roof: RoofFeature, wall: WallFeature): SideProfile[] {
-  const main = roofProfile(roof, wall);
-  if (!main || roof.kind === 'flat') return [];
+  const pieces = roofPieces(roof, wall);
+  if (!pieces || roof.kind === 'flat') return [];
   const o = roof.overhang;
   const tw = wall.thickness;
-  const span = Math.max(...main.points.map((p) => p.x));
   const top = (wall.elevation ?? 0) + wall.height;
   const tan = Math.tan((roof.pitch * Math.PI) / 180);
-  const under = (x: number) => (roof.kind === 'gable' ? top + (Math.min(x, span - x) - o) * tan : top + (x - o) * tan);
-  const w = sideW(main.u);
-  const shift = (d: number): Vec2 => ({ x: main.origin.x + w.x * d, y: main.origin.y + w.y * d });
-  const a = o;
-  const b = span - o;
-  const end: Vec2[] =
-    roof.kind === 'gable'
-      ? [{ x: a, y: top }, { x: b, y: top }, { x: span / 2, y: under(span / 2) }]
-      : [{ x: a, y: top }, { x: b, y: top }, { x: b, y: under(b) }];
-  const out: SideProfile[] = [
-    { origin: shift(o), u: main.u, length: tw, points: end },
-    { origin: shift(main.length - o - tw), u: main.u, length: tw, points: end },
-  ];
-  if (roof.kind === 'shed') {
-    out.push({
-      origin: shift(o + tw),
-      u: main.u,
-      length: main.length - 2 * o - 2 * tw,
-      points: [{ x: b - tw, y: top }, { x: b, y: top }, { x: b, y: under(b) }, { x: b - tw, y: under(b - tw) }],
-    });
+  const out: SideProfile[] = [];
+  for (const { profile: main, ends } of pieces) {
+    const span = Math.max(...main.points.map((p) => p.x));
+    const under = (x: number) => (roof.kind === 'gable' ? top + (Math.min(x, span - x) - o) * tan : top + (x - o) * tan);
+    const w = sideW(main.u);
+    const shift = (d: number): Vec2 => ({ x: main.origin.x + w.x * d, y: main.origin.y + w.y * d });
+    const a = o;
+    const b = span - o;
+    const end: Vec2[] =
+      roof.kind === 'gable'
+        ? [{ x: a, y: top }, { x: b, y: top }, { x: span / 2, y: under(span / 2) }]
+        : [{ x: a, y: top }, { x: b, y: top }, { x: b, y: under(b) }];
+    if (ends[0]) out.push({ origin: shift(o), u: main.u, length: tw, points: end });
+    if (ends[1]) out.push({ origin: shift(main.length - o - tw), u: main.u, length: tw, points: end });
+    if (roof.kind === 'shed') {
+      out.push({
+        origin: shift(o + tw),
+        u: main.u,
+        length: main.length - 2 * o - 2 * tw,
+        points: [{ x: b - tw, y: top }, { x: b, y: top }, { x: b, y: under(b) }, { x: b - tw, y: under(b - tw) }],
+      });
+    }
   }
   return out.filter((p) => p.length > 1e-6);
 }
