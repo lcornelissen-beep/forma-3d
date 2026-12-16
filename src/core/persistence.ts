@@ -1,4 +1,4 @@
-import type { Feature, FormaDocument } from './model';
+import type { Feature, FormaDocument, Part } from './model';
 
 export const AUTOSAVE_KEY = 'forma.autosave.v1';
 
@@ -133,5 +133,25 @@ export function deserialize(text: string): FormaDocument {
       throw new Error('error.file.corrupt');
     if (storeys.length) doc.storeys = storeys;
   }
+  const v3 = (a: unknown) => Array.isArray(a) && a.length === 3 && a.every(isNum);
+  const views = o.views;
+  if (views !== undefined) {
+    if (!(Array.isArray(views) && views.every((v) => !!v && typeof v.id === 'string' && typeof v.name === 'string' && v3(v.pos) && v3(v.target)))) throw new Error('error.file.corrupt');
+    if (views.length) doc.views = views;
+  }
+  const parts = o.parts;
+  if (parts !== undefined) {
+    const ok = (p: Part) =>
+      !!p && typeof p.id === 'string' && typeof p.name === 'string' && Array.isArray(p.bodies) && p.bodies.every((b) => typeof b === 'string') &&
+      (p.qty === undefined || isNum(p.qty)) && (p.move === undefined || v3(p.move)) && (p.turn === undefined || v3(p.turn));
+    if (!(Array.isArray(parts) && parts.every(ok))) throw new Error('error.file.corrupt');
+    if (parts.length) doc.parts = parts;
+  }
+  const ids = new Set(o.features.map((f) => f.id));
+  if (Array.isArray(o.suppressed)) {
+    const sup = o.suppressed.filter((id): id is string => typeof id === 'string' && ids.has(id));
+    if (sup.length) doc.suppressed = sup;
+  }
+  if (isNum(o.rollback) && Number.isInteger(o.rollback) && o.rollback >= 0 && o.rollback < o.features.length) doc.rollback = o.rollback;
   return doc;
 }

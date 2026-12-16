@@ -53,6 +53,24 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .history li.selected { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .history-item { display: flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; padding: 7px var(--space-2); cursor: pointer; text-align: left; border-radius: var(--radius-s); min-width: 0; }
 .history-item:hover { background: var(--surface-hover); }
+.history li.off .history-item { opacity: 0.5; }
+.history li.off .history-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.history li.rolled .history-name { text-decoration: none; font-style: italic; }
+.history li.drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+/* row actions float over the right end of the row, so the name keeps its full width */
+.history li { position: relative; grid-template-columns: 1fr; }
+.history-actions { position: absolute; right: 0; top: 0; display: flex; gap: 2px; background: var(--surface-solid); border-radius: var(--radius-s); opacity: 0; pointer-events: none; }
+.history li.selected .history-actions { background: color-mix(in srgb, var(--accent) 18%, var(--surface-solid)); }
+.history li:hover .history-actions, .history li:has(:focus-visible) .history-actions { opacity: 1; pointer-events: auto; }
+.history li.suppressed .history-actions { opacity: 1; pointer-events: auto; }
+.history li.suppressed .history-actions .icon-btn:not(.on) { visibility: hidden; }
+.history li.suppressed:hover .history-actions .icon-btn { visibility: visible; }
+.history li .icon-btn.ghost.on { opacity: 1; color: var(--accent); }
+.rollback-bar { display: block !important; }
+/* 24 px tall hit area (WCAG 2.5.8) with a thin line in the middle */
+.rollback-bar button { display: block; width: 100%; height: 24px; border: 0; border-radius: var(--radius-s); cursor: ns-resize; padding: 0; background: linear-gradient(transparent 10px, color-mix(in srgb, var(--accent) 35%, transparent) 10px, color-mix(in srgb, var(--accent) 35%, transparent) 14px, transparent 14px); }
+.rollback-bar button:hover, .rollback-bar.active button { background: linear-gradient(transparent 10px, var(--accent) 10px, var(--accent) 14px, transparent 14px); }
+.rollback-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .history-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .history-summary { flex-shrink: 0; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--text-xs); }
 .history-warn { color: var(--warning); display: grid; }

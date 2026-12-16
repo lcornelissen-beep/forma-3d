@@ -793,6 +793,21 @@ const de = {
   'cad.tooLarge': "{name} ist größer als 25 MB. Bitte vereinfachen oder in Teile aufteilen.",
   'help.cadImport': "STEP und STL importieren",
   'help.cadImportText': "Teile aus SolidWorks, Inventor, Fusion, Creo, CATIA oder von Zulieferern liest du als STEP (.step, .stp) oder STL ein: Datei öffnen oder Befehl „STEP/STL importieren“. Das Teil erscheint als Körper an seiner Originalposition (Millimeter, Z nach oben). Du kannst darauf skizzieren, bohren, Kanten verrunden, es mit anderen Körpern kombinieren und wieder als STEP oder STL ausgeben. Die Datei bleibt im Modell gespeichert. STL-Netze bis 40.000 Dreiecke werden zu einem Volumenkörper vernäht.",
+  'tree.suppress': "Unterdrücken (vorübergehend ausschalten)",
+  'tree.unsuppress': "Wieder einschalten",
+  'tree.suppressed': "{n} Schritt(e) unterdrückt. Was darauf aufbaut, ist mit ausgeschaltet.",
+  'tree.unsuppressed': "{n} Schritt(e) wieder eingeschaltet.",
+  'tree.moveRefused': "Geht nicht: Ein Schritt kann nicht vor dem stehen, auf dem er aufbaut.",
+  'tree.rollback': "Rückrollleiste: nach oben ziehen, um einen früheren Stand zu sehen; neue Schritte kommen an diese Stelle",
+  'tree.rollbackValue': "nach Schritt {n} von {total}",
+  'tree.reason.rolled': "Unter der Rückrollleiste: wird gerade nicht gebaut",
+  'tree.reason.suppressed': "Unterdrückt",
+  'tree.reason.child': "Baut auf einem unterdrückten Schritt auf",
+  'cmd.suppress': "Auswahl unterdrücken / einschalten",
+  'cmd.rollbackHere': "Bis hierher zurückrollen",
+  'cmd.rollForward': "Rückrollleiste ans Ende",
+  'help.tree': "Zeitleiste: zurückrollen, unterdrücken, umsortieren",
+  'help.treeText': "Die Zeitleiste ist der Konstruktionsbaum. Die blaue Rückrollleiste unter dem letzten Schritt kannst du nach oben ziehen (oder mit den Pfeiltasten bewegen): Das Modell zeigt dann den Stand an dieser Stelle, und neue Schritte werden dort eingefügt. Das Auge an einem Schritt unterdrückt ihn vorübergehend; alles, was darauf aufbaut, ist dann mit ausgeschaltet. Schritte verschiebst du per Ziehen oder mit Alt+Pfeil hoch/runter. Ein Schritt kann nie vor dem stehen, auf dem er aufbaut.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1590,6 +1605,21 @@ const en: Record<MessageKey, string> = {
   'cad.tooLarge': "{name} is larger than 25 MB. Please simplify it or split it into parts.",
   'help.cadImport': "Import STEP and STL",
   'help.cadImportText': "Read parts from SolidWorks, Inventor, Fusion, Creo, CATIA or suppliers as STEP (.step, .stp) or STL: open the file or use “Import STEP/STL”. The part appears as a body at its original position (millimetres, Z up). You can sketch on it, drill, fillet edges, combine it with other bodies and export it again as STEP or STL. The file stays stored in the model. STL meshes up to 40,000 triangles are sewn into a solid.",
+  'tree.suppress': "Suppress (switch off for now)",
+  'tree.unsuppress': "Switch on again",
+  'tree.suppressed': "{n} step(s) suppressed. Everything built on them is off too.",
+  'tree.unsuppressed': "{n} step(s) switched on again.",
+  'tree.moveRefused': "Not possible: a step cannot come before the step it is built on.",
+  'tree.rollback': "Rollback bar: drag it up to see an earlier state; new steps are inserted here",
+  'tree.rollbackValue': "after step {n} of {total}",
+  'tree.reason.rolled': "Below the rollback bar: not built right now",
+  'tree.reason.suppressed': "Suppressed",
+  'tree.reason.child': "Built on a suppressed step",
+  'cmd.suppress': "Suppress / unsuppress selection",
+  'cmd.rollbackHere': "Roll back to here",
+  'cmd.rollForward': "Rollback bar to the end",
+  'help.tree': "Timeline: roll back, suppress, reorder",
+  'help.treeText': "The timeline is the feature tree. Drag the blue rollback bar below the last step upwards (or move it with the arrow keys): the model shows the state at that point, and new steps are inserted there. The eye on a step suppresses it for now; everything built on it is switched off too. Move steps by dragging or with Alt+Arrow up/down. A step can never come before the step it is built on.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

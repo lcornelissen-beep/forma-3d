@@ -4,13 +4,13 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
-import { type Part, DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
+import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
@@ -1529,6 +1529,61 @@ function StartCard() {
   );
 }
 
+/**
+ * Rollback bar (as in SolidWorks): drag it up to see and edit the model as it was at that step; new steps
+ * are inserted there. Arrow keys move it, End puts it back under the last step.
+ */
+function RollbackBar({ listRef }: { listRef: React.RefObject<HTMLOListElement | null> }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const n = doc.features.length;
+  const at = doc.rollback ?? n;
+  const indexAt = (y: number) => {
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('li[data-fi]') ?? [])];
+    let i = 0;
+    for (const r of rows) {
+      const b = r.getBoundingClientRect();
+      if (y > b.top + b.height / 2) i = Number(r.dataset.fi) + 1;
+    }
+    return i;
+  };
+  return (
+    <li className={`rollback-bar ${doc.rollback !== undefined ? 'active' : ''}`} aria-hidden={false}>
+      <button
+        role="slider"
+        aria-label={t('tree.rollback')}
+        aria-valuemin={0}
+        aria-valuemax={n}
+        aria-valuenow={at}
+        aria-valuetext={t('tree.rollbackValue', { n: at, total: n })}
+        title={t('tree.rollback')}
+        data-testid="rollback-bar"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const move = (ev: PointerEvent) => {
+            const i = indexAt(ev.clientY);
+            if (i !== (getState().doc.rollback ?? getState().doc.features.length)) setRollback(i >= n ? null : i);
+          };
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        }}
+        onKeyDown={(e) => {
+          const next = e.key === 'ArrowUp' ? at - 1 : e.key === 'ArrowDown' ? at + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n : null;
+          if (next === null) return;
+          e.preventDefault();
+          setRollback(next >= n ? null : Math.max(0, next));
+          // the bar moves to another place in the list (new element): keep the keyboard on it
+          requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="rollback-bar"]')?.focus());
+        }}
+      />
+    </li>
+  );
+}
+
 export function HistoryPanel() {
   const t = useT();
   const workspace = useStore((s) => s.workspace);
@@ -1541,13 +1596,16 @@ export function HistoryPanel() {
     () => new Map([...rebuild(doc).errors.map((e) => [e.featureId, e.code] as const), ...Object.entries(kernelErrors)]),
     [doc, kernelErrors],
   );
+  const listRef = useRef<HTMLOListElement>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null);
   return (
     <aside className="panel left floating" data-testid="history">
       <h2>{t('history.title')}</h2>
       {!doc.features.length && <StartCard />}
-      <ol className="history">
-        {doc.features.map((f) => {
+      <ol className="history" ref={listRef}>
+        {doc.features.map((f, fi) => {
           const err = errors.get(f.id);
+          const off = inactiveReason(doc, f.id);
           const fmt = (v: number) => formatLength(v, unit, lang);
           const elevOf = (id: string) => {
             const sk = findFeature(doc, id);
@@ -1593,20 +1651,67 @@ export function HistoryPanel() {
                                           : fmt(f.distance);
           const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
-            <li key={f.id} className={`${selection.includes(f.id) ? 'selected' : ''} ${err ? 'has-error' : ''}`}>
-              <button className="history-item" onClick={(e) => select(f.id, e.shiftKey)} title={err ? t(`error.${err}`) : undefined}>
+            <Fragment key={f.id}>
+            {doc.rollback === fi && <RollbackBar listRef={listRef} />}
+            <li
+              data-fi={fi}
+              className={`${selection.includes(f.id) ? 'selected' : ''} ${err && !off ? 'has-error' : ''} ${off ? `off ${off}` : ''} ${dropAt === fi ? 'drop-target' : ''}`}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/x-forma-feature', f.id);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes('text/x-forma-feature')) return;
+                e.preventDefault();
+                setDropAt(fi);
+              }}
+              onDragLeave={() => setDropAt((v) => (v === fi ? null : v))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDropAt(null);
+                const id = e.dataTransfer.getData('text/x-forma-feature');
+                const from = doc.features.findIndex((x) => x.id === id);
+                if (id && from >= 0 && id !== f.id) reorderFeature(id, fi);
+              }}
+            >
+              <button
+                className="history-item"
+                onClick={(e) => select(f.id, e.shiftKey)}
+                onKeyDown={(e) => {
+                  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                  e.preventDefault();
+                  reorderFeature(f.id, fi + (e.key === 'ArrowUp' ? -1 : 1));
+                }}
+                title={off ? t(`tree.reason.${off}`) : err ? t(`error.${err}`) : undefined}
+                data-testid={`feature-${fi}`}
+              >
                 <FIcon />
                 <span className="history-name">{f.name}</span>
                 <span className="history-summary">{summary}</span>
                 {err && <span className="history-warn"><Icon.warn /></span>}
               </button>
-              <button className="icon-btn ghost" onClick={() => deleteFeature(f.id)} title={t('history.delete')} aria-label={t('history.delete')}>
-                <Icon.trash />
-              </button>
-              {err && <p className="history-error">{t(`error.${err}`)}</p>}
+              <span className="history-actions">
+                <button
+                  className={`icon-btn ghost ${off === 'suppressed' ? 'on' : ''}`}
+                  onClick={() => toggleSuppress([f.id])}
+                  title={t(off === 'suppressed' ? 'tree.unsuppress' : 'tree.suppress')}
+                  aria-label={t(off === 'suppressed' ? 'tree.unsuppress' : 'tree.suppress')}
+                  aria-pressed={off === 'suppressed'}
+                  data-testid={`suppress-${fi}`}
+                >
+                  {off === 'suppressed' ? <Icon.eyeOff /> : <Icon.eye />}
+                </button>
+                <button className="icon-btn ghost" onClick={() => deleteFeature(f.id)} title={t('history.delete')} aria-label={t('history.delete')}>
+                  <Icon.trash />
+                </button>
+              </span>
+              {err && !off && <p className="history-error">{t(`error.${err}`)}</p>}
             </li>
+            </Fragment>
           );
         })}
+        {doc.features.length > 0 && doc.rollback === undefined && <RollbackBar listRef={listRef} />}
       </ol>
       {workspace === 'arch' && <StoreysSection />}
       {workspace === 'arch' && <RoiguardSection />}

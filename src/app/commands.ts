@@ -531,6 +531,18 @@ export const commands: Command[] = [
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
   { id: 'tool.stair', title: 'cmd.stair', keywords: 'treppe stair stairs stufen steps aufgang', shortcut: 'T', run: () => store.setTool('stair') },
   { id: 'importCad', title: 'cmd.importCad', keywords: 'step stp stl import einlesen laden öffnen solidworks inventor fusion creo catia nx zulieferer bauteil cad modell 3d datei', run: importCadDialog },
+  {
+    id: 'suppress', title: 'cmd.suppress', keywords: 'unterdrücken ausschalten deaktivieren suppress disable feature schritt aus ein',
+    run: () => store.toggleSuppress(store.getState().selection),
+  },
+  {
+    id: 'rollbackHere', title: 'cmd.rollbackHere', keywords: 'zurückrollen rollback zeitleiste baum feature tree früherer stand einfügen',
+    run: () => {
+      const id = store.getState().selection[0];
+      if (id) store.rollbackAfter(id);
+    },
+  },
+  { id: 'rollForward', title: 'cmd.rollForward', keywords: 'vorrollen rollback ende zeitleiste alles zeigen roll forward', run: () => store.setRollback(null) },
   { id: 'importDxf', title: 'cmd.importDxf', keywords: 'import dxf dwg autocad grundriss einlesen laden 2d plan', run: openFileDialog },
   {
     id: 'exportImage', title: 'cmd.exportImage', keywords: 'bild image png rendering foto screenshot export visualisierung',

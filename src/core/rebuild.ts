@@ -1,6 +1,6 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
+import { activeFeatures, elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -133,7 +133,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   const bodies = new Map<string, SolidShape>();
   const walls = new Map<string, WallFeature>();
 
-  for (const f of doc.features) {
+  for (const f of activeFeatures(doc)) {
     if (f.type === 'boolean') {
       const target = res.solids.find((x) => x.id === f.target);
       const tool = res.solids.find((x) => x.id === f.tool);

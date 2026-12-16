@@ -429,6 +429,10 @@ export interface FormaDocument {
   views?: SavedView[];
   /** assembly: named parts made of bodies (bill of materials, exploded view) */
   parts?: Part[];
+  /** suppressed features (and everything built on them) are skipped by the rebuild, like in SolidWorks */
+  suppressed?: string[];
+  /** rollback bar: only features before this index are built; new features are inserted here */
+  rollback?: number;
 }
 
 export interface Storey {
@@ -524,6 +528,97 @@ export function newId(prefix: string): string {
   counter++;
   const rnd = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now().toString(36)}${counter.toString(36)}${rnd}`;
+}
+
+/** Ids of the features this one is built on (profile, tool, path, wall, host face). */
+export function featureRefs(f: Feature): string[] {
+  const o = f as unknown as Record<string, unknown>;
+  const refs = ['target', 'tool', 'path'].map((k) => o[k]).filter((v): v is string => typeof v === 'string');
+  const host = (o.face as { host?: unknown } | undefined)?.host;
+  if (typeof host === 'string') refs.push(host);
+  return refs;
+}
+
+/**
+ * Features the rebuild uses: those above the rollback bar, minus suppressed ones and everything that
+ * depends on them (children of a suppressed feature are suppressed too).
+ */
+export function activeFeatures(doc: FormaDocument): Feature[] {
+  const limit = doc.rollback ?? doc.features.length;
+  const sup = new Set(doc.suppressed ?? []);
+  const off = new Set<string>();
+  const out: Feature[] = [];
+  doc.features.forEach((f, i) => {
+    if (i >= limit || sup.has(f.id) || featureRefs(f).some((r) => off.has(r))) off.add(f.id);
+    else out.push(f);
+  });
+  return out;
+}
+
+/** Why a feature is not built right now: rolled back, suppressed itself, or built on a suppressed one. */
+export function inactiveReason(doc: FormaDocument, id: string): 'rolled' | 'suppressed' | 'child' | null {
+  const i = doc.features.findIndex((f) => f.id === id);
+  if (i < 0) return null;
+  if (doc.rollback !== undefined && i >= doc.rollback) return 'rolled';
+  if (doc.suppressed?.includes(id)) return 'suppressed';
+  return activeFeatures(doc).some((f) => f.id === id) ? null : 'child';
+}
+
+/**
+ * Moves a feature to a new place in the history. Refused (null) when it would come before something it
+ * is built on, or after something built on it.
+ */
+export function moveFeature(doc: FormaDocument, id: string, to: number): FormaDocument | null {
+  const from = doc.features.findIndex((f) => f.id === id);
+  if (from < 0) return null;
+  const feats = doc.features.filter((f) => f.id !== id);
+  const at = Math.max(0, Math.min(to, feats.length));
+  const f = doc.features[from];
+  feats.splice(at, 0, f);
+  const pos = new Map(feats.map((x, i) => [x.id, i]));
+  if (featureRefs(f).some((r) => (pos.get(r) ?? -1) > at)) return null;
+  if (feats.some((x, i) => i < at && featureRefs(x).includes(id))) return null;
+  if (at === from) return null;
+  let rollback = doc.rollback;
+  if (rollback !== undefined) {
+    // keep the bar under the same features
+    if (from < rollback && at >= rollback) rollback--;
+    else if (from >= rollback && at < rollback) rollback++;
+  }
+  return { ...doc, features: feats, ...(rollback !== undefined ? { rollback } : {}) };
+}
+
+/**
+ * Keeps the rollback bar and the suppressed list consistent after a model change: new features land
+ * right above the bar (as in SolidWorks), deleted ones leave both lists.
+ */
+export function normalizeHistory(prev: FormaDocument, next: FormaDocument): FormaDocument {
+  let doc = next;
+  const ids = new Set(doc.features.map((f) => f.id));
+  if (doc.suppressed?.some((id) => !ids.has(id))) {
+    const sup = doc.suppressed.filter((id) => ids.has(id));
+    doc = { ...doc, suppressed: sup.length ? sup : undefined };
+    if (!sup.length) delete doc.suppressed;
+  }
+  if (doc.rollback === undefined || doc.rollback !== prev.rollback || prev.rollback === undefined) {
+    if (doc.rollback !== undefined && doc.rollback >= doc.features.length) {
+      doc = { ...doc };
+      delete doc.rollback;
+    }
+    return doc;
+  }
+  const before = new Set(prev.features.map((f) => f.id));
+  const below = new Set(prev.features.slice(prev.rollback).map((f) => f.id));
+  const added = doc.features.filter((f) => !before.has(f.id));
+  let feats = doc.features.filter((f) => before.has(f.id));
+  const firstBelow = feats.findIndex((f) => below.has(f.id));
+  if (firstBelow < 0) {
+    doc = { ...doc, features: [...feats, ...added] };
+    delete doc.rollback;
+    return doc;
+  }
+  feats = [...feats.slice(0, firstBelow), ...added, ...feats.slice(firstBelow)];
+  return { ...doc, features: feats, rollback: firstBelow + added.length };
 }
 
 export function findFeature(doc: FormaDocument, id: string): Feature | undefined {

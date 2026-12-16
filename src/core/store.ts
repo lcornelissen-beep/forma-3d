@@ -5,7 +5,7 @@ import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature } from './model';
 import { dist, endTangent, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -244,6 +244,7 @@ function autosave(doc: FormaDocument) {
 
 /** Every model change goes through here: one undo step per commit. */
 export function commit(doc: FormaDocument, extra: Partial<AppState> = {}) {
+  doc = normalizeHistory(state.doc, doc);
   const past = [...state.past, state.doc].slice(-HISTORY_LIMIT);
   const validIds = new Set(doc.features.map((f) => f.id));
   setState({ doc, past, future: [], selection: state.selection.filter((id) => validIds.has(id)), ...extra });
@@ -1023,6 +1024,48 @@ export function addImport(f: Omit<ImportFeature, 'id' | 'name' | 'type'>): strin
   if (state.workspace !== 'model') setWorkspace('model');
   commit({ ...state.doc, features: [...state.doc.features, imp] }, { selection: [imp.id], tool: 'select', draft: null });
   return imp.id;
+}
+
+/** Rollback bar: build only the features before `index` (null = everything). */
+export function setRollback(index: number | null) {
+  const doc = { ...state.doc };
+  if (index === null || index >= doc.features.length) delete doc.rollback;
+  else doc.rollback = Math.max(0, index);
+  if (doc.rollback === state.doc.rollback) return;
+  commit(doc);
+}
+
+/** Rollback bar right after this feature. */
+export function rollbackAfter(id: string) {
+  const i = state.doc.features.findIndex((f) => f.id === id);
+  if (i >= 0) setRollback(i + 1);
+}
+
+/** Suppress or unsuppress features (their children follow). */
+export function toggleSuppress(ids: string[]) {
+  const ids2 = ids.filter((id) => state.doc.features.some((f) => f.id === id));
+  if (!ids2.length) return;
+  const cur = new Set(state.doc.suppressed ?? []);
+  const on = !ids2.every((id) => cur.has(id));
+  for (const id of ids2) {
+    if (on) cur.add(id);
+    else cur.delete(id);
+  }
+  const doc: FormaDocument = { ...state.doc, suppressed: [...cur] };
+  if (!cur.size) delete doc.suppressed;
+  commit(doc);
+  toast(t(on ? 'tree.suppressed' : 'tree.unsuppressed', { n: ids2.length }));
+}
+
+/** Move a feature in the history to `to` (index among the others); refused if it breaks a dependency. */
+export function reorderFeature(id: string, to: number): boolean {
+  const doc = moveFeature(state.doc, id, to);
+  if (!doc) {
+    toast(t('tree.moveRefused'), 'error');
+    return false;
+  }
+  commit(doc, { selection: [id] });
+  return true;
 }
 
 /** Turns automatic floor slab + ceiling for closed wall loops on or off. */
