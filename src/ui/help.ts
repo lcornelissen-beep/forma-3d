@@ -59,6 +59,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'moveFace', cat: 'cad', title: 'help.moveFace.title', text: 'help.moveFace.body', command: 'pick.face' },
   { id: 'upTo', cat: 'cad', title: 'help.upTo.title', text: 'help.upTo.body', command: 'tool.pushpull' },
   { id: 'collisions', cat: 'cad', title: 'help.collisions.title', text: 'help.collisions.body', command: 'collisions' },
+  { id: 'stdParts', cat: 'cad', title: 'help.stdParts.title', text: 'help.stdParts.body', command: 'stdParts' },
   { id: 'variableFillet', cat: 'cad', title: 'help.variableFillet.title', text: 'help.variableFillet.body', command: 'fillet' },
   { id: 'pickFilter', cat: 'basics', title: 'help.pickFilter.title', text: 'help.pickFilter.body', command: 'pick.edge' },
   { id: 'navigate', cat: 'basics', title: 'help.navigate.title', text: 'help.navigate.body', command: 'nav.forma' },

@@ -131,9 +131,10 @@ export function parseDims(input: string, defaultUnit: LengthUnit = 'm'): number[
 export function formatLength(meters: number, unit: LengthUnit = 'm', lang = 'de'): string {
   const digits = unit === 'm' ? 2 : unit === 'cm' ? 1 : 0;
   const v = meters / FACTOR[unit];
+  // millimetres: whole numbers stay whole, small parts keep up to two decimals (5,3 mm, not 5 mm)
   const nf = new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', {
     minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    maximumFractionDigits: unit === 'mm' ? 2 : digits,
   });
   return `${nf.format(Object.is(v, -0) ? 0 : v)} ${unit}`;
 }

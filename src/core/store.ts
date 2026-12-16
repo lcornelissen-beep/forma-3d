@@ -5,6 +5,7 @@ import { constraintValid, solveSketch, type SketchConstraint } from './constrain
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { fixFor } from './fixes';
+import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
@@ -144,6 +145,8 @@ export interface AppState {
   explode: number;
   /** bill of materials shown in its dialog */
   bom: BomRow[] | null;
+  /** standard parts dialog open */
+  stdParts: boolean;
   /** result of the last collision check: overlapping body pairs (null = not checked) */
   collisions: { a: string; b: string; volume: number }[] | null;
   /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
@@ -245,6 +248,7 @@ export function createInitialState(): AppState {
     explode: 0,
     bom: null,
     collisions: null,
+    stdParts: false,
     assistantOpen: false,
     panelsHidden: false,
     undoListOpen: false,
@@ -1557,6 +1561,25 @@ export function addPart(): string | null {
   const n = (doc.parts ?? []).length + 1;
   const part: Part = { id: newId('part'), name: t('parts.newName', { n }), bodies };
   commit({ ...doc, parts: [...parts, part] });
+  return part.id;
+}
+
+/** Inserts a standard part (screw, nut, washer) next to the model as its own assembly part. */
+export function addStandardPart(kind: StdKind, size: string, lengthMm: number): string | null {
+  const doc = state.doc;
+  const z = STD_SIZES[size];
+  if (!z) return null;
+  const solids = rebuild(doc).solids;
+  const xs = solids.flatMap((s) => s.outline.map((p) => p.x));
+  const ys = solids.flatMap((s) => s.outline.map((p) => p.y));
+  const gap = Math.max(z.s, z.d2, z.dk) / 1000;
+  const at = xs.length ? { x: Math.round((Math.max(...xs) + gap * 1.5) * 1e5) / 1e5, y: Math.round(((Math.min(...ys) + Math.max(...ys)) / 2) * 1e5) / 1e5 } : { x: 0, y: 0 };
+  const name = stdName(kind, size, lengthMm, t(`std.${kind}`));
+  const short = `${t(`std.short.${kind}`)} ${size}${kind === 'bolt' || kind === 'capscrew' ? `×${lengthMm}` : ''}`;
+  const { features, body } = stdFeatures(kind, size, lengthMm, at, (p) => newId(p), short, { head: t('std.part.head'), shank: t('std.part.shank'), socket: t('std.part.socket'), hole: t('std.part.hole') });
+  const part: Part = { id: newId('part'), name, bodies: [body] };
+  commit({ ...doc, features: [...doc.features, ...features], parts: [...(doc.parts ?? []), part] }, { selection: [body], tool: 'select', stdParts: false });
+  toast(t('std.inserted', { name }));
   return part.id;
 }
 

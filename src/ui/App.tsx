@@ -2,7 +2,7 @@ import { MeasurePanel } from './MeasurePanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, registerViewport, runCommand } from '../app/commands';
-import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit } from '../core/store';
+import { addStandardPart, stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
@@ -11,6 +11,7 @@ import { AssistantPanel } from './AssistantPanel';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 import { describeChange } from '../core/undoNames';
+import { STD_KINDS, STD_SIZES, defaultLength, stdLengths, type StdKind } from '../core/stdparts';
 import type { MessageKey } from '../i18n';
 
 function ViewportHost() {
@@ -169,6 +170,60 @@ function DrawingDialog() {
           <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
           <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Standard parts: pick kind, size and length, then insert as an assembly part next to the model. */
+function StdPartsDialog() {
+  const t = useT();
+  const open = useStore((s) => s.stdParts);
+  const [kind, setKind] = useState<StdKind>('bolt');
+  const [size, setSize] = useState('M8');
+  const [length, setLength] = useState(defaultLength('M8'));
+  if (!open) return null;
+  const close = () => setState({ stdParts: false });
+  const screw = kind === 'bolt' || kind === 'capscrew';
+  const lengths = stdLengths(size);
+  const z = STD_SIZES[size];
+  return (
+    <div className="overlay" onMouseDown={close}>
+      <div className="dialog std-dialog" role="dialog" aria-label={t('std.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="std-dialog">
+        <h2>{t('std.title')}</h2>
+        <div className="chips" role="group">
+          {STD_KINDS.map((k) => (
+            <button key={k} className={`chip ${kind === k ? 'on' : ''}`} data-testid={`std-${k}`} onClick={() => setKind(k)}>{t(`std.${k}`)}</button>
+          ))}
+        </div>
+        <label className="field">
+          <span>{t('std.size')}</span>
+          <select data-testid="std-size" value={size} onChange={(e) => {
+            setSize(e.target.value);
+            setLength(defaultLength(e.target.value));
+          }}>
+            {Object.keys(STD_SIZES).map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </label>
+        {screw && (
+          <label className="field">
+            <span>{t('std.length')}</span>
+            <select data-testid="std-length" value={length} onChange={(e) => setLength(Number(e.target.value))}>
+              {lengths.map((l) => <option key={l} value={l}>{l} mm</option>)}
+            </select>
+          </label>
+        )}
+        <p className="muted small" data-testid="std-dims">
+          {kind === 'bolt' && t('std.dims.bolt', { s: z.s, k: z.k })}
+          {kind === 'capscrew' && t('std.dims.capscrew', { dk: z.dk, k: z.d, sk: z.sk })}
+          {kind === 'nut' && t('std.dims.nut', { s: z.s, m: z.m })}
+          {kind === 'washer' && t('std.dims.washer', { d1: z.d1, d2: z.d2, h: z.h })}
+        </p>
+        <p className="muted small">{t('std.note')}</p>
+        <div className="dialog-actions">
+          <button className="btn" onClick={close}>{t('help.close')}</button>
+          <button className="btn primary" data-testid="std-insert" onClick={() => addStandardPart(kind, size, length)}>{t('std.insert')}</button>
         </div>
       </div>
     </div>
@@ -502,6 +557,7 @@ export function App() {
       <DrawingDialog />
       <PdfImportDialog />
       <BomDialog />
+      <StdPartsDialog />
       <AssistantPanel />
       <ContextMenu />
       <ToastView />
