@@ -26,6 +26,9 @@
 
   --accent: #4f8cff;
   --accent-strong: #2f6fed;
+  /* filled accent surfaces with white text (≥ 4.5:1 in both themes) */
+  --accent-fill: #2563eb;
+  --accent-fill-hover: #1d4fd8;
   --accent-contrast: #ffffff;
   --danger: #e5484d;
   --warning: #ffb020;

@@ -52,6 +52,7 @@ import {
   subscribe,
   trimSketchAt,
   workPlaneFace,
+  t as translateUi,
 } from '../core/store';
 import type { MessageKey } from '../i18n';
 
@@ -76,7 +77,7 @@ const SNAP_LABEL: Record<string, MessageKey> = {
   cross: 'snap.cross',
 };
 
-export type ViewName = 'top' | 'front' | 'right' | 'iso';
+export type ViewName = 'top' | 'front' | 'right' | 'back' | 'left' | 'iso';
 
 function closestOnSegment(a: Vec2, b: Vec2, p: Vec2): Vec2 {
   const dx = b.x - a.x;
@@ -196,6 +197,12 @@ export class Viewport {
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
   private last: Partial<AppState> = {};
+  private gizmo: HTMLCanvasElement;
+  private gizmoQuat = new THREE.Quaternion(0, 0, 0, 0);
+  private gizmoEnds: { view: ViewName | null; x: number; y: number }[] = [];
+  private gizmoHover: ViewName | null = null;
+  /** after loading a model the camera fits it, also when the CAD kernel delivers bodies a bit later */
+  private fitUntil = 0;
   private yAxis: THREE.Line | null = null;
   private sun!: THREE.DirectionalLight;
   private photo: PhotoRenderer | null = null;
@@ -295,6 +302,15 @@ export class Viewport {
     this.dimLayer.className = 'dim-layer';
     container.appendChild(this.dimLayer);
 
+    // axis triad bottom left: shows how the model is turned, click an axis for that view
+    this.gizmo = document.createElement('canvas');
+    this.gizmo.className = 'gizmo';
+    this.gizmo.setAttribute('role', 'img');
+    this.gizmo.setAttribute('data-testid', 'gizmo');
+    this.gizmo.addEventListener('click', this.onGizmoClick);
+    this.gizmo.addEventListener('pointermove', this.onGizmoMove);
+    container.appendChild(this.gizmo);
+
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
@@ -304,6 +320,7 @@ export class Viewport {
       const st = getState();
       this.buildModel(st);
       this.publishKernelState(st);
+      if (performance.now() < this.fitUntil) this.setView('iso');
       if (this.photo) this.photo.setModel(this.model, this.sun.position.clone().sub(this.sun.target.position), this.camera);
     });
     this.sync(true);
@@ -354,6 +371,7 @@ export class Viewport {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.dimLayer.remove();
+    this.gizmo.remove();
   }
 
   // ---------- state → scene ----------
@@ -428,7 +446,15 @@ export class Viewport {
       const goal = dir.multiplyScalar(homePosition(scale).length());
       if (Math.abs(goal.length() - this.camDistance()) > this.camDistance() * 0.3) this.animateTo(goal, new THREE.Vector3());
     }
-    this.last = { workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
+    if (force || s.lang !== this.last.lang) {
+      this.gizmo.setAttribute('aria-label', translateUi('gizmo.label'));
+      this.gizmo.title = translateUi('gizmo.label');
+    }
+    if (s.fitRequest !== (this.last.fitRequest ?? 0)) {
+      this.fitUntil = performance.now() + 4000;
+      this.setView('iso');
+    }
+    this.last = { fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
   }
 
   /**
@@ -953,11 +979,24 @@ export class Viewport {
     input.addEventListener('blur', () => finish(true));
   }
 
+  /** Dimension labels follow the model, stay inside the view and never cover each other. */
   private positionDims() {
-    for (const { d, el } of this.dims) {
+    const W = this.container.clientWidth;
+    const H = this.container.clientHeight;
+    const boxes = this.dims.map(({ d, el }) => {
       const p = this.toScreen(d.face ? this.wp(d.at, d.off ?? 0, d.face) : new THREE.Vector3(d.at.x, d.y, d.at.y));
-      el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      return { el, w, h, x: Math.min(Math.max(p.x, w / 2 + 4), W - w / 2 - 4), y: Math.min(Math.max(p.y, h / 2 + 4), H - h / 2 - 4) };
+    });
+    // simple collision step: a label that lands on an earlier one moves below it
+    const placed: typeof boxes = [];
+    for (const b of [...boxes].sort((a, c) => a.y - c.y)) {
+      for (const o of placed)
+        if (Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 && Math.abs(o.y - b.y) < (o.h + b.h) / 2 + 2) b.y = o.y + (o.h + b.h) / 2 + 2;
+      placed.push(b);
     }
+    for (const b of boxes) b.el.style.transform = `translate(${Math.round(b.x)}px, ${Math.round(b.y)}px) translate(-50%, -50%)`;
   }
 
   /** Index into this.cageGrips of the cage point under the mouse, or -1 (nearest to the camera wins). */
@@ -1435,6 +1474,7 @@ export class Viewport {
   };
 
   private onPointerDown = (e: PointerEvent) => {
+    this.fitUntil = 0;
     this.downAt = { x: e.clientX, y: e.clientY };
     if (e.button !== 0) return;
     this.setMouse(e);
@@ -1729,6 +1769,8 @@ export class Viewport {
       top: new THREE.Vector3(0, 1, 0.0001),
       front: new THREE.Vector3(0, 0.0001, 1),
       right: new THREE.Vector3(1, 0.0001, 0),
+      back: new THREE.Vector3(0, 0.0001, -1),
+      left: new THREE.Vector3(-1, 0.0001, 0),
       iso: new THREE.Vector3(1, 0.8, 1.2),
     }[view].normalize();
     this.animateTo(center.clone().addScaledVector(dir, dist), center);
@@ -1858,5 +1900,107 @@ export class Viewport {
     }
     this.renderer.render(this.scene, this.camera);
     if (this.dims.length) this.positionDims();
+    this.drawGizmo();
+  };
+
+  // ---------- axis triad ----------
+
+  private drawGizmo(force = false) {
+    if (!force && this.gizmoQuat.equals(this.camera.quaternion)) return;
+    this.gizmoQuat.copy(this.camera.quaternion);
+    const c = this.gizmo;
+    const size = c.clientWidth || 84;
+    const dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(size * dpr)) {
+      c.width = Math.round(size * dpr);
+      c.height = Math.round(size * dpr);
+    }
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size);
+    const inv = this.camera.quaternion.clone().invert();
+    const r = size / 2 - 12;
+    const style = getComputedStyle(this.gizmo);
+    const col = { x: style.getPropertyValue('--axis-x') || '#e5484d', y: style.getPropertyValue('--axis-y') || '#30a46c', z: style.getPropertyValue('--axis-z') || '#3e9bff' };
+    // same colours as the grid lines: X red, Y (up) green, Z blue
+    const axes: { v: THREE.Vector3; color: string; label: string; view: ViewName | null }[] = [
+      { v: new THREE.Vector3(1, 0, 0), color: col.x, label: 'X', view: 'right' },
+      { v: new THREE.Vector3(0, 1, 0), color: col.y, label: 'Y', view: 'top' },
+      { v: new THREE.Vector3(0, 0, 1), color: col.z, label: 'Z', view: 'front' },
+      { v: new THREE.Vector3(-1, 0, 0), color: col.x, label: '', view: 'left' },
+      { v: new THREE.Vector3(0, -1, 0), color: col.y, label: '', view: null },
+      { v: new THREE.Vector3(0, 0, -1), color: col.z, label: '', view: 'back' },
+    ];
+    const pts = axes
+      .map((a) => ({ ...a, p: a.v.clone().applyQuaternion(inv) }))
+      .sort((a, b) => a.p.z - b.p.z);
+    this.gizmoEnds = [];
+    const cx = size / 2;
+    for (const a of pts) {
+      const x = cx + a.p.x * r;
+      const y = cx - a.p.y * r;
+      const front = a.p.z > -0.2;
+      g.globalAlpha = front ? 1 : 0.45;
+      if (a.label) {
+        g.strokeStyle = a.color;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(cx, cx);
+        g.lineTo(x, y);
+        g.stroke();
+      }
+      const hover = a.view !== null && this.gizmoHover === a.view;
+      g.beginPath();
+      g.arc(x, y, a.label ? (hover ? 10 : 8.5) : hover ? 7 : 5, 0, Math.PI * 2);
+      g.fillStyle = a.color;
+      g.fill();
+      if (!a.label) {
+        g.globalAlpha = 0.6;
+        g.fillStyle = '#000';
+        g.beginPath();
+        g.arc(x, y, 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      if (a.label) {
+        g.fillStyle = '#fff';
+        g.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(a.label, x, y + 0.5);
+      }
+      this.gizmoEnds.push({ view: a.view, x, y });
+    }
+    g.globalAlpha = 1;
+  }
+
+  private gizmoViewAt(e: MouseEvent): ViewName | null {
+    const rect = this.gizmo.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let best: ViewName | null = null;
+    let bestD = 12;
+    // later entries are drawn on top
+    for (const end of this.gizmoEnds) {
+      const d = Math.hypot(end.x - x, end.y - y);
+      if (end.view && d <= bestD) {
+        best = end.view;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private onGizmoMove = (e: PointerEvent) => {
+    const v = this.gizmoViewAt(e);
+    if (v === this.gizmoHover) return;
+    this.gizmoHover = v;
+    this.gizmo.style.cursor = v ? 'pointer' : 'default';
+    this.drawGizmo(true);
+  };
+
+  private onGizmoClick = (e: MouseEvent) => {
+    const v = this.gizmoViewAt(e);
+    if (v) this.setView(v);
   };
 }

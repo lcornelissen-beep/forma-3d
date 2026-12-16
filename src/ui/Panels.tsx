@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
@@ -9,8 +9,9 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
+import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
@@ -63,17 +64,20 @@ export function Toolbar() {
   const workspace = useStore((s) => s.workspace);
   const roomMode = useStore((s) => s.roomMode);
   return (
-    <nav className="toolbar floating" aria-label="Werkzeuge">
+    <nav className="toolbar floating" aria-label={t('toolbar.label')}>
       <div className="workspace-switch" role="group" aria-label={t('ws.label')}>
         {(['model', 'arch'] as const).map((w) => (
           <button key={w} className={workspace === w ? 'on' : ''} data-testid={`ws-${w}`} aria-pressed={workspace === w} onClick={() => setWorkspace(w)}>{t(`ws.${w}`)}</button>
         ))}
       </div>
-      {TOOLS.filter((x) => !x.only || x.only === workspace).map((x) => {
+      {TOOLS.filter((x) => !x.only || x.only === workspace).map((x, i, list) => {
+        const group = (y: (typeof TOOLS)[number]) => (y.id === 'select' ? 0 : ['line', 'rect', 'circle'].includes(y.id) && !y.wall && !y.room ? 1 : y.only === 'arch' ? 3 : 2);
+        const newGroup = i > 0 && group(list[i - 1]) !== group(x);
         const active = tool === x.id && (x.id !== 'rect' || roomMode === !!x.room) && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
         return (
+        <Fragment key={x.label}>
+        {newGroup && <span className="tool-sep" aria-hidden="true" />}
         <button
-          key={x.label}
           className={`tool ${active ? 'active' : ''}`}
           onClick={() =>
             x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall && splineMode === !!x.spline && !x.spline
@@ -88,10 +92,16 @@ export function Toolbar() {
           <span className="tool-label">{t(x.label)}</span>
           <kbd>{x.key}</kbd>
         </button>
+        </Fragment>
         );
       })}
     </nav>
   );
+}
+
+/** "[Enter]" in a hint is shown as a key cap. */
+function withKeys(text: string) {
+  return text.split(/\[([^\]]+)\]/).map((part, i) => (i % 2 ? <kbd key={i}>{part}</kbd> : part));
 }
 
 export function HintBar() {
@@ -128,7 +138,7 @@ export function HintBar() {
   return (
     <div className="hintbar" role="status">
       {snap && tool !== 'select' && <span className="snap-chip">{t(snap.label)}</span>}
-      <span>{t(key)}</span>
+      <span>{withKeys(t(key))}</span>
     </div>
   );
 }
@@ -1079,6 +1089,48 @@ function VarInput({ value, onCommit, testId, invalid, label, placeholder }: { va
   );
 }
 
+/** Collapsible section of the left panel: title with count, actions on the right, state remembered. */
+function PanelSection({ id, title, count, actions, defaultOpen, children, className = '' }: { id: string; title: string; count?: number; actions?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode; className?: string }) {
+  const t = useT();
+  const key = `forma.section.${id}`;
+  const [open, setOpen] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(key);
+      if (v !== null) return v === '1';
+    } catch {
+      /* private mode */
+    }
+    return defaultOpen ?? (count ?? 0) > 0;
+  });
+  // a new entry (e.g. after "+") opens the section so it can be seen and named
+  const prev = useRef(count ?? 0);
+  useEffect(() => {
+    if ((count ?? 0) > prev.current && !open) setOpen(true);
+    prev.current = count ?? 0;
+  }, [count, open]);
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(key, open ? '0' : '1');
+    } catch {
+      /* private mode */
+    }
+  };
+  return (
+    <section className={`vars psec ${open ? 'open' : ''} ${className}`} data-testid={id}>
+      <h3>
+        <button className="psec-toggle" onClick={toggle} aria-expanded={open} title={t('section.toggle')} data-testid={`${id}-toggle`}>
+          <Icon.chevron />
+          <span>{title}</span>
+          {count !== undefined && <span className="psec-count">{count}</span>}
+        </button>
+        {actions && <span className="h3-actions">{actions}</span>}
+      </h3>
+      {open && children}
+    </section>
+  );
+}
+
 function VariablesSection() {
   const t = useT();
   const doc = useStore((s) => s.doc);
@@ -1087,11 +1139,7 @@ function VariablesSection() {
   const vars = doc.variables ?? [];
   const { values, errors } = useMemo(() => evalVariables(doc), [doc]);
   return (
-    <section className="vars" data-testid="variables">
-      <h3>
-        {t('vars.title')}
-        <button className="icon-btn ghost" onClick={() => addVariable()} title={t('vars.add')} aria-label={t('vars.add')} data-testid="var-add">+</button>
-      </h3>
+    <PanelSection id="variables" title={t('vars.title')} count={vars.length} actions={<button className="icon-btn ghost" onClick={() => addVariable()} title={vars.length ? t('vars.add') : t('vars.empty')} aria-label={t('vars.add')} data-testid="var-add">+</button>}>
       {!vars.length && <p className="muted small">{t('vars.empty')}</p>}
       {vars.map((v, i) => {
         const err = errors[v.id];
@@ -1106,7 +1154,7 @@ function VariablesSection() {
         );
       })}
       {vars.length > 0 && <p className="muted small">{t('vars.hint')}</p>}
-    </section>
+    </PanelSection>
   );
 }
 
@@ -1170,11 +1218,7 @@ function PartsSection() {
   const [placing, setPlacing] = useState<string | null>(null);
   const placed = parts.find((p) => p.id === placing);
   return (
-    <section className="vars" data-testid="parts">
-      <h3>
-        {t('parts.title')}
-        <button className="icon-btn ghost" onClick={() => addPart()} title={t('parts.add')} aria-label={t('parts.add')} data-testid="part-add">+</button>
-      </h3>
+    <PanelSection id="parts" title={t('parts.title')} count={parts.length} actions={<button className="icon-btn ghost" onClick={() => addPart()} title={parts.length ? t('parts.add') : t('parts.empty')} aria-label={t('parts.add')} data-testid="part-add">+</button>}>
       {!parts.length && <p className="muted small">{t('parts.empty')}</p>}
       {parts.map((p, i) => (
         <div key={p.id} className="part-row" title={t('parts.bodies', { n: p.bodies.length })}>
@@ -1201,7 +1245,7 @@ function PartsSection() {
           </div>
         </>
       )}
-    </section>
+    </PanelSection>
   );
 }
 
@@ -1209,11 +1253,7 @@ function ViewsSection() {
   const t = useT();
   const views = useStore((s) => s.doc.views) ?? [];
   return (
-    <section className="vars" data-testid="views">
-      <h3>
-        {t('views.title')}
-        <button className="icon-btn ghost" onClick={() => runCommand('saveView')} title={t('views.add')} aria-label={t('views.add')} data-testid="view-add">+</button>
-      </h3>
+    <PanelSection id="views" title={t('views.title')} count={views.length} actions={<button className="icon-btn ghost" onClick={() => runCommand('saveView')} title={views.length ? t('views.add') : t('views.empty')} aria-label={t('views.add')} data-testid="view-add">+</button>}>
       {!views.length && <p className="muted small">{t('views.empty')}</p>}
       {views.map((v, i) => (
         <div key={v.id} className="view-row">
@@ -1228,7 +1268,7 @@ function ViewsSection() {
           <button className="chip" onClick={() => runCommand('exportVideo')} data-testid="tour-video">{t('views.video')}</button>
         </div>
       )}
-    </section>
+    </PanelSection>
   );
 }
 
@@ -1242,18 +1282,20 @@ function StoreysSection() {
   const lang = useStore((s) => s.lang);
   const list = storeysOf(doc);
   return (
-    <section className="vars" data-testid="storeys">
-      <h3>
-        {t('storey.title')}
-        <span className="h3-actions">
-          <button className="icon-btn ghost small-text" onClick={() => runCommand('importPdf')} title={t('cmd.importPdf')} aria-label={t('cmd.importPdf')} data-testid="import-pdf">PDF</button>
-          <button className="icon-btn ghost small-text" onClick={() => runCommand('importIfc')} title={t('cmd.importIfc')} aria-label={t('cmd.importIfc')} data-testid="import-ifc">IFC↓</button>
-          <button className="icon-btn ghost small-text" onClick={() => runCommand('exportIfc')} title={t('cmd.exportIfc')} aria-label={t('cmd.exportIfc')} data-testid="export-ifc">IFC</button>
-          <button className="icon-btn ghost small-text" onClick={() => runCommand('archSheet')} title={t('cmd.archSheet')} aria-label={t('cmd.archSheet')} data-testid="arch-sheet">A-A</button>
-          <button className="icon-btn ghost" onClick={() => runCommand('exportPlan')} title={t('cmd.exportPlan')} aria-label={t('cmd.exportPlan')} data-testid="storey-plan"><Icon.plan /></button>
-          <button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>
-        </span>
-      </h3>
+    <PanelSection
+      id="storeys"
+      title={t('storey.title')}
+      count={list.length}
+      defaultOpen
+      actions={<button className="icon-btn ghost" onClick={() => addStorey()} title={t('storey.add')} aria-label={t('storey.add')} data-testid="storey-add">+</button>}
+    >
+      <div className="chips storey-io" role="group" aria-label={t('storey.io')}>
+        <button className="chip" onClick={() => runCommand('importPdf')} title={t('cmd.importPdf')} data-testid="import-pdf">{t('storey.io.pdf')}</button>
+        <button className="chip" onClick={() => runCommand('importIfc')} title={t('cmd.importIfc')} data-testid="import-ifc">{t('storey.io.ifcIn')}</button>
+        <button className="chip" onClick={() => runCommand('exportIfc')} title={t('cmd.exportIfc')} data-testid="export-ifc">{t('storey.io.ifcOut')}</button>
+        <button className="chip" onClick={() => runCommand('exportPlan')} title={t('cmd.exportPlan')} data-testid="storey-plan">{t('storey.io.plan')}</button>
+        <button className="chip" onClick={() => runCommand('archSheet')} title={t('cmd.archSheet')} data-testid="arch-sheet">{t('storey.io.sheet')}</button>
+      </div>
       {[...list].reverse().map((st) => {
         const i = list.indexOf(st);
         return (
@@ -1286,7 +1328,7 @@ function StoreysSection() {
         <input type="checkbox" checked={roomAuto} onChange={(e) => setRoomAuto(e.target.checked)} data-testid="room-auto" />
         {t('room.auto')}
       </label>
-    </section>
+    </PanelSection>
   );
 }
 
@@ -1328,15 +1370,18 @@ function RoiguardSection() {
     }
   };
   return (
-    <section className="vars roiguard" data-testid="roiguard">
-      <h3>
-        {t('roiguard.title')}
-        <span className="h3-actions">
-          <button className="icon-btn ghost small-text" onClick={() => setEditing((e) => !e)} title={t('roiguard.setLink')} aria-label={t('roiguard.setLink')} data-testid="roiguard-link-edit">
-            <Icon.link />
-          </button>
-        </span>
-      </h3>
+    <PanelSection
+      id="roiguard"
+      className="roiguard"
+      defaultOpen
+      title={t('roiguard.title')}
+      count={faces.length}
+      actions={
+        <button className="icon-btn ghost small-text" onClick={() => setEditing((e) => !e)} title={t('roiguard.setLink')} aria-label={t('roiguard.setLink')} data-testid="roiguard-link-edit">
+          <Icon.link />
+        </button>
+      }
+    >
       {(editing || !url) && (
         <label className="roiguard-link">
           <span>{t('roiguard.linkLabel')}</span>
@@ -1371,7 +1416,7 @@ function RoiguardSection() {
         <button className="chip" disabled={!faces.length} onClick={copy} data-testid="roiguard-copy">{t('roiguard.copy')}</button>
         <button className="chip" disabled={!url} onClick={() => window.open(url, '_blank', 'noopener')} data-testid="roiguard-open">{t('roiguard.open')}</button>
       </div>
-    </section>
+    </PanelSection>
   );
 }
 
@@ -1381,11 +1426,7 @@ function LayersSection() {
   const active = useStore((s) => s.activeLayer);
   const layers = layersOf(doc);
   return (
-    <section className="vars" data-testid="layers">
-      <h3>
-        {t('layers.title')}
-        <button className="icon-btn ghost" onClick={() => addLayer()} title={t('layers.add')} aria-label={t('layers.add')} data-testid="layer-add">+</button>
-      </h3>
+    <PanelSection id="layers" title={t('layers.title')} count={layers.length} defaultOpen={layers.length > 1} actions={<button className="icon-btn ghost" onClick={() => addLayer()} title={t('layers.add')} aria-label={t('layers.add')} data-testid="layer-add">+</button>}>
       {layers.map((l, i) => (
         <div key={l.id} className={`layer-row ${l.id === active ? 'active' : ''}`}>
           <input type="radio" name="active-layer" checked={l.id === active} onChange={() => setActiveLayer(l.id)} title={t('layers.active')} aria-label={t('layers.active')} data-testid={`layer-active-${i}`} />
@@ -1407,7 +1448,42 @@ function LayersSection() {
           )}
         </div>
       ))}
-    </section>
+    </PanelSection>
+  );
+}
+
+/** Empty model: friendly start instead of an empty list (lives in the timeline, never covers the model). */
+function StartCard() {
+  const t = useT();
+  const lang = useStore((s) => s.lang);
+  const recent = useMemo(() => recentList(), []);
+  const when = (at: number) => new Date(at).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' });
+  return (
+    <div className="start-card" data-testid="start-card">
+      <p className="start-lead">{t('start.lead')}</p>
+      <div className="start-actions">
+        <button className="start-btn" onClick={() => { setWorkspace('model'); setTool('rect'); }} data-testid="start-part"><Icon.pushpull /><span>{t('start.part')}</span></button>
+        <button className="start-btn" onClick={() => { setWorkspace('arch'); setTool('rect', 'line', false, false, true); }} data-testid="start-house"><Icon.roof /><span>{t('start.house')}</span></button>
+        <button className="start-btn" onClick={() => runCommand('open')} data-testid="start-open"><Icon.open /><span>{t('start.open')}</span></button>
+        <button className="start-btn" onClick={() => setTutorialStep(0, 'basics')} data-testid="start-tutorial"><Icon.help /><span>{t('start.tutorial')}</span></button>
+      </div>
+      {recent.length > 0 && (
+        <>
+          <div className="start-sub">{t('start.recent')}</div>
+          <ul className="start-recent">
+            {recent.map((r, i) => (
+              <li key={r.name}>
+                <button onClick={() => loadDocumentText(r.data, r.name)} data-testid={`start-recent-${i}`}>
+                  <span>{r.name.replace(/\.forma$/, '')}</span>
+                  <small>{when(r.at)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="muted small">{t('history.empty')}</p>
+    </div>
   );
 }
 
@@ -1426,7 +1502,7 @@ export function HistoryPanel() {
   return (
     <aside className="panel left floating" data-testid="history">
       <h2>{t('history.title')}</h2>
-      {!doc.features.length && <p className="muted">{t('history.empty')}</p>}
+      {!doc.features.length && <StartCard />}
       <ol className="history">
         {doc.features.map((f) => {
           const err = errors.get(f.id);

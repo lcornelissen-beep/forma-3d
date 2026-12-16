@@ -40,7 +40,9 @@ test('camera tour: save views, fly to one, play the tour, export a WebM video', 
   await page.keyboard.press('Escape');
 
   const views = page.getByTestId('views');
-  await expect(views).toContainText('Speichere mit +');
+  // empty section: collapsed with a count of 0, the explanation sits on the + button
+  await expect(page.getByTestId('views-toggle')).toContainText('0');
+  await expect(page.getByTestId('view-add')).toHaveAttribute('title', /Speichere mit \+/);
   await expect(page.getByTestId('tour-play')).toHaveCount(0);
   const camPos = () => page.evaluate(() => (window as any).__forma.project(0, 0, 0));
   for (const name of ['Iso', 'Vorne', 'Rechts']) {

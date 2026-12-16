@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n';
+import { rememberRecent } from '../io/recent';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
 import { allRoofFaces, roofFacesText } from '../core/roofFaces';
@@ -57,7 +58,10 @@ export function openFileDialog() {
     if (!f) return;
     if (/\.dxf$/i.test(f.name)) {
       if (store.importDxfText(await f.text(), f.name)) setTimeout(() => viewport?.zoomToFit(), 50);
-    } else store.loadDocumentText(await f.text(), f.name);
+    } else {
+      const text = await f.text();
+      if (store.loadDocumentText(text, f.name)) rememberRecent(f.name, text);
+    }
   };
   input.click();
 }
@@ -126,9 +130,8 @@ export async function openSharedFromUrl() {
   history.replaceState(null, '', location.pathname + location.search);
   try {
     const doc = await decodeDoc(code);
-    store.commit(doc, { selection: [], draft: null });
+    store.commit(doc, { selection: [], draft: null, fitRequest: store.getState().fitRequest + 1 });
     store.toast(store.t('share.opened', { name: doc.name }));
-    setTimeout(() => runCommand('zoomFit'), 100);
   } catch (e) {
     store.toast(store.t((e as Error).message), 'error');
   }
@@ -432,7 +435,9 @@ export const commands: Command[] = [
     id: 'save', title: 'cmd.save', keywords: 'save speichern sichern download', shortcut: 'Ctrl+S',
     run: () => {
       const name = `${fileBase()}.forma`;
-      download(serialize(store.getState().doc), name);
+      const data = serialize(store.getState().doc);
+      download(data, name);
+      rememberRecent(name, data);
       store.toast(store.t('toast.saved', { name }));
     },
   },
@@ -530,6 +535,7 @@ export const commands: Command[] = [
     },
   })),
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
+  { id: 'togglePanels', title: 'cmd.togglePanels', keywords: 'panels ausblenden einblenden vollbild fokus hide show fullscreen zen seitenleisten', shortcut: 'Ctrl+.', run: () => store.setState({ panelsHidden: !store.getState().panelsHidden }) },
   { id: 'assistant', title: 'cmd.assistant', keywords: 'ki ai assistent assistant claude chat frage fragen hilfe ändern automatisch sprache text', shortcut: 'Ctrl+J', run: () => store.setState({ assistantOpen: !store.getState().assistantOpen }) },
   { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
 ];

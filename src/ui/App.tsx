@@ -9,6 +9,7 @@ import { PdfImportDialog } from './PdfImportDialog';
 import { AssistantPanel } from './AssistantPanel';
 import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
+import type { MessageKey } from '../i18n';
 
 function ViewportHost() {
   const ref = useRef<HTMLDivElement>(null);
@@ -32,47 +33,7 @@ function TopBar() {
   const kernelPending = useStore((s) => s.kernelPending);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
-  return (
-    <header className="topbar floating">
-      <div className="brand">
-        <Icon.cube />
-        <span>FORMA</span>
-      </div>
-      <input
-        className="docname"
-        aria-label="Projektname"
-        defaultValue={name}
-        key={name}
-        onBlur={(e) => {
-          const v = e.target.value.trim();
-          if (v && v !== name) commit({ ...getState().doc, name: v });
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      />
-      <div className="sep" />
-      <button className="icon-btn" onClick={() => runCommand('open')} title={`${t('cmd.open')} (Ctrl+O)`}><Icon.open /></button>
-      <button className="icon-btn" onClick={() => runCommand('save')} title={`${t('cmd.save')} (Ctrl+S)`}><Icon.save /></button>
-      <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>
-      <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
-      <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} data-testid="undo"><Icon.undo /></button>
-      <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`}><Icon.redo /></button>
-      <div className="sep" />
-      <button className="search-btn" onClick={() => setState({ paletteOpen: true })} data-testid="open-palette">
-        <Icon.search />
-        <span>{t('top.commands')}</span>
-        <kbd>Ctrl K</kbd>
-      </button>
-      {kernelPending && <span className="kernel-pending" data-testid="kernel-pending" role="status">{t('kernel.pending')}</span>}
-      <button className="chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
-      <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
-      <button className="icon-btn" onClick={() => runCommand('assistant')} title={`${t('cmd.assistant')} (Ctrl+J)`} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
-      <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
-    </header>
-  );
-}
-
-function ViewButtons() {
-  const t = useT();
+  const photo = useStore((s) => s.photo);
   const views: { id: ViewName; label: string; cmd: string }[] = [
     { id: 'top', label: t('cmd.viewTop').split(': ')[1] ?? 'Top', cmd: 'view.top' },
     { id: 'front', label: t('cmd.viewFront').split(': ')[1] ?? 'Front', cmd: 'view.front' },
@@ -80,16 +41,62 @@ function ViewButtons() {
     { id: 'iso', label: 'Iso', cmd: 'view.iso' },
   ];
   return (
-    <div className="viewbuttons floating">
-      {views.map((v) => (
-        <button key={v.id} className="chip" onClick={() => runCommand(v.cmd)}>{v.label}</button>
-      ))}
-      <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`}><Icon.fit /></button>
-      <SectionControl />
-      <SunControl />
-      <ZebraToggle />
-      <PhotoToggle />
-    </div>
+    <header className="topbar floating" data-testid="topbar">
+      {/* file and history */}
+      <div className="tb-group">
+        <div className="brand">
+          <Icon.cube />
+          <span>FORMA</span>
+        </div>
+        <input
+          className="docname"
+          aria-label={t('top.docName')}
+          defaultValue={name}
+          key={name}
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v && v !== name) commit({ ...getState().doc, name: v });
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        <div className="sep" />
+        <button className="icon-btn" onClick={() => runCommand('open')} title={`${t('cmd.open')} (Ctrl+O)`} aria-label={t('cmd.open')} data-testid="open-file"><Icon.open /></button>
+        <button className="icon-btn" onClick={() => runCommand('save')} title={`${t('cmd.save')} (Ctrl+S)`} aria-label={t('cmd.save')}><Icon.save /></button>
+        <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>
+        <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
+        <div className="sep" />
+        <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} aria-label={t('cmd.undo')} data-testid="undo"><Icon.undo /></button>
+        <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`} aria-label={t('cmd.redo')}><Icon.redo /></button>
+      </div>
+      {/* find anything */}
+      <div className="tb-group tb-center">
+        <button className="search-btn" onClick={() => setState({ paletteOpen: true })} data-testid="open-palette" aria-label={`${t('top.commands')} (Ctrl+K)`}>
+          <Icon.search />
+          <span>{t('top.commands')}</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        {kernelPending && <span className="kernel-pending" data-testid="kernel-pending" role="status">{t('kernel.pending')}</span>}
+      </div>
+      {/* view and display */}
+      <div className="tb-group">
+        <div className="segmented" role="group" aria-label={t('top.views')} data-testid="viewbuttons">
+          {views.map((v) => (
+            <button key={v.id} onClick={() => runCommand(v.cmd)} title={t(`cmd.view${v.id[0].toUpperCase()}${v.id.slice(1)}` as MessageKey)}>{v.label}</button>
+          ))}
+        </div>
+        <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`} aria-label={t('cmd.zoomFit')} data-testid="zoom-fit"><Icon.fit /></button>
+        <SectionControl />
+        <SunControl />
+        <ZebraToggle />
+        <PhotoToggle />
+        <div className="sep" />
+        <button className="chip unit-chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
+        <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
+        {!photo && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={`${t('cmd.togglePanels')} (Ctrl+.)`} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
+        <button className="icon-btn" onClick={() => runCommand('assistant')} title={`${t('cmd.assistant')} (Ctrl+J)`} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
+        <button className="icon-btn" onClick={() => runCommand('help')} title={`${t('cmd.help')} (?)`} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
+      </div>
+    </header>
   );
 }
 
@@ -338,6 +345,10 @@ function useShortcuts() {
         e.preventDefault();
         return runCommand('assistant');
       }
+      if (mod && e.key === '.') {
+        e.preventDefault();
+        return runCommand('togglePanels');
+      }
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
         if (s.mate) return setState({ mate: null, hint: null });
@@ -402,6 +413,7 @@ export function App() {
   const theme = useStore((s) => s.theme);
   const lang = useStore((s) => s.lang);
   const photo = useStore((s) => s.photo);
+  const panelsHidden = useStore((s) => s.panelsHidden);
   useEffect(() => {
     restoreAutosave();
     void openSharedFromUrl();
@@ -418,15 +430,14 @@ export function App() {
     <div className="app">
       <ViewportHost />
       <TopBar />
-      <ViewButtons />
       {photo ? (
         <div className="bottom">
           <PhotoBar />
         </div>
       ) : (
         <>
-          <HistoryPanel />
-          <PropertiesPanel />
+          {!panelsHidden && <HistoryPanel />}
+          {!panelsHidden && <PropertiesPanel />}
           <Tutorial />
           <PlaneBar />
           <div className="bottom">

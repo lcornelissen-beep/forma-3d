@@ -107,6 +107,10 @@ export interface AppState {
   mate: { partId: string; a: { point: [number, number, number]; normal: [number, number, number] } | null } | null;
   /** AI assistant side panel */
   assistantOpen: boolean;
+  /** all side panels hidden so the model gets the whole screen */
+  panelsHidden: boolean;
+  /** bumped when a model is loaded: the viewport fits the camera to it */
+  fitRequest: number;
   kernelPending: boolean;
 }
 
@@ -184,6 +188,8 @@ export function createInitialState(): AppState {
     explode: 0,
     bom: null,
     assistantOpen: false,
+    panelsHidden: false,
+    fitRequest: 0,
     mate: null,
     kernelPending: false,
   };
@@ -587,13 +593,15 @@ export function newProject() {
   commit({ ...state.doc, features: [], name: t('app.untitled') }, { selection: [] });
 }
 
-export function loadDocumentText(text: string, fileName: string) {
+export function loadDocumentText(text: string, fileName: string): boolean {
   try {
     const doc = deserialize(text);
-    commit(doc, { selection: [], draft: null });
+    commit(doc, { selection: [], draft: null, fitRequest: state.fitRequest + 1 });
     toast(t('toast.opened', { name: fileName }));
+    return true;
   } catch (e) {
     toast(t((e as Error).message), 'error');
+    return false;
   }
 }
 
@@ -603,7 +611,7 @@ export function restoreAutosave() {
     if (!raw) return;
     const doc = deserialize(raw);
     if (!doc.features.length) return;
-    setState({ doc });
+    setState({ doc, fitRequest: state.fitRequest + 1 });
     toast(t('toast.recovered'));
   } catch {
     /* ignore broken autosave */
