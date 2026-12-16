@@ -54,6 +54,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'sketchShapes', cat: 'cad', title: 'help.sketchShapes.title', text: 'help.sketchShapes.body', command: 'tool.slot' },
   { id: 'refPlanes', cat: 'cad', title: 'help.refPlanes.title', text: 'help.refPlanes.body', command: 'plane.front' },
   { id: 'extrudeOptions', cat: 'cad', title: 'help.extrudeOptions.title', text: 'help.extrudeOptions.body' },
+  { id: 'ribDome', cat: 'cad', title: 'help.ribDome.title', text: 'help.ribDome.body', command: 'rib' },
   { id: 'tree', cat: 'cad', title: 'help.tree', text: 'help.treeText', command: 'rollbackHere' },
   { id: 'cadImport', cat: 'output', title: 'help.cadImport', text: 'help.cadImportText', command: 'importCad' },
 ];

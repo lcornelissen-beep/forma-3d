@@ -40,6 +40,8 @@ export interface BodySpec {
   draft?: { angle: number; from: number };
   /** plan prism only: thin wall of this thickness inside the outline */
   thin?: number;
+  /** domes on the top face */
+  domes?: { id: string; height: number }[];
   cuts: CutSpec[];
   fillets: FilletSpec[];
   shells: { id: string; thickness: number }[];
@@ -111,6 +113,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     y1: solid.y1,
     ...(solid.draft ? { draft: solid.draft } : {}),
     ...(solid.thin ? { thin: solid.thin } : {}),
+    ...(solid.domes?.length ? { domes: solid.domes } : {}),
     cuts,
     fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode, ...(f.edges === 'picked' ? { points: f.points ?? [] } : {}) })),
     shells: solid.shells.map((s) => ({ id: s.id, thickness: s.thickness })),

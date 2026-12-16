@@ -891,6 +891,20 @@ const de = {
   'props.thin': "Dünnwandig",
   'help.extrudeOptions.title': "Austragen: Mittelebene, Formschräge, dünnwandig",
   'help.extrudeOptions.body': "Wähle einen herausgezogenen Körper. Rechts unter dem Abstand findest du: „Mittelebene“ lässt den Körper zu beiden Seiten der Skizze wachsen. „Formschräge“ neigt die Seitenwände um den Winkel nach innen, wie bei Guss- und Spritzgussteilen. „Dünnwandig“ macht aus der Fläche nur eine Wand der angegebenen Stärke entlang des Umrisses, zum Beispiel für Gehäuse oder Rohre.",
+  'cmd.dome': "Kuppel auf Deckfläche",
+  'cmd.rib': "Rippe aus Linie",
+  'feature.dome': "Kuppel",
+  'feature.rib': "Rippe",
+  'dome.needBody': "Wähle zuerst einen herausgezogenen Körper.",
+  'rib.needLine': "Wähle zuerst eine offene Linie, die auf einer senkrechten Fläche oder der Ebene Vorne/Rechts gezeichnet ist.",
+  'error.dome-height': "Die Kuppel braucht eine Höhe größer als 0.",
+  'error.rib-profile': "Eine Rippe braucht eine offene Linie auf einer senkrechten Ebene und eine Stärke größer als 0.",
+  'error.rib-host': "Unter der Rippenlinie liegt kein Körper. Zeichne die Linie über einem Körper.",
+  'props.domeHeight': "Höhe",
+  'props.domeHint': "Die Kuppel wölbt sich über der ganzen Deckfläche.",
+  'props.ribHint': "Die Rippe füllt den Raum unter der Linie bis zum Boden des Körpers, gleich dick zu beiden Seiten der Ebene.",
+  'help.ribDome.title': "Rippe und Kuppel",
+  'help.ribDome.body': "Rippe: Zeichne auf der Ebene Vorne oder Rechts (oder auf einer Seitenfläche) eine offene Linie, z. B. schräg von einer Wand zur Grundplatte. Wähle sie und rufe „Rippe aus Linie“ auf. Die Rippe wird zu beiden Seiten gleich dick und füllt den Raum bis zum Körper. Kuppel: Körper wählen, „Kuppel auf Deckfläche“; die Höhe änderst du rechts.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1786,6 +1800,20 @@ const en: Record<MessageKey, string> = {
   'props.thin': "Thin wall",
   'help.extrudeOptions.title': "Extrude: mid plane, draft, thin feature",
   'help.extrudeOptions.body': "Select a pulled body. Below the distance on the right you find: “Mid plane” grows the body to both sides of the sketch. “Draft angle” leans the side walls inwards by the angle, as for cast and moulded parts. “Thin feature” keeps only a wall of the given thickness along the outline, e.g. for housings or tubes.",
+  'cmd.dome': "Dome on top face",
+  'cmd.rib': "Rib from line",
+  'feature.dome': "Dome",
+  'feature.rib': "Rib",
+  'dome.needBody': "Select a pulled body first.",
+  'rib.needLine': "Select an open line drawn on a vertical face or on the Front/Right plane first.",
+  'error.dome-height': "The dome needs a height above 0.",
+  'error.rib-profile': "A rib needs an open line on a vertical plane and a thickness above 0.",
+  'error.rib-host': "There is no body under the rib line. Draw the line over a body.",
+  'props.domeHeight': "Height",
+  'props.domeHint': "The dome bulges over the whole top face.",
+  'props.ribHint': "The rib fills the space under the line down to the bottom of the body, equally thick on both sides of the plane.",
+  'help.ribDome.title': "Rib and dome",
+  'help.ribDome.body': "Rib: on the Front or Right plane (or a side face) draw an open line, e.g. slanted from a wall to the base plate. Select it and run “Rib from line”. The rib gets equally thick on both sides and fills the space down to the body. Dome: select a body, “Dome on top face”; change the height on the right.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

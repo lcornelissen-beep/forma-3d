@@ -1019,6 +1019,19 @@ export function PropertiesPanel() {
         <LengthField testId="prop-offset" label={t('props.openingOffset')} value={f.offset} bind={{ featureId: f.id, key: 'offset' }} />
       </aside>
     );
+  if (f.type === 'dome' || f.type === 'rib')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        {f.type === 'dome' ? (
+          <LengthField testId="prop-dome-height" label={t('props.domeHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
+        ) : (
+          <LengthField testId="prop-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
+        )}
+        <p className="muted small">{t(f.type === 'dome' ? 'props.domeHint' : 'props.ribHint')}</p>
+      </aside>
+    );
   if (f.type === 'shell')
     return (
       <aside className="panel right floating" data-testid="properties">
@@ -1917,8 +1930,12 @@ export function HistoryPanel() {
                                         ? fmt(Math.abs(elevOf(f.tool) - elevOf(f.target)))
                                         : f.type === 'import'
                                           ? f.format.toUpperCase()
-                                          : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+                                          : f.type === 'dome'
+                                            ? `↑ ${fmt(f.height)}`
+                                            : f.type === 'rib'
+                                              ? fmt(f.thickness)
+                                              : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <Fragment key={f.id}>
             {doc.rollback === fi && <RollbackBar listRef={listRef} />}
@@ -2221,7 +2238,7 @@ export function selectionActions(doc: import('../core/model').FormaDocument, sel
   if (feats.length === 2 && feats.every(body)) return ['union', 'subtract', 'intersect', 'delete'];
   if (feats.length > 1) return ['delete'];
   const f = feats[0];
-  if (isSketch(f)) return f.type === 'polyline' && !f.closed ? ['tool.offset', 'sweep', 'delete'] : ['tool.pushpull', 'revolve', 'tool.offset', 'delete'];
+  if (isSketch(f)) return f.type === 'polyline' && !f.closed ? (f.face && !f.face.tilt ? ['rib', 'tool.offset', 'delete'] : ['tool.offset', 'sweep', 'delete']) : ['tool.pushpull', 'revolve', 'tool.offset', 'delete'];
   if (body(f)) return ['fillet', 'tool.hole', 'shell', 'mirror', 'circularPattern', 'delete'];
   if (f.type === 'wall') return f.closed ? ['tool.door', 'tool.window', 'floorSlab', 'roof', 'delete'] : ['tool.door', 'tool.window', 'delete'];
   return [];

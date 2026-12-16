@@ -318,7 +318,30 @@ export interface ImportFeature {
 }
 
 /** Features that modify an existing body (by its push/pull id). */
-export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature;
+/** Dome on the top face of a pushed/pulled body. */
+export interface DomeFeature {
+  id: string;
+  type: 'dome';
+  name: string;
+  /** push/pull id of the body */
+  target: string;
+  /** height of the dome above the top face (m) */
+  height: number;
+  params?: Record<string, ParamExpr>;
+}
+
+/** Rib: an open line on a vertical sketch plane, thickened to both sides and filled down into the body. */
+export interface RibFeature {
+  id: string;
+  type: 'rib';
+  name: string;
+  /** open polyline sketch on a vertical face or main plane */
+  target: string;
+  thickness: number;
+  params?: Record<string, ParamExpr>;
+}
+
+export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature;
 
 /** Standard holes (hole wizard): drilled into a body at a point, along the inward face normal. */
 export type HoleKind = 'simple' | 'countersink' | 'counterbore' | 'thread';

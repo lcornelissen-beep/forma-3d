@@ -74,6 +74,29 @@ function prism(r: R, p: ProfileSpec, y0: number, y1: number, opts: { draft?: { a
   return d.sketchOnPlane('XY', y0).extrude(y1 - y0) as Shape;
 }
 
+/** Dome over a profile at height `y`: sections inset like a quarter ellipse whose half width is the profile's inradius. */
+function domeShape(r: R, p: ProfileSpec, y: number, height: number): Shape {
+  const base = drawing(r, p);
+  const inradius = inradiusOf(p);
+  const steps = [0, 0.35, 0.6, 0.8, 0.93, 1];
+  const sections = steps.map((k) => {
+    const inset = inradius * 0.9 * (1 - Math.sqrt(1 - k * k));
+    const h = height * k;
+    return (inset > 1e-6 ? base.offset(-inset) : base).sketchOnPlane('XY', y + h);
+  });
+  const [first, ...rest] = sections;
+  const loft = (first as unknown as { loftWith(o: unknown[], c?: unknown): Shape }).loftWith(rest, { ruled: false });
+  return loft;
+}
+
+/** Rough inradius of a profile: circle radius, or half the smaller side of the bounding box. */
+function inradiusOf(p: ProfileSpec): number {
+  if (p.kind === 'circle') return p.r;
+  const xs = p.points.map((q) => q.x);
+  const ys = p.points.map((q) => q.y);
+  return Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
+}
+
 /** Vertical profile (u, height) swept along w = (−u.y, u.x) in plan. OCC: plan (x, y) → (x, −y, height). */
 function sweptSide(r: R, side: NonNullable<BodySpec['side']>): Shape {
   const pts = side.points;
@@ -241,6 +264,14 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
         : spec.sweep
           ? swept(r, spec.sweep)
           : prism(r, spec.profile, spec.y0, spec.y1, { draft: spec.draft, thin: spec.thin });
+  // domes on the top face: smooth loft through outlines moved inwards along a quarter ellipse
+  for (const d of spec.domes ?? []) {
+    try {
+      shape = shape.fuse(domeShape(r, spec.profile, spec.y1, d.height)) as Shape;
+    } catch {
+      errors.push({ featureId: d.id, code: 'kernel' });
+    }
+  }
   // Fillets on the base body first: more robust than after the booleans
   for (const f of spec.fillets) {
     if (f.edges === 'picked') continue; // single edges: after cuts and booleans, see below

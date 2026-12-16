@@ -710,7 +710,7 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening') return bodyIdOf(doc, f.target);
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome') return bodyIdOf(doc, f.target);
   if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
     const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
@@ -825,6 +825,35 @@ export function addShell(): boolean {
   const f: Feature = { id: newId('shell'), type: 'shell', name: nextName(state.doc, 'shell', t('feature.shell')), target, thickness: 0.1 };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   openQuick({ kind: 'shell', featureId: f.id });
+  return true;
+}
+
+/** Dome on the top face of the selected body (pushed/pulled from a plan sketch). */
+export function addDome(): boolean {
+  const target = selectedBody();
+  const pp = target ? state.doc.features.find((x) => x.id === target) : undefined;
+  if (pp?.type !== 'pushpull') {
+    toast(t('dome.needBody'), 'error');
+    return false;
+  }
+  const solid = rebuild(state.doc).solids.find((s) => s.id === target);
+  const xs = solid?.outline.map((p) => p.x) ?? [0, 1];
+  const ys = solid?.outline.map((p) => p.y) ?? [0, 1];
+  const span = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const f: Feature = { id: newId('dome'), type: 'dome', name: nextName(state.doc, 'dome', t('feature.dome')), target: pp.id, height: Math.round(span * 0.25 * 1e4) / 1e4 || 0.01 };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  return true;
+}
+
+/** Rib from the selected open line on a side face or main plane. */
+export function addRib(): boolean {
+  const sk = state.doc.features.find((x) => state.selection.includes(x.id) && x.type === 'polyline');
+  if (sk?.type !== 'polyline' || sk.closed || !sk.face || sk.face.tilt) {
+    toast(t('rib.needLine'), 'error');
+    return false;
+  }
+  const f: Feature = { id: newId('rib'), type: 'rib', name: nextName(state.doc, 'rib', t('feature.rib')), target: sk.id, thickness: state.workspace === 'model' ? 0.003 : 0.1 };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;
 }
 

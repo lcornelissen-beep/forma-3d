@@ -110,6 +110,39 @@ describe('CAD kernel (OpenCascade)', () => {
     expect(volume(th.mesh!)).toBeCloseTo(4 - 3.24, 3);
   });
 
+  it('dome on a box top and a rib in an L bracket', () => {
+    const dome: FormaDocument = { ...emptyDocument(), features: [
+      { id: 'c', type: 'circle', name: 'C', cx: 0, cy: 0, r: 1 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'c', distance: 0.5 },
+      { id: 'd', type: 'dome', name: 'D', target: 'p', height: 0.4 },
+    ] };
+    const res = buildBody(replicad, allBodySpecs(dome)[0]);
+    expect(res.errors).toEqual([]);
+    const ys = Array.from(res.mesh!.positions).filter((_, i) => i % 3 === 1);
+    expect(Math.max(...ys)).toBeCloseTo(0.9, 2);
+    // elliptical dome: about a half ellipsoid (2/3 · π · 1 · 1 · 0.4) on the cylinder (π · 0.5)
+    const v = volume(res.mesh!);
+    expect(v).toBeGreaterThan(Math.PI * 0.5 + 0.7);
+    expect(v).toBeLessThan(Math.PI * 0.5 + ((2 / 3) * Math.PI * 0.4) + 0.05);
+    // L bracket: base plate 1 × 0.5 × 0.1, wall 0.1 thick, 0.6 high; rib on the front plane z = 0.25 from wall top to plate end
+    const face = { origin: { x: 0, y: 0.25 }, u: { x: 1, y: 0 } };
+    const bracket: FormaDocument = { ...emptyDocument(), features: [
+      { id: 'b', type: 'rect', name: 'B', x: 0, y: 0, w: 1, h: 0.5 },
+      { id: 'pb', type: 'pushpull', name: 'PB', target: 'b', distance: 0.1 },
+      { id: 'w', type: 'rect', name: 'W', x: 0, y: 0, w: 0.1, h: 0.5, elevation: 0.1 },
+      { id: 'pw', type: 'pushpull', name: 'PW', target: 'w', distance: 0.5 },
+      { id: 'u', type: 'boolean', name: 'U', op: 'union', target: 'pb', tool: 'pw' },
+      { id: 'l', type: 'polyline', name: 'L', points: [{ x: 0.1, y: 0.6 }, { x: 1, y: 0.1 }], closed: false, face },
+      { id: 'rb', type: 'rib', name: 'R', target: 'l', thickness: 0.02 },
+    ] };
+    const specs = allBodySpecs(bracket);
+    expect(specs).toHaveLength(1);
+    const br = buildBody(replicad, specs[0]);
+    expect(br.errors).toEqual([]);
+    // plate 0.05 + wall 0.025 + rib triangle 0.9 · 0.5 / 2 · 0.02
+    expect(volume(br.mesh!)).toBeCloseTo(0.05 + 0.025 + 0.0045, 4);
+  });
+
   it('builds a plain box with the right volume and orientation', () => {
     const [spec] = allBodySpecs(plate());
     const res = buildBody(replicad, spec);

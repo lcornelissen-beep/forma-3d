@@ -48,6 +48,8 @@ export interface SolidShape {
   y1: number;
   /** pockets/holes cut into this body (CAD kernel) */
   cuts: CutShape[];
+  /** domes on the top face (heights) */
+  domes?: { id: string; height: number }[];
   /** draft angle (degrees) from the sketch plane at `draftFrom` height */
   draft?: { angle: number; from: number };
   /** thin feature: wall thickness along the outline */
@@ -96,6 +98,9 @@ export interface SolidShape {
 }
 
 export type RebuildErrorCode =
+  | 'dome-height'
+  | 'rib-profile'
+  | 'rib-host'
   | 'missing-target'
   | 'duplicate-target'
   | 'zero-distance'
@@ -148,6 +153,47 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         res.solids.splice(res.solids.indexOf(tool), 1);
         target.booleans.push({ feature: f, tool });
       }
+      continue;
+    }
+    if (f.type === 'dome') {
+      const body = bodies.get(f.target);
+      if (!body || body.side || body.revolve || body.loft || body.sweep || body.wall || body.fixed) res.errors.push({ featureId: f.id, code: 'fillet-target' });
+      else if (!(f.height > 0)) res.errors.push({ featureId: f.id, code: 'dome-height' });
+      else (body.domes ??= []).push({ id: f.id, height: f.height });
+      continue;
+    }
+    if (f.type === 'rib') {
+      const sk = sketches.get(f.target);
+      const face = sk?.f.face;
+      if (!sk || !face || sk.shape.closed || sk.shape.points.length < 2 || face.tilt) {
+        res.errors.push({ featureId: f.id, code: 'rib-profile' });
+        continue;
+      }
+      if (!(f.thickness > 0)) {
+        res.errors.push({ featureId: f.id, code: 'rib-profile' });
+        continue;
+      }
+      // the body the rib grows from: the face's host, else the body under the middle of the line
+      const pts = sk.shape.points;
+      const mid = faceToWorld(face, pts[Math.floor(pts.length / 2)]);
+      const host =
+        (face.host ? bodies.get(face.host) : undefined) ??
+        res.solids.find((b) => {
+          const xs = b.outline.map((q) => q.x);
+          const zs = b.outline.map((q) => q.y);
+          return mid.x >= Math.min(...xs) - 1e-6 && mid.x <= Math.max(...xs) + 1e-6 && mid.z >= Math.min(...zs) - 1e-6 && mid.z <= Math.max(...zs) + 1e-6;
+        });
+      if (!host || !res.solids.includes(host)) {
+        res.errors.push({ featureId: f.id, code: 'rib-host' });
+        continue;
+      }
+      consumed.add(f.target);
+      const floor = host.y0;
+      const ribPts = [...pts, { x: pts[pts.length - 1].x, y: floor }, { x: pts[0].x, y: floor }];
+      const n = faceNormal(face);
+      const side: SideProfile = { origin: { x: face.origin.x - (n.x * f.thickness) / 2, y: face.origin.y - (n.y * f.thickness) / 2 }, u: face.u, points: ribPts, length: f.thickness };
+      const tool: SolidShape = { cuts: [], fillets: [], shells: [], patterns: [], booleans: [], id: `${f.id}:tool`, profileId: f.target, profileType: 'polyline', outline: sideFootprint(side), side, ...sideHeights(side), material: host.material };
+      host.booleans.push({ feature: { id: f.id, type: 'boolean', name: f.name, op: 'union', target: host.id, tool: tool.id }, tool });
       continue;
     }
     if (f.type === 'hole') {
@@ -589,5 +635,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.imported || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.imported || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }
