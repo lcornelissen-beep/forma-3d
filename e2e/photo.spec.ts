@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('photorealistic view: path traced passes accumulate, save image, back to editing', async ({ page }) => {
   // path tracing runs on the CPU in headless Chrome; with parallel workers it needs more time
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
@@ -66,7 +66,7 @@ test('photorealistic view: path traced passes accumulate, save image, back to ed
   await expect(page.getByTestId('history')).toHaveCount(0);
   await expect(canvas).toHaveAttribute('data-photo', '');
   await expect
-    .poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 120_000 })
+    .poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }) // software GL in headless Chrome: the auto floor slab + ceiling make each pass slower
     .toBeGreaterThanOrEqual(24);
   await expect(page.getByTestId('photo-bar')).toContainText('Durchgänge');
   await page.screenshot({ path: 'test-results/98-photo.png' });

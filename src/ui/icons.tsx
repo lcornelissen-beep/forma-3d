@@ -27,6 +27,8 @@ export const Icon = {
   wall: () => <Svg><path d="M3 18V8l6-3 12 4v10l-6 2z" /><path d="M9 5v13M15 9v12M3 8l12 4 6-3" /></Svg>,
   door: () => <Svg><path d="M5 21V4h10v17" /><path d="M3 21h18" /><circle cx="12" cy="13" r="0.8" /></Svg>,
   window: () => <Svg><rect x="4" y="5" width="16" height="14" rx="1" /><path d="M12 5v14M4 12h16" /></Svg>,
+  room: () => <Svg><path d="M3 4h18v16H3z" /><path d="M6 7h12v10H6z" /></Svg>,
+  link: () => <Svg><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Svg>,
   slab: () => <Svg><path d="M2 14l10-5 10 5-10 5z" /><path d="M2 14v2l10 5 10-5v-2" /></Svg>,
   photo: () => <Svg><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /><path d="M19 3l.5 1.5L21 5l-1.5.5L19 7l-.5-1.5L17 5l1.5-.5z" /></Svg>,
   revolve: () => <Svg><path d="M12 3v18" strokeDasharray="2 2" /><ellipse cx="12" cy="6" rx="6" ry="2" /><path d="M6 6c0 5 3 6 3 9s-1 3-1 4M18 6c0 5-3 6-3 9s1 3 1 4" /><ellipse cx="12" cy="19" rx="4" ry="1.5" /></Svg>,

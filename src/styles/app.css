@@ -267,3 +267,9 @@ input.has-formula { border-color: var(--accent); }
 .plane-bar { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
 .plane-bar span { padding: 0 var(--space-1); text-transform: uppercase; letter-spacing: 0.06em; }
 .plane-bar .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.roof-faces { width: 100%; border-collapse: collapse; font-size: var(--text-xs); margin-bottom: var(--space-1); }
+.roof-faces th { text-align: left; font-weight: 500; color: var(--text-muted); padding: 2px 4px 2px 0; }
+.roof-faces td { padding: 2px 4px 2px 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.roof-faces td:first-child { font-family: inherit; }
+.roiguard-link { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
+.roiguard-link input { min-width: 0; width: 100%; font-size: var(--text-xs); padding: 4px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); }

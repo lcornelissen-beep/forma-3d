@@ -87,7 +87,9 @@ test('roof on a room, a stair with step rule check, floor plan as SVG', async ({
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.mouse.click(box.x + 150, box.y + box.height - 150);
+  await page.waitForTimeout(900);
+  // empty canvas (the history panel on the left got taller with the room slabs)
+  await page.mouse.click(box.x + box.width - 200, box.y + box.height - 200);
   await expect(page.getByTestId('properties')).toHaveCount(0);
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/96-roof-stair.png' });

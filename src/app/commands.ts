@@ -1,6 +1,7 @@
 import type { MessageKey } from '../i18n';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
+import { allRoofFaces, roofFacesText } from '../core/roofFaces';
 import { exportDxf } from '../io/dxf';
 import { exportPlanSvg } from '../io/plan';
 import { exportIfc } from '../io/ifc';
@@ -266,6 +267,8 @@ export const commands: Command[] = [
   { id: 'tool.trim', title: 'tool.trim', keywords: 'trimmen trim stutzen abschneiden kürzen power trim löschen teilstück', shortcut: 'X', run: () => store.setTool('trim') },
   { id: 'tool.offset', title: 'tool.offset', keywords: 'offset versetzen versatz parallel abstand wandstärke kontur aufmaß', shortcut: 'O', run: () => store.setTool('offset') },
   { id: 'tool.wall', title: 'cmd.wall', keywords: 'wand wall mauer wände raum grundriss architektur revit archicad', shortcut: 'W', run: () => store.setTool('line', 'line', true) },
+  { id: 'tool.room', title: 'cmd.room', keywords: 'raum room zimmer fläche grundfläche bodenplatte decke beton architektur', shortcut: 'G', run: () => store.setTool('rect', 'line', false, false, true) },
+  { id: 'roiguard', title: 'cmd.roiguard', keywords: 'roiguard rollguard flächengenerator dachflächen dachbahn vorkonfektion bestellen traufe sparren', run: () => { store.setWorkspace('arch'); const faces = allRoofFaces(store.getState().doc); if (!faces.length) return store.toast(store.t('roiguard.empty')); void navigator.clipboard?.writeText(roofFacesText(faces, (s) => store.t(`roiguard.side.${s}`))).then(() => store.toast(store.t('roiguard.copied')), () => store.toast(store.t('roiguard.copyFailed'), 'error')); } },
   { id: 'tool.door', title: 'cmd.door', keywords: 'tür door öffnung eingang architektur', shortcut: 'D', run: () => store.setTool('door') },
   { id: 'tool.window', title: 'cmd.window', keywords: 'fenster window öffnung verglasung architektur', shortcut: 'N', run: () => store.setTool('window') },
   { id: 'addStorey', title: 'cmd.addStorey', keywords: 'geschoss etage stockwerk ebene obergeschoss storey level floor', run: () => void store.addStorey() },

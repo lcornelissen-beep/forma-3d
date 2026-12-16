@@ -78,6 +78,10 @@ export interface AppState {
   zebra: boolean;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
+  /** rectangle tool draws a room: walls around the area plus floor slab and ceiling */
+  roomMode: boolean;
+  /** a closed wall loop gets a concrete floor slab (ground storey) and a ceiling right away */
+  roomAuto: boolean;
   /** storey new drawings start on */
   activeStorey: string;
   /** hide everything outside the active storey */
@@ -143,6 +147,8 @@ export function createInitialState(): AppState {
     section: null,
     zebra: false,
     wallDefaults: { thickness: 0.24, height: 2.55 },
+    roomMode: false,
+    roomAuto: true,
     activeStorey: GROUND_STOREY,
     onlyActiveStorey: false,
     sunHour: null,
@@ -239,9 +245,9 @@ export function setWorkspace(workspace: Workspace) {
   } catch {
     /* private mode */
   }
-  const archTool = state.tool === 'door' || state.tool === 'window' || state.tool === 'stair' || state.wallMode;
+  const archTool = state.tool === 'door' || state.tool === 'window' || state.tool === 'stair' || state.wallMode || state.roomMode;
   const modelTool = state.tool === 'hole' || state.splineMode;
-  setState({ workspace, ...((workspace === 'model' && archTool) || (workspace === 'arch' && modelTool) ? { tool: 'select' as Tool, draft: null, wallMode: false, splineMode: false } : {}) });
+  setState({ workspace, ...((workspace === 'model' && archTool) || (workspace === 'arch' && modelTool) ? { tool: 'select' as Tool, draft: null, wallMode: false, splineMode: false, roomMode: false } : {}) });
 }
 
 /** What the quick pop-up asks for. */
@@ -275,12 +281,12 @@ export function extrudeSketch(sketchId: string, distance: number): boolean {
   return true;
 }
 
-export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false, splineMode = false) {
+export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false, splineMode = false, roomMode = false) {
   // a tool of the other workspace (shortcut or command) switches over to it
-  if (wallMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
+  if (wallMode || roomMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
   else if (tool === 'hole' || splineMode) setWorkspace('model');
   if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
-  setState({ tool, draft: null, snap: null, hint: null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode });
+  setState({ tool, draft: null, snap: null, hint: null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode });
 }
 
 export function setNavPreset(navPreset: NavPreset) {
@@ -385,10 +391,29 @@ export function finishDraft(typed?: string): boolean {
     return false;
   }
   let added = result.features.length > state.doc.features.length ? result.features[result.features.length - 1] : null;
+  // room tool: the drawn area becomes the room inside, walls go around it, plus floor slab and ceiling
+  if (added?.type === 'rect' && draft.kind === 'rect' && state.roomMode && !added.face) {
+    const { x, y, w, h } = added;
+    const n = state.doc.features.filter((f) => f.type === 'wall' && f.name.startsWith(t('feature.room'))).length + 1;
+    const wall: Feature = {
+      id: added.id.replace(/^rect/, 'wall'),
+      type: 'wall',
+      name: `${t('feature.room')} ${n}`,
+      points: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }],
+      closed: true,
+      thickness: state.wallDefaults.thickness,
+      height: state.wallDefaults.height,
+      justify: 'right',
+      ...(added.elevation ? { elevation: added.elevation } : {}),
+    };
+    result.features[result.features.length - 1] = wall;
+    added = wall;
+  }
   if (added && (isSketch(added) || added.type === 'wall') && state.activeLayer !== DEFAULT_LAYER) {
     added = { ...added, layer: state.activeLayer };
     result.features[result.features.length - 1] = added;
   }
+  if (added?.type === 'wall' && added.closed && (state.roomMode || state.roomAuto)) result.features.push(...roomSlabs(state.doc, added));
   const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' ? 'select' : draft.kind;
   commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null });
   // a new closed shape: ask right away how high it should become
@@ -871,6 +896,21 @@ export function removeStorey(id: string) {
 
 export function setActiveStorey(id: string) {
   setState({ activeStorey: id, draft: null });
+}
+
+/** Concrete slabs that come with a new room: a floor slab on the ground storey, a ceiling on every storey. */
+export function roomSlabs(doc: FormaDocument, wall: Extract<Feature, { type: 'wall' }>): Feature[] {
+  const count = (kind: 'floor' | 'ceiling') => doc.features.filter((f) => f.type === 'slab' && f.kind === kind).length + 1;
+  const out: Feature[] = [];
+  if (Math.abs(wall.elevation ?? 0) < 1e-6)
+    out.push({ id: newId('slab'), type: 'slab', name: `${t('feature.slab.floor')} ${count('floor')}`, target: wall.id, kind: 'floor', thickness: 0.25, material: 'concrete' });
+  out.push({ id: newId('slab'), type: 'slab', name: `${t('feature.slab.ceiling')} ${count('ceiling')}`, target: wall.id, kind: 'ceiling', thickness: 0.2, material: 'concrete' });
+  return out;
+}
+
+/** Turns automatic floor slab + ceiling for closed wall loops on or off. */
+export function setRoomAuto(roomAuto: boolean) {
+  setState({ roomAuto });
 }
 
 /** Floor slab or ceiling for a closed room (selected wall). */

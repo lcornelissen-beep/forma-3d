@@ -281,6 +281,8 @@ export class Viewport {
         const r = this.renderer.domElement.getBoundingClientRect();
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       },
+      /** features of the document (tests) */
+      features: () => getState().doc.features,
       /** size of all bodies together (tests) */
       modelSize: () => {
         const box = new THREE.Box3();
@@ -976,12 +978,13 @@ export class Viewport {
     return { body, point: hit.point.clone(), normal: hit.normal.clone().normalize() };
   }
 
-  private pick(): Hit | null {
+  private pick(only?: (profileId: string) => boolean): Hit | null {
     const hits = this.raycaster.intersectObjects(this.model.children, false);
     // Prefer solids and filled sketches over thin lines when both are hit at similar depth
     for (const h of hits) {
       const ud = h.object.userData as { kind?: 'sketch' | 'solid'; id: string; profileId: string; box?: boolean; fillable?: boolean };
       if (!ud.kind || (ud as { locked?: boolean }).locked) continue;
+      if (only && !only(ud.profileId)) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
       let face: Face = 'sketch';
       if (ud.kind === 'solid' && (ud as { kernel?: boolean }).kernel) {
@@ -1145,7 +1148,7 @@ export class Viewport {
       this.face = d.face ?? null;
       return d.elevation ?? 0;
     }
-    if ((s.tool === 'line' && s.wallMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
+    if ((s.tool === 'line' && s.wallMode) || (s.tool === 'rect' && s.roomMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
     if (s.workPlane !== 'auto') {
       // a fixed main plane like in SolidWorks: top = ground of the storey, front/right = vertical through the origin
       this.face = workPlaneFace(s.workPlane);
@@ -1365,7 +1368,8 @@ export class Viewport {
     }
 
     if (s.tool === 'door' || s.tool === 'window') {
-      const hit = this.pick();
+      // walls only: ceilings and roofs above must not hide them in the plan view
+      const hit = this.pick((id) => findFeature(s.doc, id)?.type === 'wall');
       const wall = hit ? findFeature(s.doc, hit.profileId) : undefined;
       if (!hit || wall?.type !== 'wall') {
         setState({ hint: 'hint.opening.noWall' });

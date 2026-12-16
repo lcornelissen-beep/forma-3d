@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useT } from './useT';
+import { allRoofFaces, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, runCommand, searchCommands } from '../app/commands';
 import { DEFAULT_LAYER, findFeature, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature } from '../core/model';
 import { dist, outlineOf, polylineLength } from '../core/sketch';
@@ -8,14 +9,14 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
+import { setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import type { MessageKey } from '../i18n';
 
-const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; only?: Workspace }[] = [
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; room?: boolean; only?: Workspace }[] = [
   { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
   { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
   { id: 'line', icon: Icon.arc, key: 'A', label: 'tool.arc', arc: true },
@@ -27,6 +28,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'trim', icon: Icon.trim, key: 'X', label: 'tool.trim' },
   { id: 'hole', icon: Icon.hole, key: 'H', label: 'tool.hole', only: 'model' },
   { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true, only: 'arch' },
+  { id: 'rect', icon: Icon.room, key: 'G', label: 'tool.room', room: true, only: 'arch' },
   { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door', only: 'arch' },
   { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window', only: 'arch' },
   { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair', only: 'arch' },
@@ -59,6 +61,7 @@ export function Toolbar() {
   const wallMode = useStore((s) => s.wallMode);
   const splineMode = useStore((s) => s.splineMode);
   const workspace = useStore((s) => s.workspace);
+  const roomMode = useStore((s) => s.roomMode);
   return (
     <nav className="toolbar floating" aria-label="Werkzeuge">
       <div className="workspace-switch" role="group" aria-label={t('ws.label')}>
@@ -67,7 +70,7 @@ export function Toolbar() {
         ))}
       </div>
       {TOOLS.filter((x) => !x.only || x.only === workspace).map((x) => {
-        const active = tool === x.id && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
+        const active = tool === x.id && (x.id !== 'rect' || roomMode === !!x.room) && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
         return (
         <button
           key={x.label}
@@ -75,11 +78,11 @@ export function Toolbar() {
           onClick={() =>
             x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall && splineMode === !!x.spline && !x.spline
               ? (mode === 'arc') !== !!x.arc && toggleSegmentMode()
-              : setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall, !!x.spline)
+              : setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall, !!x.spline, !!x.room)
           }
           title={`${t(x.label)} (${x.key})`}
           aria-pressed={active}
-          data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.spline ? 'spline' : x.id}`}
+          data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.spline ? 'spline' : x.room ? 'room' : x.id}`}
         >
           <x.icon />
           <span className="tool-label">{t(x.label)}</span>
@@ -109,6 +112,7 @@ export function HintBar() {
   };
   const wallMode = useStore((s) => s.wallMode);
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
+  if (tool === 'rect' && getState().roomMode) defaults.rect = ['hint.room.start', 'hint.room.end'];
   if (tool === 'line' && getState().splineMode) defaults.line = ['hint.spline.start', 'hint.spline.next'];
   const segmentMode = useStore((s) => s.segmentMode);
   const workPlane = useStore((s) => s.workPlane);
@@ -1017,7 +1021,7 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
   );
 }
 
-function VarInput({ value, onCommit, testId, invalid, label }: { value: string; onCommit: (v: string) => void; testId: string; invalid?: boolean; label: string }) {
+function VarInput({ value, onCommit, testId, invalid, label, placeholder }: { value: string; onCommit: (v: string) => void; testId: string; invalid?: boolean; label: string; placeholder?: string }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   return (
@@ -1025,6 +1029,7 @@ function VarInput({ value, onCommit, testId, invalid, label }: { value: string; 
       data-testid={testId}
       aria-label={label}
       aria-invalid={invalid}
+      placeholder={placeholder}
       value={v}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => v.trim() && v !== value && onCommit(v.trim())}
@@ -1142,6 +1147,7 @@ function StoreysSection() {
   const doc = useStore((s) => s.doc);
   const active = useStore((s) => s.activeStorey);
   const only = useStore((s) => s.onlyActiveStorey);
+  const roomAuto = useStore((s) => s.roomAuto);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
   const list = storeysOf(doc);
@@ -1183,6 +1189,95 @@ function StoreysSection() {
         <input type="checkbox" checked={only} onChange={(e) => setState({ onlyActiveStorey: e.target.checked })} data-testid="storey-only" />
         {t('storey.only')}
       </label>
+      <label className="check" title={t('room.autoTitle')}>
+        <input type="checkbox" checked={roomAuto} onChange={(e) => setRoomAuto(e.target.checked)} data-testid="room-auto" />
+        {t('room.auto')}
+      </label>
+    </section>
+  );
+}
+
+const ROIGUARD_KEY = 'forma.roiguardUrl';
+
+/** Roof faces measured for the Roiguard-Flächengenerator (ordering pre-made roof membranes) and a link to it. */
+function RoiguardSection() {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const [url, setUrl] = useState(() => {
+    try {
+      return localStorage.getItem(ROIGUARD_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [editing, setEditing] = useState(false);
+  const faces = allRoofFaces(doc);
+  const sideName = (side: RoofFace['side']) => t(`roiguard.side.${side}`);
+  const saveUrl = (v: string) => {
+    const clean = v.trim();
+    if (clean && !/^https:\/\//.test(clean)) return toast(t('roiguard.badLink'), 'error');
+    setUrl(clean);
+    setEditing(false);
+    try {
+      localStorage.setItem(ROIGUARD_KEY, clean);
+    } catch {
+      /* private mode */
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(roofFacesText(faces, sideName));
+      toast(t('roiguard.copied'));
+    } catch {
+      toast(t('roiguard.copyFailed'), 'error');
+    }
+  };
+  return (
+    <section className="vars roiguard" data-testid="roiguard">
+      <h3>
+        {t('roiguard.title')}
+        <span className="h3-actions">
+          <button className="icon-btn ghost small-text" onClick={() => setEditing((e) => !e)} title={t('roiguard.setLink')} aria-label={t('roiguard.setLink')} data-testid="roiguard-link-edit">
+            <Icon.link />
+          </button>
+        </span>
+      </h3>
+      {(editing || !url) && (
+        <label className="roiguard-link">
+          <span>{t('roiguard.linkLabel')}</span>
+          <VarInput testId="roiguard-url" label={t('roiguard.linkLabel')} placeholder="https://claude.ai/artifact/…" value={url} onCommit={saveUrl} />
+        </label>
+      )}
+      {faces.length === 0 ? (
+        <p className="muted">{t('roiguard.empty')}</p>
+      ) : (
+        <table className="roof-faces" data-testid="roiguard-faces">
+          <thead>
+            <tr>
+              <th>{t('roiguard.face')}</th>
+              <th title={t('roiguard.eaveTitle')}>{t('roiguard.eave')}</th>
+              <th title={t('roiguard.rafterTitle')}>{t('roiguard.rafter')}</th>
+              <th>m²</th>
+            </tr>
+          </thead>
+          <tbody>
+            {faces.map((f, i) => (
+              <tr key={`${f.roofId}-${i}`}>
+                <td>{f.roofName} {sideName(f.side)}</td>
+                <td>{formatLength(f.eave, unit, lang)}</td>
+                <td>{formatLength(f.rafter, unit, lang)}</td>
+                <td>{f.area.toFixed(1).replace('.', lang === 'de' ? ',' : '.')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="view-actions">
+        <button className="chip" disabled={!faces.length} onClick={copy} data-testid="roiguard-copy">{t('roiguard.copy')}</button>
+        <button className="chip" disabled={!url} onClick={() => window.open(url, '_blank', 'noopener')} data-testid="roiguard-open">{t('roiguard.open')}</button>
+      </div>
     </section>
   );
 }
@@ -1301,6 +1396,7 @@ export function HistoryPanel() {
         })}
       </ol>
       {workspace === 'arch' && <StoreysSection />}
+      {workspace === 'arch' && <RoiguardSection />}
       <ViewsSection />
       <PartsSection />
       <VariablesSection />
