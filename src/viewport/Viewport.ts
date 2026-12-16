@@ -31,6 +31,8 @@ import {
   escapeDraft,
   finishDraft,
   moveGripTo,
+  moveCage,
+  startCage,
   openContextMenu,
   setPolylineCursor,
   startGrip,
@@ -180,6 +182,11 @@ export class Viewport {
   private gripGroup = new THREE.Group();
   private grips: { featureId: string; index: number; p: Vec2; elevation: number; face?: SketchFace }[] = [];
   private hoverGrip = -1;
+  /** control-cage points of the selected SubD body (world positions) */
+  private cageGrips: { featureId: string; vertex: number; p: THREE.Vector3 }[] = [];
+  private hoverCage = -1;
+  private cagePlane = new THREE.Plane();
+  private cageGrab = new THREE.Vector3();
   /** world Y of the plane the drawing tools work on (0 = ground, or a top face) */
   private planeY = 0;
   /** drawing on a side face of a body instead of a horizontal plane */
@@ -375,6 +382,8 @@ export class Viewport {
       if (s.photo) {
         this.hover = null;
         this.photo ??= new PhotoRenderer(this.renderer);
+        this.photo.setDenoise(s.photoDenoise);
+        this.photo.useEnvironment(s.photoEnv);
         this.photo.setModel(this.model, this.sun.position.clone().sub(this.sun.target.position), this.camera);
       } else if (this.photo) {
         this.photo.dispose();
@@ -382,6 +391,12 @@ export class Viewport {
       }
       this.dimLayer.style.display = s.photo ? 'none' : '';
       this.renderer.domElement.toggleAttribute('data-photo', s.photo);
+    }
+    if (this.photo && !force && s.photo === this.last.photo && (s.photoEnv !== this.last.photoEnv || s.photoDenoise !== this.last.photoDenoise)) {
+      this.photo.setDenoise(s.photoDenoise);
+      if (s.photoEnv !== this.last.photoEnv) this.photo.setEnvironment(s.photoEnv);
+      else this.photo.restart();
+      this.renderer.domElement.setAttribute('data-photo-env', s.photoEnv);
     }
     if (force || s.section !== this.last.section) {
       const sec = s.section;
@@ -393,7 +408,7 @@ export class Viewport {
     if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
-    if (s.draft?.kind !== 'grip') this.controls.enabled = true;
+    if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage') this.controls.enabled = true;
     this.planeShow.visible = s.workPlane !== 'auto' && this.isDrawingTool(s.tool) && s.tool !== 'stair' && !s.wallMode;
     if (this.planeShow.visible) {
       this.planeShow.position.set(0, s.workPlane === 'top' ? activeElevation(s) + 0.002 : 0, 0);
@@ -410,7 +425,7 @@ export class Viewport {
       const goal = dir.multiplyScalar(homePosition(scale).length());
       if (Math.abs(goal.length() - this.camDistance()) > this.camDistance() * 0.3) this.animateTo(goal, new THREE.Vector3());
     }
-    this.last = { workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
+    this.last = { workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, section: s.section, zebra: s.zebra, explode: s.explode };
   }
 
   /**
@@ -598,7 +613,7 @@ export class Viewport {
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, solid.subd ? 40 : 25), new THREE.LineBasicMaterial({ color: p.edge })));
     if (solid.subd && selected) {
       // control cage of the subdivision surface
-      const cage = extrusionCage(solid.outline, solid.y0, solid.y1, solid.subd.crease, solid.subd.rings ?? 0);
+      const cage = extrusionCage(solid.outline, solid.y0, solid.y1, solid.subd.crease, solid.subd.rings ?? 0, solid.subd.moves);
       const seen = new Set<string>();
       const pos: number[] = [];
       for (const f of cage.faces)
@@ -851,9 +866,29 @@ export class Viewport {
   private buildGrips(s: AppState, p: Palette) {
     this.clearGroup(this.gripGroup);
     this.grips = [];
-    if (s.tool !== 'select' || s.selection.length !== 1 || (s.draft && s.draft.kind !== 'grip')) return;
+    this.cageGrips = [];
+    if (s.tool !== 'select' || s.selection.length !== 1 || (s.draft && s.draft.kind !== 'grip' && s.draft.kind !== 'cage')) return;
     const doc = previewDoc(s);
     const f = findFeature(doc, s.selection[0]);
+    // SubD body: the control cage points are the handles
+    if (f?.type === 'pushpull' && f.subd && f.subd.levels > 0) {
+      const solid = rebuild(doc).solids.find((x) => x.id === f.id);
+      if (solid?.subd && !needsKernel(solid)) {
+        const cage = extrusionCage(solid.outline, solid.y0, solid.y1, solid.subd.crease, solid.subd.rings ?? 0, solid.subd.moves);
+        cage.verts.forEach((v, vertex) => {
+          const pos = new THREE.Vector3(...v);
+          this.cageGrips.push({ featureId: f.id, vertex, p: pos });
+          const active = vertex === this.hoverCage || (s.draft?.kind === 'cage' && s.draft.vertex === vertex);
+          const moved = !!solid.subd?.moves?.[vertex];
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : moved ? 0xffb020 : p.accent, depthTest: false, sizeAttenuation: false }));
+          sprite.scale.setScalar(active ? 0.018 : 0.012);
+          sprite.position.copy(pos);
+          sprite.renderOrder = 20;
+          this.gripGroup.add(sprite);
+        });
+        return;
+      }
+    }
     const sketch = isSketch(f) ? f : f && 'target' in f ? findFeature(doc, f.target) : undefined;
     if (!isSketch(sketch)) return;
     const e = elevationOf(sketch);
@@ -920,6 +955,25 @@ export class Viewport {
       const p = this.toScreen(d.face ? this.wp(d.at, d.off ?? 0, d.face) : new THREE.Vector3(d.at.x, d.y, d.at.y));
       el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     }
+  }
+
+  /** Index into this.cageGrips of the cage point under the mouse, or -1 (nearest to the camera wins). */
+  private cageGripAt(e: PointerEvent): number {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let best = -1;
+    let bestD = 10;
+    let bestDepth = Infinity;
+    this.cageGrips.forEach((g, i) => {
+      const sp = this.toScreen(g.p);
+      const d = Math.hypot(sp.x - (e.clientX - r.left), sp.y - (e.clientY - r.top));
+      const depth = g.p.distanceTo(this.camera.position);
+      if (d < 10 && (d < bestD - 3 || (Math.abs(d - bestD) <= 3 && depth < bestDepth))) {
+        bestD = d;
+        bestDepth = depth;
+        best = i;
+      }
+    });
+    return best;
   }
 
   /** Index into this.grips of the handle under the mouse (screen distance), or -1. */
@@ -1319,6 +1373,16 @@ export class Viewport {
       return;
     }
 
+    if (s.draft?.kind === 'cage') {
+      // move in the plane facing the camera through the grabbed point
+      const hit = new THREE.Vector3();
+      if (!this.raycaster.ray.intersectPlane(this.cagePlane, hit)) return;
+      const step = snapStepFor(this.camDistance());
+      const d = hit.sub(this.cageGrab).toArray().map((v) => (e.shiftKey ? v : snapTo(v, step))) as [number, number, number];
+      moveCage(d);
+      return;
+    }
+
     if (s.draft?.kind === 'grip') {
       const p = this.snapPlan(e, s.draft.origin);
       if (!p) return;
@@ -1329,6 +1393,17 @@ export class Viewport {
     }
 
     if (s.draft) return;
+    if (s.tool === 'select' && this.cageGrips.length) {
+      const c = this.cageGripAt(e);
+      if (c !== this.hoverCage) {
+        this.hoverCage = c;
+        this.buildModel(s);
+      }
+      if (c >= 0) {
+        this.renderer.domElement.style.cursor = 'move';
+        return;
+      }
+    }
     if (s.tool === 'select') {
       const g = this.gripAt(e);
       if (g !== this.hoverGrip) {
@@ -1365,6 +1440,17 @@ export class Viewport {
     if (s.edgePick) return; // edges are toggled on pointer up, so dragging still orbits
 
     if (s.tool === 'select' && !s.draft) {
+      const c = this.cageGrips.length ? this.cageGripAt(e) : -1;
+      if (c >= 0) {
+        const grip = this.cageGrips[c];
+        const n = this.camera.getWorldDirection(new THREE.Vector3());
+        this.cagePlane.setFromNormalAndCoplanarPoint(n, grip.p);
+        this.cageGrab.copy(grip.p);
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+        startCage(grip.featureId, grip.vertex);
+        return;
+      }
       const g = this.gripAt(e);
       if (g >= 0) {
         const grip = this.grips[g];
@@ -1531,7 +1617,7 @@ export class Viewport {
       this.downAt = null;
       return;
     }
-    if (s.draft?.kind === 'grip' && e.button === 0) {
+    if ((s.draft?.kind === 'grip' || s.draft?.kind === 'cage') && e.button === 0) {
       finishDraft();
       this.controls.enabled = true;
       this.guide.visible = false;

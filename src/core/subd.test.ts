@@ -101,3 +101,28 @@ describe('STL of smoothed bodies', () => {
     expect(stlVolume(stl) / 1e9).toBeCloseTo(meshVolume(m), 3);
   });
 });
+
+describe('SubD cage editing', () => {
+  it('moves single cage points and drags them through the draft', async () => {
+    const { extrusionCage } = await import('./subd');
+    const { applyDraft } = await import('./draft');
+    const { emptyDocument } = await import('./model');
+    const outline = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+    const plain = extrusionCage(outline, 0, 1, true, 0);
+    const moved = extrusionCage(outline, 0, 1, true, 0, { '5': [0, 0.5, 0.25], '99': [1, 1, 1] });
+    expect(moved.verts[5]).toEqual([plain.verts[5][0], plain.verts[5][1] + 0.5, plain.verts[5][2] + 0.25]);
+    expect(moved.verts[4]).toEqual(plain.verts[4]);
+
+    const doc = emptyDocument();
+    doc.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 1, h: 1 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 1, subd: { levels: 2, crease: true, moves: { '5': [0, 0.5, 0] } } },
+    ];
+    const ctx = { newId: (x: string) => x, rectName: '', pushPullName: '', polylineName: '', circleName: '' };
+    const next = applyDraft(doc, { kind: 'cage', featureId: 'p', vertex: 5, start: [0, 0.5, 0], delta: [0.1, 0, 0] }, ctx)!;
+    expect((next.features[1] as { subd: { moves: Record<string, number[]> } }).subd.moves['5']).toEqual([0.1, 0.5, 0]);
+    // dragging back to the start removes the entry
+    const back = applyDraft(doc, { kind: 'cage', featureId: 'p', vertex: 5, start: [0, 0.5, 0], delta: [0, -0.5, 0] }, ctx)!;
+    expect((back.features[1] as { subd: { moves?: unknown } }).subd.moves).toBeUndefined();
+  });
+});

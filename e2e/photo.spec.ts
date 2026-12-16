@@ -75,6 +75,24 @@ test('photorealistic view: path traced passes accumulate, save image, back to ed
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('photo-save').click()]);
   expect(download.suggestedFilename()).toMatch(/\.png$/);
 
+  // other light: studio preset restarts the passes
+  await page.getByTestId('photo-env-studio').click();
+  await expect(canvas).toHaveAttribute('data-photo-env', 'studio');
+  await expect(page.getByTestId('photo-env-studio')).toHaveClass(/on/);
+  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(4);
+  // own HDR panorama (tiny flat Radiance file: warm top, blue bottom)
+  const w = 16;
+  const h = 8;
+  const head = Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`, 'latin1');
+  const px = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set(y < h / 2 ? [200, 170, 120, 129] : [90, 120, 200, 128], (y * w + x) * 4);
+  await page.getByTestId('photo-hdr-file').setInputFiles({ name: 'test.hdr', mimeType: 'application/octet-stream', buffer: Buffer.concat([head, px]) });
+  await expect(page.getByTestId('photo-env-custom')).toHaveClass(/on/, { timeout: 60_000 });
+  await expect(canvas).toHaveAttribute('data-photo-env', 'custom');
+  await page.getByTestId('photo-denoise').uncheck();
+  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(4);
+  await page.screenshot({ path: 'test-results/98-photo-hdr.png' });
+
   // Esc returns to editing with all panels
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('photo-bar')).toHaveCount(0);

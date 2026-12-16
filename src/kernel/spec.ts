@@ -42,6 +42,8 @@ export interface BodySpec {
   patterns: PatternSpec[];
   booleans: BooleanSpec[];
   holes?: HoleSpec[];
+  /** smooth (SubD) body as triangles in world coordinates (x, height, plan y): becomes a faceted solid for STEP */
+  mesh?: { positions: number[]; indices: number[] };
   /** assembly placement: only used for STEP/STL and drawings (the viewport moves the mesh itself) */
   place?: import('../core/placement').Placement;
 }

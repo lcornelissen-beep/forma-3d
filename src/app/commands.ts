@@ -5,6 +5,7 @@ import { allRoofFaces, roofFacesText } from '../core/roofFaces';
 import { exportDxf } from '../io/dxf';
 import { exportPlanSvg } from '../io/plan';
 import { exportIfc } from '../io/ifc';
+import { decodeDoc, encodeDoc, SHARE_MAX, sharedCode, shareUrl } from '../io/share';
 import { bodySpec } from '../kernel/spec';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { subdMeshData } from '../core/subd';
@@ -102,6 +103,37 @@ export function openPdfDialog() {
   input.click();
 }
 
+/** Copies a link that contains the whole model (nothing is uploaded). */
+export async function copyShareLink() {
+  const doc = store.getState().doc;
+  if (!doc.features.length) return store.toast(store.t('share.empty'), 'error');
+  const url = shareUrl(location.href, await encodeDoc(doc));
+  if (url.length > SHARE_MAX) return store.toast(store.t('share.tooBig'), 'error');
+  try {
+    await navigator.clipboard.writeText(url);
+    store.toast(store.t(url.length > 30_000 ? 'share.copiedLong' : 'share.copied'));
+  } catch {
+    // no clipboard (e.g. not https): put the link into the address bar to copy by hand
+    history.replaceState(null, '', url);
+    store.toast(store.t('share.inAddressBar'));
+  }
+}
+
+/** Opens a model that came with the page address (#m=…) and cleans the address afterwards. */
+export async function openSharedFromUrl() {
+  const code = sharedCode(location.hash);
+  if (!code) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const doc = await decodeDoc(code);
+    store.commit(doc, { selection: [], draft: null });
+    store.toast(store.t('share.opened', { name: doc.name }));
+    setTimeout(() => runCommand('zoomFit'), 100);
+  } catch (e) {
+    store.toast(store.t((e as Error).message), 'error');
+  }
+}
+
 async function exportIfcFile() {
   const doc = store.getState().doc;
   const solids = rebuild(doc).solids;
@@ -158,10 +190,14 @@ async function exportCad(format: 'step' | 'stl') {
     }
     return;
   }
-  if (smooth.length) store.toast(store.t('subd.stepSkipped', { n: smooth.length }));
+  // smooth (SubD) bodies go into STEP as faceted solids made of their fine triangle mesh
   const specs = solids
-    .filter((s) => !(s.subd && !needsKernel(s)))
-    .map((s) => bodySpec(doc, s))
+    .map((s) => {
+      const spec = bodySpec(doc, s);
+      if (!spec || !(s.subd && !needsKernel(s))) return spec;
+      const m = subdMeshData(s.outline, s.y0, s.y1, s.subd);
+      return { ...spec, mesh: { positions: Array.from(m.positions), indices: Array.from(m.indices) } };
+    })
     .filter((s): s is NonNullable<typeof s> => s !== null);
   if (!specs.length) {
     store.toast(store.t('toast.exportEmpty'), 'error');
@@ -477,6 +513,7 @@ export const commands: Command[] = [
     id: 'section', title: 'cmd.section', keywords: 'schnitt section clip schnittebene grundriss ansicht cut',
     run: () => store.setState({ section: store.getState().section ? null : { axis: 'y', pos: Math.round((store.activeElevation() + 1) * 100) / 100 } }),
   },
+  { id: 'shareLink', title: 'cmd.shareLink', keywords: 'teilen share link url senden schicken kollaboration zusammenarbeit kunde kollegen', run: () => void copyShareLink() },
   { id: 'exportIfc', title: 'cmd.exportIfc', keywords: 'ifc bim export revit archicad allplan vectorworks austausch openbim', run: () => void exportIfcFile() },
   { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
   { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },

@@ -4,7 +4,45 @@
  * cleaner the longer the view stays still. Moving the camera restarts the accumulation.
  */
 import * as THREE from 'three';
-import { GradientEquirectTexture, WebGLPathTracer } from 'three-gpu-pathtracer';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { DenoiseMaterial, GradientEquirectTexture, WebGLPathTracer } from 'three-gpu-pathtracer';
+
+import type { PhotoEnv } from '../core/store';
+
+export const PHOTO_ENVS: PhotoEnv[] = ['sky', 'studio', 'sunset', 'overcast'];
+
+/** top colour, bottom colour, gradient exponent, intensity, sun strength */
+const PRESETS: Record<Exclude<PhotoEnv, 'custom'>, [number, number, number, number, number]> = {
+  sky: [0x6f9fd8, 0xf2efe8, 1.6, 0.9, 3.2],
+  studio: [0xf4f4f4, 0x8a8a8a, 0.8, 1.25, 1.2],
+  sunset: [0x3a4f8f, 0xffb36b, 2.4, 0.8, 2.6],
+  overcast: [0xc9ced6, 0xe6e6e3, 1.0, 1.1, 0.4],
+};
+
+let customEnv: THREE.Texture | null = null;
+
+/** Reads an .hdr or .exr panorama (equirectangular) for the photo view. */
+export async function loadEnvironmentFile(file: File): Promise<void> {
+  const url = URL.createObjectURL(file);
+  try {
+    const exr = file.name.toLowerCase().endsWith('.exr');
+    const { HDRLoader } = await import('three/examples/jsm/loaders/HDRLoader.js');
+    const { EXRLoader } = await import('three/examples/jsm/loaders/EXRLoader.js');
+    const loader = exr ? new EXRLoader() : new HDRLoader();
+    const tex = await loader.loadAsync(url);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    customEnv?.dispose();
+    customEnv = tex;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function hasCustomEnvironment() {
+  return !!customEnv;
+}
+
+const DENOISE_UNTIL = 400;
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -38,6 +76,10 @@ export class PhotoRenderer {
   private sky = new GradientEquirectTexture(256);
   private lastCam = new THREE.Matrix4();
   private lastProj = new THREE.Matrix4();
+  private env: PhotoEnv = 'sky';
+  private sun: THREE.DirectionalLight | null = null;
+  private denoise = true;
+  private denoiseQuad = new FullScreenQuad(new DenoiseMaterial({ sigma: 4, threshold: 0.05, kSigma: 1 }));
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.tracer = new WebGLPathTracer(renderer);
@@ -48,10 +90,62 @@ export class PhotoRenderer {
     this.tracer.fadeDuration = 300;
     this.tracer.filterGlossyFactor = 0.5;
     this.tracer.tiles.set(2, 2);
-    this.sky.topColor.set(0x6f9fd8);
-    this.sky.bottomColor.set(0xf2efe8);
-    this.sky.exponent = 1.6;
+    // edge-preserving smoothing while only few samples exist; fades out as the image converges
+    this.tracer.renderToCanvasCallback = (target, r, quad) => {
+      const n = this.tracer.samples;
+      const auto = r.autoClear;
+      r.autoClear = false;
+      if (this.denoise && n < DENOISE_UNTIL) {
+        const m = this.denoiseQuad.material as DenoiseMaterial & { sigma: number; map: THREE.Texture | null };
+        m.map = target.texture;
+        m.sigma = 0.5 + 3.5 * (1 - n / DENOISE_UNTIL);
+        m.blending = quad.material.blending;
+        m.opacity = (quad.material as THREE.ShaderMaterial & { opacity: number }).opacity;
+        m.premultipliedAlpha = quad.material.premultipliedAlpha;
+        this.denoiseQuad.render(r);
+      } else quad.render(r);
+      r.autoClear = auto;
+    };
+    this.applyPreset('sky');
+  }
+
+  private applyPreset(env: Exclude<PhotoEnv, 'custom'>) {
+    const [top, bottom, exp] = PRESETS[env];
+    this.sky.topColor.set(top);
+    this.sky.bottomColor.set(bottom);
+    this.sky.exponent = exp;
     this.sky.update();
+  }
+
+  /** Environment for the next setModel. */
+  useEnvironment(env: PhotoEnv) {
+    this.env = env;
+  }
+
+  /** Switches the surrounding light (restarts the image). */
+  setEnvironment(env: PhotoEnv) {
+    this.env = env === 'custom' && !customEnv ? 'sky' : env;
+    const tex = this.env === 'custom' ? customEnv! : this.sky;
+    if (this.env !== 'custom') this.applyPreset(this.env);
+    this.scene.environment = tex;
+    this.scene.background = tex;
+    this.scene.environmentIntensity = this.env === 'custom' ? 1 : PRESETS[this.env][3];
+    if (this.sun) {
+      this.sun.intensity = this.env === 'custom' ? 0 : PRESETS[this.env][4];
+      this.tracer.updateLights();
+    }
+    this.tracer.updateEnvironment();
+    publish(0, false);
+  }
+
+  setDenoise(on: boolean) {
+    this.denoise = on;
+  }
+
+  /** Starts the image again (e.g. to see the effect of a setting from the first sample). */
+  restart() {
+    this.tracer.reset();
+    publish(0, false);
   }
 
   /** Builds the traced scene from the solids of the viewport model. */
@@ -77,10 +171,15 @@ export class PhotoRenderer {
     ground.position.y = box.isEmpty() ? 0 : Math.min(0, box.min.y) - 0.002;
     const sun = new THREE.DirectionalLight(0xfff3e0, 3.2);
     sun.position.copy(sunDir).normalize().multiplyScalar(50);
+    this.sun = sun;
     this.scene.add(copy, ground, sun);
-    this.scene.environment = this.sky;
-    this.scene.background = this.sky;
-    this.scene.environmentIntensity = 0.9;
+    const env = this.env === 'custom' && !customEnv ? 'sky' : this.env;
+    if (env !== 'custom') this.applyPreset(env);
+    const tex = env === 'custom' ? customEnv! : this.sky;
+    this.scene.environment = tex;
+    this.scene.background = tex;
+    this.scene.environmentIntensity = env === 'custom' ? 1 : PRESETS[env][3];
+    sun.intensity = env === 'custom' ? 0 : PRESETS[env][4];
     this.tracer.setScene(this.scene, camera);
     this.lastCam.copy(camera.matrixWorld);
     publish(0, true);
@@ -105,6 +204,8 @@ export class PhotoRenderer {
   dispose() {
     this.tracer.dispose();
     this.sky.dispose();
+    this.denoiseQuad.dispose();
+    this.denoiseQuad.material.dispose();
     publish(0, false);
   }
 }

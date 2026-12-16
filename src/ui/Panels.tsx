@@ -9,7 +9,7 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, searchHelp, tutorialById } from './help';
-import { setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
+import { resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
@@ -121,7 +121,7 @@ export function HintBar() {
     defaults.circle = ['hint.plane', 'hint.circle.edge'];
     if (!getState().splineMode) defaults.line = ['hint.plane', 'hint.line.next'];
   }
-  const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : defaults[tool][draft ? 1 : 0];
+  const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : draft?.kind === 'cage' ? 'hint.cage' : defaults[tool][draft ? 1 : 0];
   // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
   const transient = hint && hint !== 'hint.grip' && !Object.values(defaults).some(([a, b]) => a === hint || b === hint);
   const key: MessageKey = transient && !draft ? hint! : fallback;
@@ -185,6 +185,9 @@ export function MeasureBox() {
   } else if (draft.kind === 'offset') {
     label = 'measure.offset';
     live = fmt(draft.distance);
+  } else if (draft.kind === 'cage') {
+    label = 'measure.cage';
+    live = fmt(Math.hypot(...draft.delta));
   } else live = fmt(draft.delta);
   return (
     <div className="measure floating" data-testid="measure-box">
@@ -456,8 +459,13 @@ function SubdField({ pp, kernel }: { pp: PushPullFeature; kernel: boolean }) {
             <input type="checkbox" checked={sd.crease} onChange={(e) => set({ crease: e.target.checked })} data-testid="subd-crease" />
             {t('subd.crease')}
           </label>
-          <CountField label={t('subd.rings')} testId="subd-rings" value={sd.rings ?? 0} onCommit={(r) => Number.isInteger(r) && r >= 0 && r <= 8 && set({ rings: r || undefined })} />
-          <p className="field-note">{t(kernel ? 'subd.kernelNote' : 'subd.note')}</p>
+          <CountField label={t('subd.rings')} testId="subd-rings" value={sd.rings ?? 0} onCommit={(r) => Number.isInteger(r) && r >= 0 && r <= 8 && set({ rings: r || undefined, moves: undefined })} />
+          <p className="field-note">{t(kernel ? 'subd.kernelNote' : 'subd.cageNote')}</p>
+          {sd.moves && (
+            <button className="btn small" onClick={() => resetCage(pp.id)} data-testid="subd-cage-reset">
+              {t('subd.cageReset', { n: Object.keys(sd.moves).length })}
+            </button>
+          )}
         </>
       )}
     </>

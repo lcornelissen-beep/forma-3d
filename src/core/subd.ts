@@ -23,6 +23,8 @@ export interface SubdOptions {
   crease: boolean;
   /** extra horizontal cage rings along the height (0 = only top and bottom) */
   rings?: number;
+  /** cage points moved by hand: vertex index → offset */
+  moves?: Record<string, [number, number, number]>;
 }
 
 export const SUBD_MAX_LEVELS = 4;
@@ -77,7 +79,7 @@ function earcut(pts: Vec2[]): [number, number, number][] {
  * Control cage of an extruded outline. Plan (x, y) → world (x, height, y) like the rest of the viewport.
  * Faces are wound counter-clockwise seen from outside (three.js convention, Y up).
  */
-export function extrusionCage(outline: Vec2[], y0: number, y1: number, crease: boolean, rings = 0): PolyMesh {
+export function extrusionCage(outline: Vec2[], y0: number, y1: number, crease: boolean, rings = 0, moves?: SubdOptions['moves']): PolyMesh {
   // remove a repeated closing point
   let pts = outline.slice();
   if (pts.length > 2 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-9) pts = pts.slice(0, -1);
@@ -96,6 +98,10 @@ export function extrusionCage(outline: Vec2[], y0: number, y1: number, crease: b
   for (let r = 0; r < rows; r++) {
     const y = y0 + ((y1 - y0) * r) / (rows - 1);
     for (const p of pts) verts.push([p.x, y, p.y]);
+  }
+  for (const [k, d] of Object.entries(moves ?? {})) {
+    const v = verts[Number(k)];
+    if (v) for (let c = 0; c < 3; c++) v[c] += d[c];
   }
   const at = (r: number, i: number) => r * n + (i % n);
   const faces: number[][] = [];
@@ -220,7 +226,7 @@ export interface SubdMeshData {
 
 /** Smooth triangle mesh (world coordinates, Y up) of a subdivided extrusion; creases are drawn as edges. */
 export function subdMeshData(outline: Vec2[], y0: number, y1: number, opt: SubdOptions): SubdMeshData {
-  const m = subdivide(extrusionCage(outline, y0, y1, opt.crease, opt.rings ?? 0), opt.levels);
+  const m = subdivide(extrusionCage(outline, y0, y1, opt.crease, opt.rings ?? 0, opt.moves), opt.levels);
   const positions = new Float32Array(m.verts.flat());
   const idx = triangles(m);
   const normals = new Float32Array(positions.length);

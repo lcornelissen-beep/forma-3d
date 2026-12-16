@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
-import { downloadDrawing, exportBomCsv, printDrawing, registerViewport, runCommand } from '../app/commands';
-import { activeElevation, escapeDraft, setPhoto, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
+import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, registerViewport, runCommand } from '../app/commands';
+import { activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, undo, useStore, commit } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
-import { photoProgress } from '../viewport/photo';
+import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
 import { PdfImportDialog } from './PdfImportDialog';
 import { AssistantPanel } from './AssistantPanel';
@@ -52,6 +52,7 @@ function TopBar() {
       <div className="sep" />
       <button className="icon-btn" onClick={() => runCommand('open')} title={`${t('cmd.open')} (Ctrl+O)`}><Icon.open /></button>
       <button className="icon-btn" onClick={() => runCommand('save')} title={`${t('cmd.save')} (Ctrl+S)`}><Icon.save /></button>
+      <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>
       <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
       <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} data-testid="undo"><Icon.undo /></button>
       <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`}><Icon.redo /></button>
@@ -187,10 +188,52 @@ function PhotoToggle() {
 function PhotoBar() {
   const t = useT();
   const p = useSyncExternalStore(photoProgress.subscribe, photoProgress.get);
+  const env = useStore((s) => s.photoEnv);
+  const denoise = useStore((s) => s.photoDenoise);
+  const [hdrName, setHdrName] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const loadHdr = async (file: File) => {
+    try {
+      await loadEnvironmentFile(file);
+      setHdrName(file.name);
+      // a fresh value forces the renderer to pick up the new image even if 'custom' was active
+      setState({ photoEnv: 'sky' });
+      setState({ photoEnv: 'custom' });
+    } catch {
+      toast(t('photo.hdrError'), 'error');
+    }
+  };
   return (
     <div className="photo-bar floating" role="status" data-testid="photo-bar">
       <span className="photo-dot" />
       <span>{p.compiling && p.samples === 0 ? t('photo.preparing') : t('photo.samples', { n: p.samples })}</span>
+      <span className="sep" />
+      <div className="chips" role="group" aria-label={t('photo.env')}>
+        {PHOTO_ENVS.map((e) => (
+          <button key={e} className={`chip ${env === e ? 'on' : ''}`} onClick={() => setState({ photoEnv: e })} data-testid={`photo-env-${e}`}>{t(`photo.env.${e}`)}</button>
+        ))}
+        {hasCustomEnvironment() && (
+          <button className={`chip ${env === 'custom' ? 'on' : ''}`} onClick={() => setState({ photoEnv: 'custom' })} title={hdrName ?? ''} data-testid="photo-env-custom">{t('photo.env.custom')}</button>
+        )}
+        <button className="chip" onClick={() => fileRef.current?.click()} title={t('photo.hdrHint')} data-testid="photo-hdr">{t('photo.hdrLoad')}</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".hdr,.exr"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void loadHdr(f);
+          }}
+          data-testid="photo-hdr-file"
+        />
+      </div>
+      <label className="check" title={t('photo.denoiseHint')}>
+        <input type="checkbox" checked={denoise} onChange={(e) => setState({ photoDenoise: e.target.checked })} data-testid="photo-denoise" />
+        {t('photo.denoise')}
+      </label>
+      <span className="sep" />
       <button className="chip" onClick={() => runCommand('exportImage')} data-testid="photo-save">{t('photo.save')}</button>
       <button className="chip" onClick={() => setPhoto(false)} data-testid="photo-exit">{t('photo.exit')}</button>
     </div>
@@ -282,7 +325,8 @@ function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = getState();
-      const inField = (e.target as HTMLElement).closest('input, textarea');
+      // typing fields only: after ticking a checkbox or moving a slider, shortcuts and Esc still work
+      const inField = (e.target as HTMLElement).closest('textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])');
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'k') {
@@ -357,7 +401,13 @@ export function App() {
   const theme = useStore((s) => s.theme);
   const lang = useStore((s) => s.lang);
   const photo = useStore((s) => s.photo);
-  useEffect(() => restoreAutosave(), []);
+  useEffect(() => {
+    restoreAutosave();
+    void openSharedFromUrl();
+    const onHash = () => void openSharedFromUrl();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.lang = lang;

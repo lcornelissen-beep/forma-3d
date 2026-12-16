@@ -90,6 +90,10 @@ export interface AppState {
   sunHour: number | null;
   /** photorealistic (path traced) view */
   photo: boolean;
+  /** light around the model in the photo view (custom = the user's own HDR file) */
+  photoEnv: PhotoEnv;
+  /** smooth the noisy first samples of the photo view */
+  photoDenoise: boolean;
   /** technical drawing sheet shown in the drawing dialog */
   drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean } | null;
   /** architect's PDF plan waiting in the import dialog */
@@ -170,6 +174,8 @@ export function createInitialState(): AppState {
     onlyActiveStorey: false,
     sunHour: null,
     photo: false,
+    photoEnv: 'sky',
+    photoDenoise: true,
     drawingSheet: null,
     pdfPlan: null,
     explode: 0,
@@ -243,6 +249,9 @@ export function redo() {
 }
 
 export type Workspace = 'model' | 'arch';
+
+/** Light around the model in the photo view: sky presets or the user's own HDR image. */
+export type PhotoEnv = 'sky' | 'studio' | 'sunset' | 'overcast' | 'custom';
 
 export type WorkPlane = 'auto' | 'top' | 'front' | 'right';
 
@@ -393,10 +402,14 @@ export function finishDraft(typed?: string): boolean {
       }
       if (draft.kind === 'circle') draft = { ...draft, edge: pointAtDistance(draft.center, draft.edge, v) };
       else if (draft.kind === 'offset') draft = { ...draft, distance: v };
-      else draft = { ...draft, delta: v };
+      else if (draft.kind === 'pushpull') draft = { ...draft, delta: v };
     }
   } else if (draft.kind === 'polyline') {
     draft = { ...draft, cursor: null };
+  }
+  if (draft.kind === 'cage' && Math.hypot(...draft.delta) < 1e-6) {
+    cancelDraft();
+    return true;
   }
   if (draft.kind === 'grip' && dist(draft.pos, draft.origin) < MIN_SIZE) {
     cancelDraft();
@@ -404,7 +417,7 @@ export function finishDraft(typed?: string): boolean {
   }
   const result = applyDraft(state.doc, draft, draftContext());
   if (!result) {
-    if (draft.kind === 'polyline' || draft.kind === 'grip') {
+    if (draft.kind === 'polyline' || draft.kind === 'grip' || draft.kind === 'cage') {
       cancelDraft();
       return draft.kind === 'polyline';
     }
@@ -435,8 +448,8 @@ export function finishDraft(typed?: string): boolean {
     result.features[result.features.length - 1] = added;
   }
   if (added?.type === 'wall' && added.closed && (state.roomMode || state.roomAuto)) result.features.push(...roomSlabs(state.doc, added));
-  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' ? 'select' : draft.kind;
-  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null });
+  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' || draft.kind === 'cage' ? 'select' : draft.kind;
+  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null, ...(draft.kind === 'grip' || draft.kind === 'cage' ? { hint: null } : {}) });
   // a new closed shape: ask right away how high it should become
   if (added && isSketch(added) && (added.type !== 'polyline' || (added.closed && !added.smooth)) && (draft.kind === 'rect' || draft.kind === 'circle' || draft.kind === 'polyline' || draft.kind === 'offset'))
     openQuick({ kind: 'extrude', sketchId: added.id });
@@ -499,6 +512,26 @@ export function addPolylinePoint(p: Vec2, elevation = 0, face?: SketchFace) {
 /** Start dragging a handle of a sketch (select tool). */
 export function startGrip(featureId: string, index: number, origin: Vec2) {
   setState({ draft: { kind: 'grip', featureId, index, pos: origin, origin }, hint: 'hint.grip' });
+}
+
+/** Start dragging a control-cage point of a SubD body (select tool). */
+export function startCage(featureId: string, vertex: number) {
+  const f = state.doc.features.find((x) => x.id === featureId);
+  if (f?.type !== 'pushpull' || !f.subd) return;
+  const start = f.subd.moves?.[vertex] ?? [0, 0, 0];
+  setState({ draft: { kind: 'cage', featureId, vertex, start: [...start], delta: [0, 0, 0] }, hint: 'hint.cage' });
+}
+
+export function moveCage(delta: [number, number, number]) {
+  const d = state.draft;
+  if (d?.kind === 'cage') setState({ draft: { ...d, delta } });
+}
+
+/** Puts every cage point of a SubD body back where the outline and height put it. */
+export function resetCage(featureId: string) {
+  const f = state.doc.features.find((x) => x.id === featureId);
+  if (f?.type !== 'pushpull' || !f.subd?.moves) return;
+  editFeature(featureId, { subd: { ...f.subd, moves: undefined } });
 }
 
 export function moveGripTo(pos: Vec2) {

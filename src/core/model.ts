@@ -1,6 +1,9 @@
 import type { SketchConstraint } from './constraints';
 import type { LengthUnit } from './units';
 
+/** SubD cage points moved by hand: vertex index → offset (x, height, plan y) in m. */
+export type CageMoves = Record<string, [number, number, number]>;
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -39,7 +42,7 @@ export interface PushPullFeature {
   /** material id from the library (src/core/materials.ts) */
   material?: string;
   /** subdivision surface: smooth the body (Catmull-Clark), levels 1–4 */
-  subd?: { levels: number; crease: boolean; rings?: number };
+  subd?: { levels: number; crease: boolean; rings?: number; moves?: CageMoves };
 }
 
 /**

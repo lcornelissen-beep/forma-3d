@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import { fileURLToPath } from 'node:url';
-import { buildBody, exportBodies } from './occ';
+import { buildBody, exportBodies, meshSolid } from './occ';
+import { subdMeshData } from '../core/subd';
 import { allBodySpecs } from './spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
 import { rebuild } from '../core/rebuild';
@@ -377,5 +378,16 @@ describe('single picked edges', () => {
     // the centre stays at (2, 1.5) in plan
     expect(Math.round((min[0] + max[0]) / 2)).toBe(2000);
     expect(Math.round((min[1] + max[1]) / 2)).toBe(-1500);
+  }, 60000);
+  it('turns a smoothed (SubD) body with a moved cage point into a closed STEP solid', async () => {
+    const outline = [{ x: 0, y: 0 }, { x: 0.2, y: 0 }, { x: 0.2, y: 0.1 }, { x: 0, y: 0.1 }];
+    const m = subdMeshData(outline, 0, 0.05, { levels: 2, crease: true, moves: { '6': [0, 0.03, 0] } });
+    const mesh = { positions: Array.from(m.positions), indices: Array.from(m.indices) };
+    const solid = meshSolid(replicad, mesh);
+    const vol = replicad.measureVolume(solid as never);
+    expect(Math.abs(vol)).toBeCloseTo(Math.abs(volume(m)), 6);
+    const [spec] = allBodySpecs(plate());
+    const step = new TextDecoder().decode(await exportBodies(replicad, [{ ...spec, mesh }], 'step'));
+    expect(step).toContain('CLOSED_SHELL');
   }, 60000);
 });

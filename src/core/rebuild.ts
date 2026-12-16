@@ -1,6 +1,6 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2 } from './model';
+import { elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -78,7 +78,7 @@ export interface SolidShape {
     radius: number;
   };
   /** smoothed with subdivision (push/pull bodies without CAD-kernel modifiers) */
-  subd?: { levels: number; crease: boolean; rings?: number };
+  subd?: { levels: number; crease: boolean; rings?: number; moves?: CageMoves };
   /** loft between two sketches: exact chains and their heights */
   loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[] };
   /** other bodies combined into this one, in history order */

@@ -38,6 +38,8 @@ export type Draft =
       smooth?: boolean;
     }
   | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
+  /** dragging a SubD cage point of a push/pull body: offset at the start + drag (x, height, plan y) */
+  | { kind: 'cage'; featureId: string; vertex: number; start: [number, number, number]; delta: [number, number, number] }
   | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number; face?: SketchFace }
   | { kind: 'offset'; targetId: string; anchor: Vec2; normal: Vec2; distance: number; elevation?: number }
   | { kind: 'pushpull'; targetId: string; face: Face; delta: number };
@@ -126,6 +128,15 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
       if (draft.elevation !== undefined) o.elevation = draft.elevation || undefined;
       const name = o.type === 'rect' ? ctx.rectName : o.type === 'circle' ? ctx.circleName : ctx.polylineName;
       return { ...doc, features: [...doc.features, { ...o, id: ctx.newId(o.type), name } as SketchFeature] };
+    }
+    case 'cage': {
+      const f = findFeature(doc, draft.featureId);
+      if (f?.type !== 'pushpull' || !f.subd) return null;
+      const off: [number, number, number] = [0, 1, 2].map((c) => Math.round((draft.start[c] + draft.delta[c]) * 1e6) / 1e6) as [number, number, number];
+      const moves = { ...(f.subd.moves ?? {}) };
+      if (off.every((v) => Math.abs(v) < 1e-9)) delete moves[draft.vertex];
+      else moves[draft.vertex] = off;
+      return updateFeature(doc, f.id, { subd: { ...f.subd, moves: Object.keys(moves).length ? moves : undefined } });
     }
     case 'grip': {
       const f = findFeature(doc, draft.featureId);

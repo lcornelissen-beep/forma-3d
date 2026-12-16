@@ -141,9 +141,27 @@ export function holeCutter(r: R, h: NonNullable<BodySpec['holes']>[number]): Sha
   return cutter.translate([h.point.x, -h.point.z, h.point.y]) as Shape;
 }
 
+/** Closed triangle mesh → solid made of planar triangles (sewn). OCC axes: (x, −plan y, height). */
+export function meshSolid(r: R, mesh: NonNullable<BodySpec['mesh']>): Shape {
+  const p = mesh.positions;
+  const at = (i: number): [number, number, number] => [p[i * 3], -p[i * 3 + 2], p[i * 3 + 1]];
+  const faces: Replicad.Face[] = [];
+  for (let t = 0; t < mesh.indices.length; t += 3) {
+    const a = at(mesh.indices[t]);
+    const b = at(mesh.indices[t + 1]);
+    const c = at(mesh.indices[t + 2]);
+    const cross = Math.hypot((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    if (cross < 1e-12) continue; // degenerate sliver
+    faces.push(r.makePolygon([a, b, c]));
+  }
+  return r.makeSolid(faces) as unknown as Shape;
+}
+
 export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
-  let shape = spec.side
+  let shape = spec.mesh
+    ? meshSolid(r, spec.mesh)
+    : spec.side
     ? sweptSide(r, spec.side)
     : spec.revolve
       ? revolved(r, spec.revolve, spec.y0)
