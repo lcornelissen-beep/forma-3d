@@ -213,3 +213,14 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Bohrungsassistent (Werkzeug H, `HoleFeature`): Klick auf eine Fläche oder einen dort gezeichneten Kreis (Bohrung in dessen Mitte). Arten einfach, Senkung (90°), Flachsenkung (DIN 974), Gewinde (Kernloch, kosmetisch); Schrauben M3–M16 (`SCREWS`); durchgehend oder Sackloch. Kernel: ein gedrehter Halbschnitt je Bohrung (`holeCutter`), auf die Bohrachse gedreht.
 - Bereiche „Modellieren“ und „Architektur“ (`workspace`, gespeichert): Wand, Tür, Fenster, Treppe und Geschosse nur in Architektur, Spline und Bohrung nur in Modellieren. Tastenkürzel wechseln den Bereich automatisch.
 - Tests: `e2e/quick-input.spec.ts`, `e2e/hole-workspace.spec.ts`, Kernel-Test der Bohrungsvolumen in `src/kernel/occ.test.ts`.
+
+## Bedienbarkeit nach Leonards Test (16.12. abends)
+
+| Rückmeldung | Lösung | Commit |
+|---|---|---|
+| PDF → Haus hängt | Wandsuche nach Richtung/Abstand gruppiert, Schraffuren erkannt, Raster-Index statt jeder gegen jeden; Suche nach dem Öffnen mit Hinweis | b806bef |
+| Drehen geht nicht | Rechte Maus ziehen dreht in jedem Werkzeug, Ziehen am Achsenkreuz, dauerhafter Hinweis unten links | 429d5f2 |
+| Raster unscharf, hört auf | Raster passt sich dem Zoom an, blendet nach Bildschirmabstand aus, folgt der Kamera, weiches Ende; Zoom-out begrenzt | 429d5f2 |
+| Verhältnisse/krumme Maße, Langloch zu schmal | Fangschritte 1/5 × 10ⁿ passend zum Zoom; Langloch, Verrundung, Wandstärke, Eckradius relativ zur Teilgröße | 429d5f2 |
+| Ecken/Kanten eines Körpers nicht wählbar | Auswahlleiste Körper/Fläche/Kante/Ecke, Maße, Abstand zwischen zwei, Kante verrunden/fasen | 1459f58 |
+| Funktionen versteckt | Knopf „Alle“ + leere Befehlssuche zeigen alle Funktionen nach Bereichen; Hilfe-Artikel | 1459f58 |
