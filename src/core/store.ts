@@ -98,6 +98,8 @@ export interface AppState {
   explode: number;
   /** bill of materials shown in its dialog */
   bom: BomRow[] | null;
+  /** AI assistant side panel */
+  assistantOpen: boolean;
   kernelPending: boolean;
 }
 
@@ -172,6 +174,7 @@ export function createInitialState(): AppState {
     pdfPlan: null,
     explode: 0,
     bom: null,
+    assistantOpen: false,
     kernelPending: false,
   };
 }

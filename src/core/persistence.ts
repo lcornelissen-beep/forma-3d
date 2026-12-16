@@ -10,7 +10,7 @@ function isNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-function validFeature(f: unknown): f is Feature {
+export function validFeature(f: unknown): f is Feature {
   if (!f || typeof f !== 'object') return false;
   const o = f as Record<string, unknown>;
   if (typeof o.id !== 'string' || typeof o.name !== 'string') return false;

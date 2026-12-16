@@ -6,6 +6,7 @@ import { Viewport, type ViewName } from '../viewport/Viewport';
 import { photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
 import { PdfImportDialog } from './PdfImportDialog';
+import { AssistantPanel } from './AssistantPanel';
 import { CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 
@@ -63,6 +64,7 @@ function TopBar() {
       {kernelPending && <span className="kernel-pending" data-testid="kernel-pending" role="status">{t('kernel.pending')}</span>}
       <button className="chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
       <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
+      <button className="icon-btn" onClick={() => runCommand('assistant')} title={`${t('cmd.assistant')} (Ctrl+J)`} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
       <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
     </header>
   );
@@ -288,6 +290,10 @@ function useShortcuts() {
         setState({ paletteOpen: !s.paletteOpen });
         return;
       }
+      if (mod && k === 'j') {
+        e.preventDefault();
+        return runCommand('assistant');
+      }
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
         if (inField) return;
@@ -385,6 +391,7 @@ export function App() {
       <DrawingDialog />
       <PdfImportDialog />
       <BomDialog />
+      <AssistantPanel />
       <ContextMenu />
       <ToastView />
     </div>

@@ -493,6 +493,7 @@ export const commands: Command[] = [
     },
   })),
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
+  { id: 'assistant', title: 'cmd.assistant', keywords: 'ki ai assistent assistant claude chat frage fragen hilfe ändern automatisch sprache text', shortcut: 'Ctrl+J', run: () => store.setState({ assistantOpen: !store.getState().assistantOpen }) },
   { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
 ];
 

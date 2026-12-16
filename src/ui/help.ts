@@ -18,6 +18,7 @@ export const HELP_CATEGORIES: HelpCategory[] = ['basics', 'cad', 'arch', 'freefo
 
 export const HELP_TOPICS: HelpTopic[] = [
   { id: 'input', cat: 'basics', title: 'help.input', text: 'help.inputText' },
+  { id: 'assistant', cat: 'basics', title: 'help.assistant', text: 'help.assistantText', command: 'assistant' },
   { id: 'faces', cat: 'basics', title: 'help.faces', text: 'help.facesText' },
   { id: 'dims', cat: 'basics', title: 'help.dims', text: 'help.dimsText' },
   { id: 'vars', cat: 'basics', title: 'help.vars', text: 'help.varsText', command: 'addVariable' },
