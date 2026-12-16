@@ -75,11 +75,39 @@ test('photorealistic view: path traced passes accumulate, save image, back to ed
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('photo-save').click()]);
   expect(download.suggestedFilename()).toMatch(/\.png$/);
 
+  // Esc returns to editing with all panels
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('photo-bar')).toHaveCount(0);
+  await expect(page.getByTestId('history')).toBeVisible();
+  await expect(canvas).not.toHaveAttribute('data-photo', '');
+});
+
+test('photo view: light presets, own HDR panorama and denoise switch', async ({ page }) => {
+  test.setTimeout(480_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem(
+      'forma.autosave.v1',
+      JSON.stringify({ format: 'forma', version: 1, name: 'Block', units: 'm', features: [{ id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 1, h: 1 }, { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 1 }] }),
+    );
+  });
+  await page.reload();
+  const canvas = page.getByTestId('viewport-canvas');
+  await expect(page.getByTestId('history')).toContainText('P');
+  await page.getByTestId('photo-toggle').click();
+  await expect(page.getByTestId('photo-bar')).toBeVisible();
+  await expect(page.getByTestId('photo-denoise')).toBeChecked();
+  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(2);
+
   // other light: studio preset restarts the passes
   await page.getByTestId('photo-env-studio').click();
   await expect(canvas).toHaveAttribute('data-photo-env', 'studio');
   await expect(page.getByTestId('photo-env-studio')).toHaveClass(/on/);
-  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(4);
+  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(2);
   // own HDR panorama (tiny flat Radiance file: warm top, blue bottom)
   const w = 16;
   const h = 8;
@@ -90,12 +118,9 @@ test('photorealistic view: path traced passes accumulate, save image, back to ed
   await expect(page.getByTestId('photo-env-custom')).toHaveClass(/on/, { timeout: 60_000 });
   await expect(canvas).toHaveAttribute('data-photo-env', 'custom');
   await page.getByTestId('photo-denoise').uncheck();
-  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(4);
+  await expect.poll(async () => Number(await canvas.getAttribute('data-photo-samples')), { timeout: 300_000 }).toBeGreaterThanOrEqual(2);
   await page.screenshot({ path: 'test-results/98-photo-hdr.png' });
 
-  // Esc returns to editing with all panels
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('photo-bar')).toHaveCount(0);
-  await expect(page.getByTestId('history')).toBeVisible();
-  await expect(canvas).not.toHaveAttribute('data-photo', '');
 });

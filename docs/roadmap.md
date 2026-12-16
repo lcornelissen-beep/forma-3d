@@ -18,22 +18,29 @@
 | 4b | Geschosse (Höhe, aktives Geschoss, nur aktives zeigen, Höhenänderung verschiebt darüberliegende), Bodenplatte und Decke für Räume | ✅ |
 | 4c | Dach auf Raum (Sattel-, Pult-, Flachdach mit Neigung, Überstand, Giebelwänden), gerade Treppe (T) mit Schrittmaß-Prüfung, Grundriss je Geschoss als SVG 1:100 mit Türaufschlag, Fenstern, Treppe, Raumfläche, Gesamtmaßen | ✅ |
 | 4d | Live-Schnittebene (waagerecht/senkrecht, dunkle Schnittflächen), IFC4-Export (Wände, Decken, Dächer, Treppen, Türen, Fenster, Geschosse) | ✅ |
-| 4e | Treppen mit Podest (L, U) und Wendeltreppe ✅; Ansichten/Schnitte als SVG-Plan, Dächer für L-Grundrisse, IFC-Import | teilweise ✅ |
+| 4e | Treppen mit Podest (L, U) und Wendeltreppe; Ansichten + Schnitt A-A als A3-Plan (SVG, Maßstab automatisch); Dächer für L-, T- und U-Grundrisse (Kehlen); IFC-Import (Wände, Öffnungen, Decken, Dächer werden bearbeitbare Bauteile) | ✅ |
 | 5a | Materialbibliothek (12 Materialien mit prozeduralen Texturen) für Körper, Wände, Platten; Fenster als Glas; Sonnenstand nach Uhrzeit mit Schatten; PNG-Export in 2-facher Auflösung | ✅ |
 | 5b | Fotorealistische Ansicht: progressiver GPU-Pathtracer mit Himmel, Sonne, Glas, Spiegelungen; Bild speichern | ✅ |
-| 5c | Kamerafahrten als Video ✅; HDR-Umgebungen, Entrauschen | teilweise ✅ |
+| 5c | Kamerafahrten als Video; Umgebungen (Himmel, Studio, Abendrot, Bewölkt) und eigene .hdr/.exr-Panoramen; Entrauschen (kantenerhaltend) | ✅ |
 | 6a | Drehkörper (Skizze um ihre linke Kante drehen, Winkel 1–360°) und Ausformen/Loft zwischen zwei Skizzen in verschiedenen Höhen, beides im CAD-Kern mit Aushöhlen/Muster kombinierbar | ✅ |
 | 6b | Spline-Werkzeug (S) und „Glatte Kurve“ für jeden Linienzug; Sweep: geschlossenes Profil entlang eines Pfads (Rohre, Handläufe) | ✅ |
-| 6c | Unterteilungsflächen (SubD), Zebra-Analyse ✅ (Einzelkanten: 3d) | ✅ |
-| 7 | Zeichnungen ✅ (A3, drei Ansichten, Isometrie, Gesamtmaße); Baugruppen ✅ (Bauteile, Stückliste, Explosionsansicht) | ✅ |
+| 6c | Unterteilungsflächen (SubD) mit direkt ziehbaren Käfig-Punkten, Zebra-Analyse, SubD-Körper im STEP als geschlossenes Flächennetz | ✅ |
+| 7 | Zeichnungen (A3, drei Ansichten, Isometrie, Gesamtmaße, Schnitt A-A mit Schraffur, Mittellinien); Baugruppen (Bauteile, Stückliste, Explosionsansicht, verschieben/drehen, Fläche an Fläche anlegen) | ✅ |
 | 8 | Hilfe-Center mit Suche (umlaut-tolerant), Kategorien, „Ausprobieren“-Knöpfen; 4 interaktive Tutorials (Erste Schritte, Erstes Haus, Bauteil mit Bohrung, Organische Form), die das Modell prüfen | ✅ (weitere Tutorials laufend) |
-| 9 | Kollaboration & KI-Assistent | |
+| 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
 
 ## Nächste konkrete Schritte
 
-1. Baugruppen ausbauen: Bauteile verschieben/drehen, Verknüpfungen (Mates), mehrfach eingesetzte Bauteile
-2. Zeichnungen ausbauen: Einzelmaße per Klick, Schnittansichten, Mittellinien
-3. SubD ausbauen: Käfig-Punkte und -Flächen direkt ziehen, Umwandlung in Volumenkörper (STEP)
+1. Echtzeit-Zusammenarbeit (mehrere Personen gleichzeitig): braucht einen Sync-Server (z. B. Yjs/WebSocket); Teilen per Link gibt es schon
+2. Baugruppen: dauerhafte Verknüpfungen (Mates bleiben bei Änderungen erhalten), mehrfach eingesetzte Bauteile als echte Kopien im Modell
+3. Zeichnungen: Einzelmaße per Klick, Detailansichten
+4. Weitere Tutorials (Assistent, Teilen, Baugruppe), Leonards Rückmeldungen aus dem Test einarbeiten
+
+## Technik Phase 9 (KI-Assistent, Teilen)
+
+- `src/ai/assistant.ts`: `TOOLS` (update_feature, add_features, delete_features, set_variable, run_command mit Freigabeliste), `applyTool()` rein auf dem Dokument (prüft mit `validFeature`, meldet neue Rebuild-Fehler zurück), `runTurn()` als eigene Werkzeug-Schleife mit `claude-opus-5-5`, `effort: medium`, Server-Fallback `fallbacks: 'default'`. Der Systemtext enthält `src/core/model.ts` per `?raw`, damit das Format immer stimmt; der aktuelle Zustand (Modell-JSON, Auswahl, Einheit, Fehler) geht mit jeder Nachricht mit.
+- Schlüssel nur in `localStorage` (`forma.anthropicKey`), das SDK wird erst beim ersten Senden geladen. Panel: `src/ui/AssistantPanel.tsx`, Strg+J.
+- `src/io/share.ts`: Modell-JSON → deflate-raw → base64url in `#m=…`; beim Laden und bei `hashchange` wird es geöffnet (Commit, also mit Strg+Z rückgängig) und die Adresse bereinigt.
 
 ## Technik Phase 3a
 
