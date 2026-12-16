@@ -282,3 +282,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 ## Technik Phase 12e (Bauteile ziehen)
 
 - Draft `partMove` (Bauteil-Id, Kopie −1 = Original, Startlage + Versatz). Auswahl-Werkzeug: linke Maus auf einem schon gewählten Körper eines Bauteils zieht es waagerecht in der Ebene durch den Greifpunkt (Raster, Alt = frei, Maße „dx;dy“ eintippen); ohne Bewegung bleibt es ein normaler Klick. Kopien tragen `userData.instance`, damit die gegriffene Kopie wandert. Ein Undo-Schritt pro Zug.
+
+## Technik Phase 13a (Bohrungen in Zeichnungen)
+
+- `core/fits.ts`: ISO 286-2 Abmaße für H7/H8/H11 und h6/h7/g6/f7/k6/m6/p6 bis 500 mm. `fit` an Kreis (Tasche oder Rundkörper) und Bohrung, Auswahl in den Eigenschaften mit Abmaßen.
+- `drawingAxes()` liefert je Achse einen Hinweis (`AxisNote`: Ø, Passung, Tiefe, Gewinde, Senkung). `holeAnnotations()` in `io/drawing.ts`: in jeder Ansicht, in der Bohrungen von vorn zu sehen sind, eine Hinweislinie je Bohrungsart („4× Ø8 H7 (+0,015/0)“), Platz per kleiner Suche (keine Überdeckung mit Bohrungen, anderen Texten, Blattrand), Lagemaße als steigende Bemaßung (ISO 129-1) von der linken und oberen/unteren Kante.

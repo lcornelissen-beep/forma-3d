@@ -95,6 +95,8 @@ export interface CircleFeature {
   params?: Record<string, ParamExpr>;
   /** layer id; missing = default layer '0' */
   layer?: string;
+  /** ISO 286 fit of the round pocket (H…) or round body (h, g, f …) in drawings */
+  fit?: import('./fits').Fit;
 }
 
 /** Rounds or chamfers edges of the body created by a push/pull (computed by the CAD kernel). */
@@ -418,6 +420,8 @@ export interface HoleFeature {
   angle?: number;
   /** thread size for the label, e.g. 'M6' */
   thread?: string;
+  /** ISO 286 fit shown in drawings, e.g. 'H7' */
+  fit?: import('./fits').Fit;
   params?: Record<string, ParamExpr>;
 }
 

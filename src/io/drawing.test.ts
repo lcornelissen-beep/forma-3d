@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { projectBodies } from '../kernel/occ';
 import { allBodySpecs } from '../kernel/spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
-import { buildSheet, centerlines, dimText, scaleLabel } from './drawing';
+import { buildSheet, centerlines, dimText, noteText, scaleLabel } from './drawing';
 import { drawingAxes } from '../core/axes';
 import { rebuild } from '../core/rebuild';
 
@@ -107,6 +107,38 @@ describe('technical drawing', () => {
     const front = views.find((v) => v.view === 'section')!;
     expect(centerlines(front, axes, 0.2)).toMatch(/M 100 -?[\d.]+ L 100 -?[\d.]+/);
     writeFileSync('test-results/drawing-section.svg', sheet.svg);
+  });
+
+  it('takes hole sizes, fits and positions from the model: one callout per kind, baseline dimensions', () => {
+    const d = emptyDocument();
+    d.name = 'Platte';
+    const holes = [[0.015, 0.015], [0.085, 0.015], [0.015, 0.045], [0.085, 0.045]];
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 0.1, h: 0.06 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.01 },
+      ...holes.flatMap(([x, y], i) => [
+        { id: `c${i}`, type: 'circle' as const, name: 'C', cx: x, cy: y, r: 0.004, elevation: 0.01, fit: 'H7' as const },
+        { id: `q${i}`, type: 'pushpull' as const, name: 'Q', target: `c${i}`, distance: -0.01 },
+      ]),
+      { id: 'c9', type: 'circle', name: 'C', cx: 0.05, cy: 0.03, r: 0.006, elevation: 0.01 },
+      { id: 'q9', type: 'pushpull', name: 'Q', target: 'c9', distance: -0.004 },
+    ];
+    const axes = drawingAxes(d, rebuild(d).solids);
+    expect(axes).toHaveLength(5);
+    const sheet = buildSheet(projectBodies(replicad as never, allBodySpecs(d)), { title: 'Platte', date: '', lang: 'de', axes });
+    expect(sheet.svg).toContain('data-note="4× Ø8 H7 (+0,015/0)"');
+    expect(sheet.svg).toContain('data-note="Ø12 × 4 tief"');
+    // positions from the left edge (15, 50, 85) and from the back edge (15, 30, 45)
+    const dims = [...sheet.svg.matchAll(/class="dim"[^>]*>([\d,]+)</g)].map((m) => m[1]);
+    for (const v of ['15', '50', '85', '30', '45']) expect(dims).toContain(v);
+    writeFileSync('test-results/drawing-holes.svg', sheet.svg);
+  });
+
+  it('writes hole callouts', () => {
+    expect(noteText({ d: 6.8, thread: 'M8', depth: 12 }, 'de')).toBe('M8 × 12 tief');
+    expect(noteText({ d: 9, head: { kind: 'counterbore', d: 15, depth: 9 } }, 'en')).toBe("Ø9, C'bore Ø15 × 9 deep");
+    expect(noteText({ d: 9, head: { kind: 'countersink', d: 18, angle: 90 } }, 'de')).toBe('Ø9, Senkung 90° Ø18');
+    expect(noteText({ d: 25, fit: 'h6' }, 'en')).toBe('Ø25 h6 (0/−0.013)');
   });
 
   it('picks smaller scales for buildings and formats values', () => {

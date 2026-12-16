@@ -454,7 +454,7 @@ const de = {
   'cmd.drawing': 'Technische Zeichnung erstellen',
   'drawing.title': 'Technische Zeichnung',
   'drawing.scale': 'A3 · Maßstab {s}',
-  'drawing.note': 'Vorderansicht, Draufsicht und Seitenansicht nach DIN ISO 5456 (Projektionsmethode 1), verdeckte Kanten gestrichelt, Gesamtmaße in mm. Die Ansichten berechnet der CAD-Kern exakt aus dem Modell.',
+  'drawing.note': 'Vorderansicht, Draufsicht und Seitenansicht nach DIN ISO 5456 (Projektionsmethode 1), verdeckte Kanten gestrichelt, Gesamtmaße in mm, Bohrungen mit Durchmesser, Passung und Lage. Die Ansichten berechnet der CAD-Kern exakt aus dem Modell.',
   'drawing.download': 'Als SVG speichern',
   'drawing.print': 'Drucken / PDF',
   'drawing.empty': 'Es gibt noch keinen Körper für eine Zeichnung.',
@@ -1097,6 +1097,9 @@ const de = {
   'hint.partMove': "Ziehen verschiebt das Bauteil waagerecht · Maße eintippen (z. B. 50;0) · Alt: ohne Raster · Esc: abbrechen",
   'measure.partMove': "Verschieben X; Y",
   'parts.dragTip': "Tipp: Ein ausgewähltes Bauteil oder eine Kopie können Sie im Modell direkt mit der linken Maustaste ziehen.",
+  'props.fit': "Passung (ISO 286)",
+  'props.fit.none': "keine",
+  'props.fit.note': "Abmaße {up} / {low} mm. Erscheint so in der Zeichnung.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1555,7 +1558,7 @@ const en: Record<MessageKey, string> = {
   'cmd.drawing': 'Create technical drawing',
   'drawing.title': 'Technical drawing',
   'drawing.scale': 'A3 · scale {s}',
-  'drawing.note': 'Front, top and left view per ISO 5456 (first-angle projection), hidden edges dashed, overall dimensions in mm. The CAD kernel computes the views exactly from the model.',
+  'drawing.note': 'Front, top and left view per ISO 5456 (first-angle projection), hidden edges dashed, overall dimensions in mm, holes with diameter, fit and position. The CAD kernel computes the views exactly from the model.',
   'drawing.download': 'Save as SVG',
   'drawing.print': 'Print / PDF',
   'drawing.empty': 'There is no body to draw yet.',
@@ -2198,6 +2201,9 @@ const en: Record<MessageKey, string> = {
   'hint.partMove': "Dragging moves the part level · type sizes (e.g. 50;0) · Alt: no grid · Esc: cancel",
   'measure.partMove': "Move X; Y",
   'parts.dragTip': "Tip: drag a selected part or a copy directly in the model with the left mouse button.",
+  'props.fit': "Fit (ISO 286)",
+  'props.fit.none': "none",
+  'props.fit.note': "Deviations {up} / {low} mm. Shown like this in the drawing.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -12,6 +12,7 @@ import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLe
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
+import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
 import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
@@ -542,6 +543,27 @@ export function QuickPanel() {
 }
 
 /** Type, screw size, diameter and depth of a hole (used in the pop-up and in Properties). */
+/** ISO 286 fit for drawings, with the limit deviations at the current diameter. */
+function FitSelect({ value, fits, d, onChange }: { value?: Fit; fits: Fit[]; d: number; onChange: (fit: Fit | undefined) => void }) {
+  const t = useT();
+  const lang = useStore((s) => s.lang);
+  const dev = value ? fitDeviations(value, d * 1000) : null;
+  return (
+    <>
+      <label className="field">
+        <span>{t('props.fit')}</span>
+        <select data-testid="prop-fit" value={value ?? ''} onChange={(e) => onChange(isFit(e.target.value) ? e.target.value : undefined)}>
+          <option value="">{t('props.fit.none')}</option>
+          {fits.map((f) => (
+            <option key={f} value={f}>{f}</option>
+          ))}
+        </select>
+      </label>
+      {dev && <p className="field-note" data-testid="fit-note">{t('props.fit.note', { up: deviationText(dev.upper, lang), low: deviationText(dev.lower, lang) })}</p>}
+    </>
+  );
+}
+
 function HoleEditor({ hole }: { hole: import('../core/model').HoleFeature }) {
   const t = useT();
   const size = hole.thread ?? 'M6';
@@ -567,6 +589,7 @@ function HoleEditor({ hole }: { hole: import('../core/model').HoleFeature }) {
       {(hole.kind === 'countersink' || hole.kind === 'counterbore') && (
         <LengthField testId="prop-hole-head" label={t('hole.head')} value={hole.headDiameter ?? 0} onCommit={(v) => v > hole.diameter && editFeature(hole.id, { headDiameter: v })} />
       )}
+      {hole.kind !== 'thread' && <FitSelect value={hole.fit} fits={[...HOLE_FITS]} d={hole.diameter} onChange={(fit) => editFeature(hole.id, { fit })} />}
       {hole.kind === 'counterbore' && <LengthField testId="prop-hole-head-depth" label={t('hole.headDepth')} value={hole.headDepth ?? 0} onCommit={(v) => v > 0 && editFeature(hole.id, { headDepth: v })} />}
       <div className="field">
         <span>{t('hole.depth')}</span>
@@ -1441,6 +1464,7 @@ export function PropertiesPanel() {
           <LengthField label={t('props.cx')} value={sketch.cx} bind={{ featureId: sketch.id, key: 'cx' }} />
           <LengthField label={t('props.cy')} value={sketch.cy} bind={{ featureId: sketch.id, key: 'cy' }} />
           <ConcentricPicker circle={sketch} />
+          <FitSelect value={sketch.fit} fits={[...HOLE_FITS, ...SHAFT_FITS]} d={2 * sketch.r} onChange={(fit) => editFeature(sketch.id, { fit })} />
         </>
       )}
       {sketch?.type === 'polyline' && (

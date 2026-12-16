@@ -1,6 +1,7 @@
 import type { ProjectedView } from '../kernel/occ';
 import type { BomRow } from '../core/bom';
 import { hatchPattern, sectionFill } from './hatch';
+import { deviationText, fitDeviations } from '../core/fits';
 
 /** Axis of a round feature (hole, pocket, cylinder) for centerlines; world meters (x, y up, z = plan y). */
 export interface DrawingAxis {
@@ -10,6 +11,18 @@ export interface DrawingAxis {
   /** extent along the axis (world coordinate along dir) */
   from: number;
   to: number;
+  /** what the drawing writes at it (hole callout / diameter of a round body) */
+  note?: AxisNote;
+}
+
+/** Callout of a round feature; sizes in mm. */
+export interface AxisNote {
+  d: number;
+  fit?: import('../core/fits').Fit;
+  /** blind depth */
+  depth?: number;
+  thread?: string;
+  head?: { kind: 'countersink' | 'counterbore'; d: number; depth?: number; angle?: number };
 }
 
 /**
@@ -156,6 +169,150 @@ export function dimension(x1: number, y1: number, x2: number, y2: number, offset
   return `<g class="dimension" stroke="#000" stroke-width="0.25" fill="none">${out.join('')}</g>`;
 }
 
+const NOTE = {
+  de: { deep: 'tief', cbore: 'Flachsenkung', csk: 'Senkung' },
+  en: { deep: 'deep', cbore: "C'bore", csk: 'CSK' },
+};
+
+/** Callout text of a hole or round body, e.g. "Ø8 H7 (+0,015/0) × 10 tief", "M8", "Ø9 Flachsenkung Ø15 × 9 tief". */
+export function noteText(n: AxisNote, lang: 'de' | 'en'): string {
+  const w = NOTE[lang];
+  const num = (v: number) => dimText(v, lang);
+  let t = n.thread ? n.thread : `Ø${num(n.d)}`;
+  if (n.fit && !n.thread) {
+    const dev = fitDeviations(n.fit, n.d);
+    t += ` ${n.fit}` + (dev ? ` (${deviationText(dev.upper, lang)}/${deviationText(dev.lower, lang)})` : '');
+  }
+  if (n.depth) t += ` × ${num(n.depth)} ${w.deep}`;
+  if (n.head?.kind === 'counterbore') t += `, ${w.cbore} Ø${num(n.head.d)}${n.head.depth ? ` × ${num(n.head.depth)} ${w.deep}` : ''}`;
+  if (n.head?.kind === 'countersink') t += `, ${w.csk} ${Math.round(n.head.angle ?? 90)}° Ø${num(n.head.d)}`;
+  return t;
+}
+
+/** Filled arrow head with its tip at (x, y), pointing against the unit direction (dx, dy). */
+function arrowHead(x: number, y: number, dx: number, dy: number): string {
+  const l = 2.5;
+  const w = 0.8;
+  return `<path d="M ${f(x)} ${f(y)} L ${f(x + dx * l - dy * w)} ${f(y + dy * l + dx * w)} L ${f(x + dx * l + dy * w)} ${f(y + dy * l - dx * w)} Z" fill="#000" stroke="none"/>`;
+}
+
+/** Where the hole dimensions of a view go: horizontal ones above it, vertical ones left or right. */
+export interface NoteLayout {
+  /** first offset above the view (negative, paper mm) */
+  above: number;
+  side: 'left' | 'right';
+  /** vertical positions measured from the top or the bottom edge of the view */
+  from: 'top' | 'bottom';
+  /** paper boxes the callouts keep clear of (other views' texts) */
+  avoid?: [number, number, number, number][];
+}
+
+/**
+ * Hole callouts and hole positions for the round features seen end-on in a view: one leader per
+ * kind of hole ("4× Ø8"), and baseline dimensions from the view's left and top/bottom edge to the
+ * centres (each distinct position once). Paper mm.
+ */
+export function holeAnnotations(v: ProjectedView, axes: DrawingAxis[], s: number, ox: number, oy: number, layout: NoteLayout, lang: 'de' | 'en'): string {
+  const map: Record<string, { p: (x: number, y: number, z: number) => [number, number]; eye: 'x' | 'y' | 'z' }> = {
+    front: { p: (x, y) => [x * 1000, -y * 1000], eye: 'z' },
+    section: { p: (x, y) => [x * 1000, -y * 1000], eye: 'z' },
+    top: { p: (x, _y, z) => [x * 1000, z * 1000], eye: 'y' },
+    left: { p: (_x, y, z) => [z * 1000, -y * 1000], eye: 'x' },
+  };
+  const m = map[v.view];
+  if (!m) return '';
+  const paper = (u: number, w: number): [number, number] => [ox + (u - v.box[0]) * s, oy + (w - v.box[1]) * s];
+  const vw = v.box[2] - v.box[0];
+  const vh = v.box[3] - v.box[1];
+  const seen = axes.filter((a) => a.dir === m.eye && a.note).map((a) => ({ a, c: m.p(...a.center) }));
+  // inside the view only (sections can cut some away)
+  const inside = seen.filter(({ c }) => c[0] >= v.box[0] - 1e-3 && c[0] <= v.box[2] + 1e-3 && c[1] >= v.box[1] - 1e-3 && c[1] <= v.box[3] + 1e-3);
+  if (!inside.length) return '';
+  const out: string[] = [];
+  // callouts, grouped by text; each leader goes where its text hits no hole, no other text and stays on the sheet
+  const groups = new Map<string, { a: DrawingAxis; c: [number, number] }[]>();
+  for (const it of inside) {
+    const key = noteText(it.a.note!, lang);
+    groups.set(key, [...(groups.get(key) ?? []), it]);
+  }
+  type Box = [number, number, number, number];
+  const hit = (p: Box, q: Box) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+  const holes: Box[] = inside.map(({ a, c }) => {
+    const [px, py] = paper(...c);
+    const r = a.r * 1000 * s + 0.5;
+    return [px - r, py - r, px + r, py + r];
+  });
+  const view: Box = [ox, oy, ox + vw * s, oy + vh * s];
+  const taken: Box[] = [...(layout.avoid ?? [])];
+  for (const [text, list] of groups) {
+    const label = (list.length > 1 ? `${list.length}× ` : '') + text;
+    const tw = label.length * 1.85;
+    let best: { score: number; draw: string; box: Box } | null = null;
+    for (const it of list) {
+      const [px, py] = paper(...it.c);
+      const rp = it.a.r * 1000 * s;
+      for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) {
+        for (const len of [6, 10, 15, 21]) {
+          const sx = px + dx * rp * Math.SQRT1_2;
+          const sy = py + dy * rp * Math.SQRT1_2;
+          const ex = sx + dx * len * Math.SQRT1_2;
+          const ey = sy + dy * len * Math.SQRT1_2;
+          const hx = ex + dx * (tw + 1.6);
+          const box: Box = [Math.min(ex, hx), ey - 4.4, Math.max(ex, hx), ey + 0.3];
+          let score = len * 0.05;
+          for (const h of holes) if (hit(box, h)) score += 10;
+          for (const tb of taken) if (hit(box, tb)) score += 12;
+          if (box[0] < FRAME.x0 + 2 || box[2] > FRAME.x1 - 2 || box[1] < FRAME.y0 + 2 || box[3] > FRAME.y1 - TITLE.h - 2) score += 20;
+          if (hit(box, view)) score += 0.5; // inside the part outline is fine, outside a bit nicer
+          if (best && best.score <= score) continue;
+          const draw =
+            `<g class="callout"><path d="M ${f(sx)} ${f(sy)} L ${f(ex)} ${f(ey)} L ${f(hx)} ${f(ey)}" fill="none" stroke="#000" stroke-width="0.25"/>` +
+            arrowHead(sx, sy, (ex - sx) / len, (ey - sy) / len) +
+            `<text x="${f(dx > 0 ? ex + 0.8 : ex - 0.8)}" y="${f(ey - 1)}" text-anchor="${dx > 0 ? 'start' : 'end'}" class="dim" data-note="${esc(label)}">${esc(label)}</text></g>`;
+          best = { score, draw, box };
+        }
+      }
+    }
+    if (best) {
+      out.push(best.draw);
+      taken.push(best.box);
+    }
+  }
+  // positions as superimposed running dimensions (ISO 129-1): one line per direction, origin circle at the edge
+  const placed = inside.filter(({ a }) => !(2 * a.r * 1000 >= Math.min(vw, vh) - 1e-3));
+  const distinct = (vals: number[]) => vals.sort((a, b) => a - b).filter((x, i, arr) => i === 0 || Math.abs(x - arr[i - 1]) > 0.01);
+  const us = distinct(placed.map(({ c }) => c[0] - v.box[0]).filter((d) => d > 0.01 && d < vw - 0.01));
+  const ref = layout.from === 'top' ? v.box[1] : v.box[3];
+  const ws = distinct(placed.map(({ c }) => Math.abs(c[1] - ref)).filter((d) => d > 0.01 && d < vh - 0.01));
+  const dims: string[] = [];
+  if (us.length) {
+    const y = oy + layout.above;
+    const xs = us.map((d) => ox + d * s);
+    dims.push(`<path d="M ${f(ox)} ${f(oy - 1)} V ${f(y - 2)}"/>`, `<circle cx="${f(ox)}" cy="${f(y)}" r="0.9"/>`, `<path d="M ${f(ox + 0.9)} ${f(y)} H ${f(xs[xs.length - 1])}"/>`);
+    us.forEach((d, i) => {
+      const x = xs[i];
+      dims.push(`<path d="M ${f(x)} ${f(oy - 1)} V ${f(y - 2)}"/>`, arrowHead(x, y, -1, 0));
+      dims.push(`<text x="${f(x - 0.8)}" y="${f(y - 1.5)}" transform="rotate(-90 ${f(x - 0.8)} ${f(y - 1.5)})" class="dim" stroke="none">${esc(dimText(d, lang))}</text>`);
+    });
+  }
+  if (ws.length) {
+    const left = layout.side === 'left';
+    const ex = left ? ox : ox + vw * s;
+    const x = ex + (left ? -6 : 6);
+    const yr = layout.from === 'top' ? oy : oy + vh * s;
+    const sign = layout.from === 'top' ? 1 : -1;
+    const ys = ws.map((d) => yr + sign * d * s);
+    dims.push(`<path d="M ${f(ex + (left ? -1 : 1))} ${f(yr)} H ${f(x + (left ? -2 : 2))}"/>`, `<circle cx="${f(x)}" cy="${f(yr)}" r="0.9"/>`, `<path d="M ${f(x)} ${f(yr + sign * 0.9)} V ${f(ys[ys.length - 1])}"/>`);
+    ws.forEach((d, i) => {
+      const y = ys[i];
+      dims.push(`<path d="M ${f(ex + (left ? -1 : 1))} ${f(y)} H ${f(x + (left ? -2 : 2))}"/>`, arrowHead(x, y, 0, -sign));
+      dims.push(`<text x="${f(left ? x - 1.5 : x + 1.5)}" y="${f(y - 0.8)}" text-anchor="${left ? 'end' : 'start'}" class="dim" stroke="none">${esc(dimText(d, lang))}</text>`);
+    });
+  }
+  if (dims.length) out.push(`<g class="dimension running" stroke="#000" stroke-width="0.25" fill="none">${dims.join('')}</g>`);
+  return `<g class="hole-notes">${out.join('')}</g>`;
+}
+
 /** ISO first-angle projection symbol (truncated cone). */
 function projectionSymbol(x: number, y: number): string {
   return (
@@ -221,6 +378,19 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   parts.push(dimension(fx, fyAligned, fx + fw, fyAligned, -9, dimText(fr.w, meta.lang), false));
   parts.push(dimension(fx, fyAligned, fx, fyAligned + fh, -9, dimText(fr.h, meta.lang), true));
   parts.push(dimension(lx, ly, lx + lf.w * scale, ly, -9, dimText(lf.w, meta.lang), false));
+  // model dimensions of holes and round bodies: callouts and positions where they are seen end-on
+  const axes = meta.axes ?? [];
+  if (axes.length) {
+    // every view with its label below it; callouts of one view keep off the others
+    const boxes = {
+      top: [tx, ty, tx + tp.w * scale, ty + tp.h * scale + 9] as [number, number, number, number],
+      front: [fx, fyAligned - 12, fx + fw, fyAligned + fh + 9] as [number, number, number, number],
+      left: [lx, ly - 12, lx + lf.w * scale, ly + lf.h * scale + 9] as [number, number, number, number],
+    };
+    parts.push(holeAnnotations(top, axes, scale, tx, ty, { above: -6, side: 'left', from: 'top', avoid: [boxes.front, boxes.left] }, meta.lang));
+    parts.push(holeAnnotations(front, axes, scale, fx, fyAligned, { above: -16, side: 'right', from: 'bottom', avoid: [boxes.top, boxes.left] }, meta.lang));
+    parts.push(holeAnnotations(left, axes, scale, lx, ly, { above: -16, side: 'right', from: 'bottom', avoid: [boxes.top, boxes.front] }, meta.lang));
+  }
   // parts list (DIN EN ISO 7200 style) directly above the title block, item 1 at the bottom
   const bomRows = (meta.bom ?? []).slice(0, 14);
   const rowH = 5;
