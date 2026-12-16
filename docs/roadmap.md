@@ -28,6 +28,7 @@
 | 7 | Zeichnungen (A3, drei Ansichten, Isometrie, Gesamtmaße, Schnitt A-A mit Schraffur, Mittellinien); Baugruppen (Bauteile, Stückliste, Explosionsansicht, verschieben/drehen, Fläche an Fläche anlegen) | ✅ |
 | 8 | Hilfe-Center mit Suche (umlaut-tolerant), Kategorien, „Ausprobieren“-Knöpfen; 4 interaktive Tutorials (Erste Schritte, Erstes Haus, Bauteil mit Bohrung, Organische Form), die das Modell prüfen | ✅ (weitere Tutorials laufend) |
 | 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
+| UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 
 ## Nächste konkrete Schritte
 
@@ -35,6 +36,20 @@
 2. Baugruppen: dauerhafte Verknüpfungen (Mates bleiben bei Änderungen erhalten), mehrfach eingesetzte Bauteile als echte Kopien im Modell
 3. Zeichnungen: Einzelmaße per Klick, Detailansichten
 4. Weitere Tutorials (Assistent, Teilen, Baugruppe), Leonards Rückmeldungen aus dem Test einarbeiten
+5. Oberfläche, noch offen aus dem UI-Prompt: eigene Tooltips mit 500 ms Verzögerung und Mini-Animation, „Wusstest du?“-Tipps nach Umwegen, Tastenkürzel umbelegen, Fehler mit Ein-Klick-Lösung („Größter möglicher Radius: 4,8 mm [Übernehmen]“), ViewCube mit Kanten/Ecken
+6. GitHub-CI: die E2E-Tests laufen auf den langsamen GitHub-Rechnern (Software-WebGL) teilweise in Zeitüberschreitungen; seit 16.12. mit längeren Zeiten, einem Worker und einer Wiederholung. Lokal sind alle Tests grün.
+
+## Technik Oberfläche (UI-Prompt)
+
+- Topbar `App.tsx` in drei Gruppen (`.tb-group`), Standardansichten als `.segmented`; Rechenstatus `.kernel-pending` als Pille unter der Leiste.
+- Achsenkreuz: Canvas `.gizmo` im Viewport, wird nur neu gezeichnet, wenn sich die Kamera dreht; Klick auf ein Achsenende → `setView` (auch `back`/`left`).
+- `PanelSection` in `Panels.tsx`: einklappbar, Zähler, Aktionen, Zustand in `localStorage` (`forma.section.<id>`); ein neuer Eintrag öffnet den Abschnitt.
+- Aktionsleiste: der Viewport veröffentlicht das Bildschirm-Rechteck der Auswahl (`selectionRect`), `selectionActions()` wählt die Befehle je Auswahl (auch für das Rechtsklick-Menü).
+- Einpassen nach Laden: `fitRequest` im Store, der Viewport passt bis zu 4 s nach dem Laden erneut ein, wenn der CAD-Kern Körper nachliefert; jede Mausaktion beendet das.
+- Verlauf: `describeChange()` (`core/undoNames.ts`) benennt jeden Schritt aus dem Unterschied zweier Dokumente.
+- Zuletzt geöffnet: `io/recent.ts` (max. 5 Modelle bis 400 kB im Browser).
+- Erstes 3D-Bild eine Aufgabe später, damit die Oberfläche vor dem Übersetzen der Shader erscheint.
+- Prüfungen: `e2e/ux-audit.spec.ts` (streng), `e2e/visual.spec.ts` (Snapshots aktualisieren mit `--update-snapshots`).
 
 ## Technik Phase 9 (KI-Assistent, Teilen)
 

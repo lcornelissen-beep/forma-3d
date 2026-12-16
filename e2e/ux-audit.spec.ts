@@ -121,7 +121,7 @@ async function layoutProblems(page: Page) {
       if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1) out.push({ kind: 'offscreen', what: label(el) });
     }
     // floating bars and panels must not cover each other
-    const boxes = [...document.querySelectorAll('.floating, .dialog')].filter(visible).filter((el) => !el.parentElement?.closest('.floating, .dialog'));
+    const boxes = [...document.querySelectorAll('.floating, .dialog, .hintbar, .gizmo')].filter(visible).filter((el) => !el.parentElement?.closest('.floating, .dialog'));
     for (let i = 0; i < boxes.length; i++)
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i].getBoundingClientRect();
@@ -209,6 +209,16 @@ for (const size of SIZES)
         await check(page, state, ctx);
       }
       await page.keyboard.press('Escape');
+      // drawing a wall: toolbar, hint and measurements box side by side
+      await page.keyboard.press('w');
+      const vb = (await page.getByTestId('viewport-canvas').boundingBox())!;
+      await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+      await page.mouse.click(vb.x + vb.width / 2, vb.y + vb.height / 2);
+      await page.mouse.move(vb.x + vb.width / 2 + 120, vb.y + vb.height / 2 + 40);
+      await check(page, '26-arch-wall-draw', ctx);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('v');
       await page.getByTestId('arch-sheet').click();
       await expect(page.getByTestId('drawing-dialog')).toBeVisible({ timeout: 60_000 });
       await check(page, '25-arch-sheet', ctx);

@@ -660,7 +660,7 @@ const de = {
   'pdf.build': '3D-Haus erzeugen',
   'pdf.done': '{n} Wände aus dem Grundriss erzeugt.',
   'help.pdf': 'Grundriss-PDF vom Architekten importieren',
-  'help.pdfText': 'Im Bereich Architektur öffnet „PDF“ in der Geschoss-Liste (oder der Befehl „Grundriss als PDF importieren“) einen Plan aus einem CAD-Programm. FORMA sucht Linienpaare im Abstand einer Wandstärke und zeigt die erkannten Wände rot über dem Plan. Stelle den Maßstab ein (steht er auf dem Plan, wird er übernommen), dann erzeugt „3D-Haus erzeugen“ alle Wände in einem Schritt. Gescannte Pläne gehen noch nicht.',
+  'help.pdfText': 'Im Bereich Architektur öffnet „PDF-Plan“ im Bereich Geschosse (oder der Befehl „Grundriss als PDF importieren“) einen Plan aus einem CAD-Programm. FORMA sucht Linienpaare im Abstand einer Wandstärke und zeigt die erkannten Wände rot über dem Plan. Stelle den Maßstab ein (steht er auf dem Plan, wird er übernommen), dann erzeugt „3D-Haus erzeugen“ alle Wände in einem Schritt. Gescannte Pläne gehen noch nicht.',
   'parts.place': 'Lage von {name}',
   'parts.move': 'Verschieben {a}',
   'parts.turn': 'Drehen um {a} (°)',
@@ -668,7 +668,7 @@ const de = {
   'cmd.archSheet': 'Ansichten & Schnitt (Bauplan)',
   'drawing.archTitle': 'Ansichten und Schnitt',
   'help.archSheet': 'Ansichten und Schnitt als Plan',
-  'help.archSheetText': 'Der Knopf „A-A“ im Bereich Geschosse (oder der Befehl „Ansichten & Schnitt“) zeichnet ein A3-Blatt mit den vier Ansichten Süd, Ost, Nord und West, dem Schnitt A-A und einem kleinen Lageplan mit Schnittführung und Nordpfeil. Höhenkoten (±0,00 und die Geschosshöhen) stehen links neben jeder Ansicht. Der Schnitt folgt der Schnittebene, wenn eine senkrechte gesetzt ist, sonst liegt er in der Mitte des Gebäudes. Das Blatt lässt sich als SVG speichern oder drucken (auch als PDF).',
+  'help.archSheetText': 'Der Knopf „Plansatz“ im Bereich Geschosse (oder der Befehl „Ansichten & Schnitt“) zeichnet ein A3-Blatt mit den vier Ansichten Süd, Ost, Nord und West, dem Schnitt A-A und einem kleinen Lageplan mit Schnittführung und Nordpfeil. Höhenkoten (±0,00 und die Geschosshöhen) stehen links neben jeder Ansicht. Der Schnitt folgt der Schnittebene, wenn eine senkrechte gesetzt ist, sonst liegt er in der Mitte des Gebäudes. Das Blatt lässt sich als SVG speichern oder drucken (auch als PDF).',
   'drawing.archNote': 'Ansichten von allen vier Himmelsrichtungen, Schnitt A-A mit dicken Schnittkanten, Höhenkoten in m und Lageplan mit Schnittführung. Berechnet vom CAD-Kern exakt aus dem Modell.',
   'cmd.importIfc': 'IFC-Modell importieren',
   'feature.ifcPart': 'Bauteil',
@@ -683,7 +683,7 @@ const de = {
   'ifc.empty': 'In {name} wurden keine Bauteile gefunden, die FORMA übernehmen kann.',
   'ifc.failed': 'IFC-Import fehlgeschlagen: {msg}',
   'help.ifcImport': 'IFC-Modelle importieren',
-  'help.ifcImportText': 'Mit „IFC↓“ im Bereich Geschosse öffnest du ein IFC-Modell aus Revit, ArchiCAD, Vectorworks oder Allplan. FORMA baut daraus eigene, bearbeitbare Bauteile: Wände mit Achse, Dicke und Höhe (zu Räumen verbunden), Türen und Fenster als Öffnungen in ihrer Wand, Decken als Umriss mit Dicke, Sattel-, Pult- und Flachdächer über geschlossenen Räumen sowie Stützen und Träger als extrudierte Umrisse. Bauteile mit freier Form (Sparren, Geländer, Möbel) werden übersprungen und gezählt. Bei leerer Zeichnung übernimmt FORMA auch die Geschosse.',
+  'help.ifcImportText': 'Mit „IFC laden“ im Bereich Geschosse öffnest du ein IFC-Modell aus Revit, ArchiCAD, Vectorworks oder Allplan. FORMA baut daraus eigene, bearbeitbare Bauteile: Wände mit Achse, Dicke und Höhe (zu Räumen verbunden), Türen und Fenster als Öffnungen in ihrer Wand, Decken als Umriss mit Dicke, Sattel-, Pult- und Flachdächer über geschlossenen Räumen sowie Stützen und Träger als extrudierte Umrisse. Bauteile mit freier Form (Sparren, Geländer, Möbel) werden übersprungen und gezählt. Bei leerer Zeichnung übernimmt FORMA auch die Geschosse.',
   'roiguard.wing': 'Anbau',
   'cmd.drawingSection': 'Technische Zeichnung mit Schnitt A-A',
   'drawing.asSection': 'Vorderansicht als Schnitt',
@@ -783,6 +783,8 @@ const de = {
   'undo.remove': '−',
   'undo.edit': '✎',
   'palette.help': 'Hilfe',
+  'help.interface': 'Die Oberfläche',
+  'help.interfaceText': 'Oben: links Datei und Verlauf (die Uhr zeigt alle Schritte mit Namen, Strg+Alt+Z), in der Mitte die Befehlssuche (Strg+K, versteht auch Fragen), rechts Standardansichten, Schnitt, Sonne, Zebra, Foto, Einheit und Hilfe. Das Achsenkreuz unten links zeigt, wie das Modell gedreht ist; ein Klick auf eine Achse wechselt die Ansicht. Links stehen die Zeitleiste und einklappbare Bereiche mit Zähler. Nach einer Auswahl erscheinen die passenden Aktionen direkt darüber. Mit dem Panel-Knopf oder Strg+. blendest du alle Panels aus. In Zahlenfeldern ändern Pfeiltasten den Wert (Umschalt ×10, Alt ÷10), oder du ziehst am Feldnamen.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1447,7 +1449,7 @@ const en: Record<MessageKey, string> = {
   'pdf.build': 'Build 3D house',
   'pdf.done': '{n} walls created from the floor plan.',
   'help.pdf': "Import an architect's floor plan PDF",
-  'help.pdfText': 'In the Architecture area, "PDF" in the storey list (or the command "Import a floor plan PDF") opens a plan from a CAD program. FORMA looks for pairs of lines one wall thickness apart and shows the detected walls in red on top of the plan. Set the scale (taken from the plan when it is printed on it), then "Build 3D house" creates all walls in one step. Scanned plans do not work yet.',
+  'help.pdfText': 'In the Architecture area, "PDF plan" in the storeys section (or the command "Import a floor plan PDF") opens a plan from a CAD program. FORMA looks for pairs of lines one wall thickness apart and shows the detected walls in red on top of the plan. Set the scale (taken from the plan when it is printed on it), then "Build 3D house" creates all walls in one step. Scanned plans do not work yet.',
   'parts.place': 'Placement of {name}',
   'parts.move': 'Move {a}',
   'parts.turn': 'Turn about {a} (°)',
@@ -1455,7 +1457,7 @@ const en: Record<MessageKey, string> = {
   'cmd.archSheet': 'Elevations & section (building plan)',
   'drawing.archTitle': 'Elevations and section',
   'help.archSheet': 'Elevations and section as a plan',
-  'help.archSheetText': 'The “A-A” button in the storeys section (or the command “Elevations & section”) draws an A3 sheet with the south, east, north and west elevations, section A-A and a small key plan with the section line and a north arrow. Level marks (±0.00 and the storey levels) stand to the left of every elevation. The section follows the section plane when a vertical one is set, otherwise it runs through the middle of the building. Save the sheet as SVG or print it (also as PDF).',
+  'help.archSheetText': 'The “Sheet set” button in the storeys section (or the command “Elevations & section”) draws an A3 sheet with the south, east, north and west elevations, section A-A and a small key plan with the section line and a north arrow. Level marks (±0.00 and the storey levels) stand to the left of every elevation. The section follows the section plane when a vertical one is set, otherwise it runs through the middle of the building. Save the sheet as SVG or print it (also as PDF).',
   'drawing.archNote': 'Elevations from all four directions, section A-A with heavy cut lines, levels in m and a key plan with the section line. Computed exactly from the model by the CAD kernel.',
   'cmd.importIfc': 'Import IFC model',
   'feature.ifcPart': 'Part',
@@ -1470,7 +1472,7 @@ const en: Record<MessageKey, string> = {
   'ifc.empty': 'No building elements FORMA can take over were found in {name}.',
   'ifc.failed': 'IFC import failed: {msg}',
   'help.ifcImport': 'Import IFC models',
-  'help.ifcImportText': '“IFC↓” in the storeys section opens an IFC model from Revit, ArchiCAD, Vectorworks or Allplan. FORMA rebuilds its own editable elements from it: walls with axis, thickness and height (joined into rooms), doors and windows as openings in their wall, slabs as an outline with a thickness, gable, shed and flat roofs over closed rooms, and columns and beams as extruded outlines. Free-form elements (rafters, railings, furniture) are skipped and counted. In an empty drawing FORMA also takes over the storeys.',
+  'help.ifcImportText': '“Load IFC” in the storeys section opens an IFC model from Revit, ArchiCAD, Vectorworks or Allplan. FORMA rebuilds its own editable elements from it: walls with axis, thickness and height (joined into rooms), doors and windows as openings in their wall, slabs as an outline with a thickness, gable, shed and flat roofs over closed rooms, and columns and beams as extruded outlines. Free-form elements (rafters, railings, furniture) are skipped and counted. In an empty drawing FORMA also takes over the storeys.',
   'roiguard.wing': 'wing',
   'cmd.drawingSection': 'Technical drawing with section A-A',
   'drawing.asSection': 'Front view as section',
@@ -1570,6 +1572,8 @@ const en: Record<MessageKey, string> = {
   'undo.remove': '−',
   'undo.edit': '✎',
   'palette.help': 'Help',
+  'help.interface': 'The interface',
+  'help.interfaceText': 'At the top: file and history on the left (the clock lists every step by name, Ctrl+Alt+Z), the command search in the middle (Ctrl+K, it also understands questions), standard views, section, sun, zebra, photo, unit and help on the right. The axis triad at the bottom left shows how the model is turned; click an axis to change the view. On the left are the timeline and foldable sections with counts. After a selection, the fitting actions appear right above it. The panels button or Ctrl+. hides all panels. In number fields, arrow keys change the value (Shift ×10, Alt ÷10), or drag the field name.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

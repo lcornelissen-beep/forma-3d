@@ -638,6 +638,7 @@ function NameField({ feature }: { feature: Feature }) {
       <span>{t('props.name')}</span>
       <input
         value={v}
+        data-testid="prop-name"
         onChange={(e) => setV(e.target.value)}
         onBlur={() => v.trim() && v !== feature.name && editFeature(feature.id, { name: v.trim() })}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}

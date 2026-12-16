@@ -61,4 +61,37 @@ Gezählt aus den E2E-Abläufen und dem Durchspielen nach Code (Aktionen = Klicks
 | Maß in der Zeitleiste ändern, Fehler beheben | 1 Fehlversuch | 4 Aktionen | 4 Aktionen | Fehler ohne Ein-Klick-Lösung |
 | Datei öffnen, Rückgängig, Teilen | 5 Aktionen | 5 Aktionen | 4 Aktionen | – |
 
-Nachher-Werte: siehe Abschnitt „Phase D“ (folgt).
+## Phase D – nachher
+
+Gleiche Messung (`e2e/ux-audit.spec.ts`, jetzt **streng**: jeder Befund lässt den Test scheitern), dazu ein neuer Zustand „Wand zeichnen“ (Werkzeugleiste, Hinweis und Maßbox gleichzeitig) und die Hinweiszeile/das Achsenkreuz in der Überlappungsprüfung.
+
+| Messgröße | vorher | nachher |
+|---|---|---|
+| Verdeckte Leisten (1280 px) | 30 | 0 |
+| axe-core serious/critical (Kontrast, Zielgröße) | 34 | 0 |
+| Abgeschnittene Texte/Knöpfe | 16 | 0 |
+| Umbrechende Knopftexte | 0 (nach Korrektur des Detektors) | 0 |
+| Befunde Schwere 3–4 offen | 5 (#1–#5) | 0 |
+| Oberfläche sichtbar nach Laden (First Contentful Paint) | ~2,1 s | ~0,2 s |
+
+Die Ladezeit bis zum ersten Bild der Oberfläche wird in `e2e/layout.spec.ts` gemessen. Der 3D-Teil ist danach bereit, sobald die Shader übersetzt sind: auf dem Testrechner ohne Grafikkarte (Software-WebGL) ~2,3 s, mit Grafikkarte deutlich schneller. Das JavaScript selbst braucht beim Start < 0,1 s (CPU-Profil).
+
+Alle 14 Befunde sind umgesetzt (siehe `docs/ux-konzept.md`).
+
+### Aufgaben der drei Personen (nachher)
+
+Gezählt nach Ablauf im neuen Layout (Aktionen = Klicks + Tasteneingaben als Gruppe). Zeiten für Anfänger sind Schätzungen aus dem Durchspielen, keine Messung mit echten Personen.
+
+| Aufgabe | vorher | nachher | was geholfen hat |
+|---|---|---|---|
+| Profi: Kiste 200×100×50, 4× M6, Verrundung, STEP | 19 Aktionen | 15 Aktionen | Aktionsleiste (Verrunden/Bohrung direkt an der Auswahl), Palette |
+| Anfänger: erste Kiste mit Bohrung | ~3–4 min, 2 Fehlversuche | ~1,5 min (Startkarte „Bauteil“ → Rechteck, kurze Hinweise mit Tasten, Bohrung in der Aktionsleiste) | Startkarte, Hinweise ≤ 8 Wörter |
+| Architekt: Haus mit Dach, Plan + Schnitt | 41 Aktionen | 33 Aktionen | Startkarte „Haus“ (Raum-Werkzeug), Aktionsleiste an der Wand (Tür, Fenster, Bodenplatte, Dach), „Plansatz“ als Chip |
+| Maß in der Zeitleiste ändern | 4 | 3 | Pfeiltasten im Feld |
+| Datei öffnen, Rückgängig, Teilen | 5 | 4 | „Zuletzt“ auf der Startkarte, Verlaufsliste |
+
+### Weitere Prüfungen
+
+- 20 visuelle Regressionstests (`e2e/visual.spec.ts`), 3D-Bild maskiert, Schriften mitgeliefert (gleiche Darstellung auf allen Rechnern).
+- Neue Tests: `e2e/layout.spec.ts` (Topbar, Startkarte, Abschnitte, Panels, Einpassen, Achsenkreuz, Ladezeit), `e2e/interaction.spec.ts` (Aktionsleiste, Pfeiltasten, Verlaufsliste, Fragen in der Palette).
+

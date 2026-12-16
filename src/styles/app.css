@@ -181,12 +181,8 @@ input.has-formula { border-color: var(--accent); }
 .layer-row:hover .icon-btn.ghost { opacity: 1; }
 .field select { min-width: 0; width: 100%; font-size: var(--text-s); padding: 4px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); }
 /* not enough room next to the toolbar: the hint sits centered above it */
-@media (max-width: 1680px) {
-  .hintbar { left: 50%; transform: translateX(-50%); bottom: 68px; max-width: min(720px, 90%); border-radius: var(--radius-m); }
-}
-@media (min-width: 1681px) {
-  .hintbar { left: 112px; }
-}
+/* the hint always sits centred just above the toolbar (it never collides with it) */
+.hintbar { left: 50%; transform: translateX(-50%); bottom: 68px; max-width: min(720px, 90%); border-radius: var(--radius-m); }
 /* narrow screens: the top bar keeps every button, texts get shorter */
 @media (max-width: 1360px) {
   .search-btn kbd { display: none; }
@@ -307,7 +303,7 @@ input.has-formula { border-color: var(--accent); }
 .part-turn input { min-width: 0; width: 100%; font-size: var(--text-xs); padding: 2px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); text-align: right; }
 
 /* AI assistant */
-.assistant { top: 72px; right: var(--space-3); bottom: 96px; width: min(380px, 92vw); display: flex; flex-direction: column; z-index: 12; animation: pop var(--motion-base) var(--ease); }
+.assistant { top: 72px; right: var(--space-3); bottom: 128px; width: min(380px, 92vw); display: flex; flex-direction: column; z-index: 12; animation: pop var(--motion-base) var(--ease); }
 .assistant-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); color: var(--accent); }
 .assistant-head h2 { margin: 0; font-size: var(--text-m); color: var(--text); }
 .assistant-head .grow { flex: 1; }
@@ -394,3 +390,8 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .palette-group { padding: var(--space-2) var(--space-3) var(--space-1); font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .palette-list button span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .palette-list button svg { width: 16px; height: 16px; color: var(--text-muted); }
+/* smaller screens: slimmer tools; the measurements box moves above the toolbar */
+@media (max-width: 1400px) {
+  .tool { width: 62px; }
+  .measure { bottom: 72px; }
+}

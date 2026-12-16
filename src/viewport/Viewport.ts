@@ -345,7 +345,8 @@ export class Viewport {
       if (this.photo) this.photo.setModel(this.model, this.sun.position.clone().sub(this.sun.target.position), this.camera);
     });
     this.sync(true);
-    this.loop();
+    // first frame one frame later: the browser paints the interface before the shaders compile
+    requestAnimationFrame(() => setTimeout(this.loop, 0));
     // for end-to-end tests: screen position of a world point
     (window as unknown as { __forma?: object }).__forma = {
       project: (x: number, y: number, z: number) => {

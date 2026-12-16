@@ -98,3 +98,18 @@ test('a loaded house is fitted into the view; the axis triad turns the camera', 
   const b = await page.evaluate(() => (window as any).__forma.project(10, 0, 0));
   expect(Math.abs(b.y - a.y)).toBeLessThan(4);
 });
+
+test('ready to use quickly: the interface paints before the 3D shaders compile', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  await expect(page.getByTestId('tool-rect')).toBeVisible();
+  const fcp = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0);
+  console.log(`load: first contentful paint ${Math.round(fcp)} ms`);
+  // typically ~0.2 s; software WebGL on test machines can delay it, so the limit is generous
+  expect(fcp).toBeGreaterThan(0);
+  expect(fcp).toBeLessThan(process.env.CI ? 15_000 : 3_000);
+});
