@@ -634,8 +634,24 @@ function SubdField({ pp, kernel }: { pp: PushPullFeature; kernel: boolean }) {
 /** Extrude options like in SolidWorks: mid plane, draft angle, thin feature. */
 function ExtrudeOptions({ pp }: { pp: PushPullFeature }) {
   const t = useT();
+  const doc = useStore((s) => s.doc);
+  const idx = doc.features.findIndex((x) => x.id === pp.id);
+  // bodies earlier in the history that the extrusion can run up to
+  const bodies = doc.features.slice(0, idx).filter((x) => (x.type === 'pushpull' || x.type === 'import' || x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && bodyIdOf(doc, x.id) === x.id);
   return (
     <>
+      {bodies.length > 0 && (
+        <label className="field">
+          <span>{t('props.upTo')}</span>
+          <select data-testid="prop-upto" value={pp.upTo ?? ''} onChange={(e) => editFeature(pp.id, { upTo: e.target.value || undefined })}>
+            <option value="">{t('props.upTo.distance')}</option>
+            {bodies.map((b) => (
+              <option key={b.id} value={b.id}>{t('props.upTo.body', { name: b.name })}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {pp.upTo && <p className="field-note">{t('props.upTo.note')}</p>}
       <label className="check">
         <input type="checkbox" checked={!!pp.midplane} onChange={(e) => editFeature(pp.id, { midplane: e.target.checked || undefined })} data-testid="prop-midplane" />
         {t('props.midplane')}
@@ -2175,7 +2191,9 @@ export function HistoryPanel() {
                                                 ? `${f.axis.toUpperCase()} ${fmt(f.offset)}`
                                                 : f.type === 'moveface'
                                                   ? `${f.distance > 0 ? '+' : ''}${fmt(f.distance)}`
-                                                : fmt(f.distance);
+                                                  : f.type === 'pushpull' && f.upTo
+                                                    ? `→ ${findFeature(doc, f.upTo)?.name ?? '?'}`
+                                                    : fmt(f.distance);
           const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, moveface: Icon.pushpull, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <Fragment key={f.id}>

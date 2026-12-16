@@ -108,6 +108,7 @@ export type RebuildErrorCode =
   | 'pattern-path'
   | 'dome-height'
   | 'split-plane'
+  | 'upto-target'
   | 'face-move'
   | 'rib-profile'
   | 'rib-host'
@@ -600,7 +601,19 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       continue;
     }
     const e = elevationOf(sk);
-    if (f.distance < 0) {
+    let dist = f.distance;
+    if (f.upTo) {
+      // up to the bottom of a body above the sketch, or down to the top of one below it
+      const to = bodies.get(f.upTo);
+      const d = !to ? NaN : to.y0 >= e - 1e-9 ? to.y0 - e : to.y1 <= e + 1e-9 ? to.y1 - e : NaN;
+      if (!(Math.abs(d) > 1e-6)) {
+        res.errors.push({ featureId: f.id, code: 'upto-target' });
+        consumed.delete(f.target);
+        continue;
+      }
+      dist = d;
+    }
+    if (dist < 0 && !f.upTo) {
       const host = hostFor(res.solids, target.shape.points, e);
       if (host) {
         host.cuts.push({ id: f.id, profileId: sk.id, outline: target.shape.points, y0: e + f.distance, y1: e });
@@ -619,8 +632,8 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       material: f.material,
       outline: target.shape.points,
       box: sk.type === 'rect' && !sk.cornerRadius ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
-      y0: f.midplane ? elevationOf(sk) - Math.abs(f.distance) / 2 : elevationOf(sk) + Math.min(0, f.distance),
-      y1: f.midplane ? elevationOf(sk) + Math.abs(f.distance) / 2 : elevationOf(sk) + Math.max(0, f.distance),
+      y0: f.midplane && !f.upTo ? e - Math.abs(dist) / 2 : e + Math.min(0, dist),
+      y1: f.midplane && !f.upTo ? e + Math.abs(dist) / 2 : e + Math.max(0, dist),
       subd: f.subd && f.subd.levels > 0 ? f.subd : undefined,
       ...(f.thin && f.thin > 0 && target.shape.closed ? { thin: f.thin } : {}),
       ...(f.draft && Math.abs(f.draft) > 1e-6 && !(f.thin && f.thin > 0) ? { draft: { angle: f.draft, from: elevationOf(sk) } } : {}),

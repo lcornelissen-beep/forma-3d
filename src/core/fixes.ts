@@ -8,7 +8,7 @@ import { niceRound } from './draft';
 
 export interface Fix {
   /** i18n key of the button text */
-  key: 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
+  key: 'fix.upto' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
   /** length shown in the button (m) */
   length?: number;
   count?: number;
@@ -77,6 +77,7 @@ export function fixFor(doc: FormaDocument, featureId: string, code: RebuildError
     const v = niceRound(span * 0.5) || 0.01;
     return { key: 'fix.height', length: v, patch: { distance: v } };
   }
+  if (f.type === 'pushpull' && code === 'upto-target') return { key: 'fix.upto', patch: { upTo: undefined } };
   if (f.type === 'sweep' && code === 'sweep-twist') return { key: 'fix.twist', patch: { twist: undefined, scale: undefined } };
   if (f.type === 'hole' && code === 'hole-size') {
     const d = f.diameter > 0 ? f.diameter : 0.005;

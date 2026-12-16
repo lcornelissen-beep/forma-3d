@@ -1034,6 +1034,14 @@ const de = {
   'cmd.moveFace': "Fläche verschieben",
   'help.moveFace.title': "Fläche verschieben",
   'help.moveFace.body': "Stelle die Auswahl auf „Fläche“, klicke eine ebene Fläche eines Körpers an und wähle „Fläche verschieben“. In den Eigenschaften gibst du an, wie weit: positiv nach außen, negativ nach innen. Das funktioniert auch an importierten STEP-Teilen.",
+  'props.upTo': "Austragen bis",
+  'props.upTo.distance': "Abstand (Zahl oben)",
+  'props.upTo.body': "Körper „{name}“",
+  'error.upto-target': "Der gewählte Körper liegt nicht ganz über oder unter der Skizze.",
+  'fix.upto': "Wieder mit Abstand austragen",
+  'help.upTo.title': "Austragen bis Körper",
+  'help.upTo.body': "Wähle einen Push/Pull-Körper und stelle in den Eigenschaften „Austragen bis“ auf einen anderen Körper. Der Körper wächst dann von der Skizze genau bis an dessen Unterseite (oder, nach unten, bis an dessen Oberseite) und passt sich an, wenn sich der andere Körper ändert.",
+  'props.upTo.note': "Die Höhe ergibt sich aus dem gewählten Körper; die Zahl oben gilt erst wieder bei „Abstand“.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2072,6 +2080,14 @@ const en: Record<MessageKey, string> = {
   'cmd.moveFace': "Move face",
   'help.moveFace.title': "Move face",
   'help.moveFace.body': "Set pick mode to “Face”, click a flat face of a body and choose “Move face”. In Properties you set how far: positive outwards, negative inwards. This also works on imported STEP parts.",
+  'props.upTo': "Extrude up to",
+  'props.upTo.distance': "Distance (number above)",
+  'props.upTo.body': "Body “{name}”",
+  'error.upto-target': "The chosen body is not entirely above or below the sketch.",
+  'fix.upto': "Extrude by distance again",
+  'help.upTo.title': "Extrude up to a body",
+  'help.upTo.body': "Select a push/pull body and set “Extrude up to” in Properties to another body. It then grows from the sketch exactly to the underside of that body (or, downwards, to its top) and follows when the other body changes.",
+  'props.upTo.note': "The height comes from the chosen body; the number above applies again with “Distance”.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -49,6 +49,8 @@ export interface PushPullFeature {
   draft?: number;
   /** thin feature: only a wall of this thickness along the outline, inwards (m) */
   thin?: number;
+  /** "up to body": grow from the sketch to the nearest flat side (bottom or top) of this body instead of `distance` */
+  upTo?: string;
 }
 
 /**
