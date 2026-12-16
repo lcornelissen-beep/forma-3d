@@ -22,7 +22,7 @@ export interface MeshData {
 
 export interface KernelError {
   featureId: string;
-  code: 'fillet-radius' | 'shell-thickness' | 'kernel';
+  code: 'fillet-radius' | 'shell-thickness' | 'split-plane' | 'kernel';
 }
 
 export interface BodyResult {
@@ -278,7 +278,7 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
     try {
       const filter = (e: Replicad.EdgeFinder) =>
         f.edges === 'vertical' ? e.inDirection('Z') : f.edges === 'top' ? e.inPlane('XY', spec.y1) : e;
-      shape = (f.mode === 'round' ? shape.fillet(f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
+      shape = (f.mode === 'round' ? shape.fillet(f.radius2 ? [f.radius, f.radius2] : f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
     } catch {
       errors.push({ featureId: f.id, code: 'fillet-radius' });
     }
@@ -322,7 +322,7 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
     try {
       const pts = f.points;
       const filter = (e: Replicad.EdgeFinder) => e.either(pts.map((p) => (g: Replicad.EdgeFinder) => g.withinDistance(0.01, [p.x, -p.z, p.y])));
-      shape = (f.mode === 'round' ? shape.fillet(f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
+      shape = (f.mode === 'round' ? shape.fillet(f.radius2 ? [f.radius, f.radius2] : f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
     } catch {
       errors.push({ featureId: f.id, code: 'fillet-radius' });
     }
@@ -334,7 +334,43 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: p.id, code: 'kernel' });
     }
   }
+  for (const s of spec.splits ?? []) {
+    try {
+      shape = splitShape(r, shape, s);
+    } catch {
+      errors.push({ featureId: s.id, code: 'split-plane' });
+    }
+  }
   return { shape, errors };
+}
+
+/**
+ * Split with a plane across a world axis. World → OCC: x → x, height y → z, plan z → −y.
+ * Each side is the body intersected with a box on that side; an empty side means the plane misses the body.
+ */
+function splitShape(r: R, shape: Shape, s: NonNullable<BodySpec['splits']>[number]): Shape {
+  const [a, b] = shape.boundingBox.bounds;
+  const m = Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) + 1;
+  const lo: [number, number, number] = [a[0] - m, a[1] - m, a[2] - m];
+  const hi: [number, number, number] = [b[0] + m, b[1] + m, b[2] + m];
+  const k = s.axis === 'x' ? 0 : s.axis === 'y' ? 2 : 1;
+  const v = s.axis === 'z' ? -s.offset : s.offset;
+  if (!(v > a[k] + 1e-9 && v < b[k] - 1e-9)) throw new Error('plane misses the body');
+  // the side with smaller world coordinates: along OCC −y for plan z
+  const lowHi = [...hi] as typeof hi;
+  const highLo = [...lo] as typeof lo;
+  lowHi[k] = v;
+  highLo[k] = v;
+  let below = shape.clone().intersect(r.makeBox(lo, lowHi)) as Shape;
+  let above = shape.clone().intersect(r.makeBox(highLo, hi)) as Shape;
+  if (s.axis === 'z') [below, above] = [above, below];
+  if (s.keep === 'below') return below;
+  if (s.keep === 'above') return above;
+  if (s.gap > 0) {
+    const d: [number, number, number] = s.axis === 'x' ? [s.gap, 0, 0] : s.axis === 'y' ? [0, 0, s.gap] : [0, -s.gap, 0];
+    above = above.translate(d) as Shape;
+  }
+  return r.makeCompound([below, above]) as unknown as Shape;
 }
 
 /** Plan (x, y) → OCC (x, -y). Rotation angle is counter-clockwise as seen from above in the plan. */

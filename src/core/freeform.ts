@@ -23,25 +23,31 @@ export interface RevolveShape {
 }
 
 /**
- * The sketch is stood up around its left edge: x − minX becomes the radius, maxY − y the height
- * (top of the screen in top view = top of the body). Mirroring y flips the arc direction.
+ * The sketch is stood up around one of its edges (default: left): the distance from that edge becomes the radius,
+ * the position along it the height (top of the screen in top view = top of the body). `gap` moves the axis away
+ * from the edge (rings). Mappings that mirror the drawing flip the arc direction.
  */
-export function revolveShape(f: SketchFeature, outline: Vec2[], angle: number): RevolveShape | null {
-  if (!(angle > 0 && angle <= 360)) return null;
+export function revolveShape(f: SketchFeature, outline: Vec2[], angle: number, edge: 'left' | 'right' | 'top' | 'bottom' = 'left', gap = 0): RevolveShape | null {
+  if (!(angle > 0 && angle <= 360) || !(gap >= 0)) return null;
   const minX = Math.min(...outline.map((p) => p.x));
   const maxX = Math.max(...outline.map((p) => p.x));
   const minY = Math.min(...outline.map((p) => p.y));
   const maxY = Math.max(...outline.map((p) => p.y));
   if (!(maxX - minX > 1e-6 && maxY - minY > 1e-6)) return null;
-  const map = (p: Vec2): Vec2 => ({ x: p.x - minX, y: maxY - p.y });
+  const m = {
+    left: { map: (p: Vec2): Vec2 => ({ x: p.x - minX + gap, y: maxY - p.y }), flip: true, axis: { x: minX - gap, y: maxY }, r: maxX - minX, h: maxY - minY },
+    right: { map: (p: Vec2): Vec2 => ({ x: maxX - p.x + gap, y: maxY - p.y }), flip: false, axis: { x: maxX + gap, y: maxY }, r: maxX - minX, h: maxY - minY },
+    top: { map: (p: Vec2): Vec2 => ({ x: p.y - minY + gap, y: p.x - minX }), flip: true, axis: { x: minX, y: minY - gap }, r: maxY - minY, h: maxX - minX },
+    bottom: { map: (p: Vec2): Vec2 => ({ x: maxY - p.y + gap, y: p.x - minX }), flip: false, axis: { x: minX, y: maxY + gap }, r: maxY - minY, h: maxX - minX },
+  }[edge];
   const c = sketchChain(f);
   return {
-    axis: { x: minX, y: maxY },
-    chain: { points: c.points.map(map), bulges: c.bulges.map((b) => -b) },
-    points: outline.map(map),
+    axis: m.axis,
+    chain: { points: c.points.map(m.map), bulges: c.bulges.map((b) => (m.flip ? -b : b)) },
+    points: outline.map(m.map),
     angle,
-    radius: maxX - minX,
-    height: maxY - minY,
+    radius: m.r + gap,
+    height: m.h,
   };
 }
 

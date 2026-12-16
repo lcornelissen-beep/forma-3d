@@ -1,6 +1,6 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
+import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -56,6 +56,8 @@ export interface SolidShape {
   thin?: number;
   fillets: FilletFeature[];
   shells: ShellFeature[];
+  /** split by planes (applied last) */
+  splits?: SplitFeature[];
   patterns: PatternFeature[];
   /** standard holes (hole wizard) */
   holes?: HoleFeature[];
@@ -100,6 +102,7 @@ export interface SolidShape {
 export type RebuildErrorCode =
   | 'pattern-path'
   | 'dome-height'
+  | 'split-plane'
   | 'rib-profile'
   | 'rib-host'
   | 'missing-target'
@@ -154,6 +157,13 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         res.solids.splice(res.solids.indexOf(tool), 1);
         target.booleans.push({ feature: f, tool });
       }
+      continue;
+    }
+    if (f.type === 'split') {
+      const body = bodies.get(f.target);
+      if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
+      else if (!Number.isFinite(f.offset) || (f.gap !== undefined && !(f.gap >= 0))) res.errors.push({ featureId: f.id, code: 'split-plane' });
+      else (body.splits ??= []).push(f);
       continue;
     }
     if (f.type === 'dome') {
@@ -482,7 +492,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       const ea = elevationOf(a!.f);
       const base = { id: f.id, profileId: a!.f.id, profileType: a!.f.type, fixed: true, material: f.material, cuts: [], fillets: [], shells: [], patterns: [], booleans: [] };
       if (f.type === 'revolve') {
-        const rv = revolveShape(a!.f, a!.shape.points, f.angle);
+        const rv = revolveShape(a!.f, a!.shape.points, f.angle, f.axisEdge, f.axisGap ?? 0);
         if (!rv) {
           res.errors.push({ featureId: f.id, code: 'revolve-profile' });
           continue;
@@ -683,5 +693,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.imported || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.imported || !!s.splits?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }

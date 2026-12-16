@@ -17,6 +17,8 @@ export interface CutSpec {
 export interface FilletSpec {
   id: string;
   radius: number;
+  /** variable fillet: radius at the end of each edge */
+  radius2?: number;
   edges: 'vertical' | 'top' | 'all' | 'picked';
   points?: { x: number; y: number; z: number }[];
   mode: 'round' | 'chamfer';
@@ -46,6 +48,8 @@ export interface BodySpec {
   fillets: FilletSpec[];
   shells: { id: string; thickness: number }[];
   patterns: PatternSpec[];
+  /** planes that split the finished body (world axes: x, y = height, z = plan depth) */
+  splits?: { id: string; axis: 'x' | 'y' | 'z'; offset: number; keep: 'below' | 'above' | 'both'; gap: number }[];
   booleans: BooleanSpec[];
   holes?: HoleSpec[];
   /** smooth (SubD) body as triangles in world coordinates (x, height, plan y): becomes a faceted solid for STEP */
@@ -115,9 +119,10 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     ...(solid.thin ? { thin: solid.thin } : {}),
     ...(solid.domes?.length ? { domes: solid.domes } : {}),
     cuts,
-    fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode, ...(f.edges === 'picked' ? { points: f.points ?? [] } : {}) })),
+    fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, ...(f.mode === 'round' && f.radius2 && f.radius2 > 0 && f.radius2 !== f.radius ? { radius2: f.radius2 } : {}), edges: f.edges, mode: f.mode, ...(f.edges === 'picked' ? { points: f.points ?? [] } : {}) })),
     shells: solid.shells.map((s) => ({ id: s.id, thickness: s.thickness })),
     patterns: solid.patterns.map((p) => ({ id: p.id, kind: p.kind, count: p.count, dx: p.dx, dy: p.dy, cx: p.cx, cy: p.cy, angle: p.angle, axis: p.axis, ...(p.offsets ? { offsets: p.offsets } : {}) })),
+    ...(solid.splits?.length ? { splits: solid.splits.map((s) => ({ id: s.id, axis: s.axis, offset: s.offset, keep: s.keep, gap: s.gap ?? 0 })) } : {}),
     ...(solid.holes?.length
       ? { holes: solid.holes.map((h) => ({ id: h.id, point: h.point, normal: h.normal, kind: h.kind, diameter: h.diameter, depth: h.depth, headDiameter: h.headDiameter, headDepth: h.headDepth, angle: h.angle })) }
       : {}),

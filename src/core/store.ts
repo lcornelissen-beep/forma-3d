@@ -768,7 +768,7 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome') return bodyIdOf(doc, f.target);
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome' || f.type === 'split') return bodyIdOf(doc, f.target);
   if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
     const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
@@ -897,6 +897,44 @@ export function addShell(): boolean {
   const f: Feature = { id: newId('shell'), type: 'shell', name: nextName(state.doc, 'shell', t('feature.shell')), target, thickness: sizeFor(target, 0.1, 0.1) };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   openQuick({ kind: 'shell', featureId: f.id });
+  return true;
+}
+
+/**
+ * Splits the selected body with a plane. With a picked flat face that faces along an axis, the plane lies in that
+ * face; otherwise it runs horizontally through the middle of the body. Both parts stay, the upper one moved apart a little.
+ */
+export function addSplit(): boolean {
+  const face = state.subSel.length === 1 && state.subSel[0].kind === 'face' ? state.subSel[0] : undefined;
+  const target = face ? bodyIdOf(state.doc, face.body) ?? face.body : selectedBody();
+  if (!target) return false;
+  const solid = rebuild(state.doc).solids.find((s) => s.id === target);
+  const round = (v: number) => Math.round(v * 1e4) / 1e4;
+  let axis: 'x' | 'y' | 'z' = 'y';
+  let offset = solid ? round((solid.y0 + solid.y1) / 2) : 0;
+  const n = face?.normal;
+  const c = face?.center;
+  if (n && c) {
+    const k = [0, 1, 2].find((i) => Math.abs(n[i]) > 0.999);
+    if (k === undefined) {
+      toast(t('toast.split.slanted'), 'error');
+      return false;
+    }
+    axis = (['x', 'y', 'z'] as const)[k];
+    offset = round(c[k]);
+  }
+  const height = solid ? solid.y1 - solid.y0 : 0.1;
+  const f: Feature = {
+    id: newId('split'),
+    type: 'split',
+    name: nextName(state.doc, 'split', t('feature.split')),
+    target,
+    axis,
+    offset,
+    keep: 'both',
+    gap: face ? 0 : niceRound(height * 0.25),
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;
 }
 

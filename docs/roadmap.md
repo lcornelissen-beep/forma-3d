@@ -30,7 +30,7 @@
 | 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 | 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
-| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve | 🔨 läuft (11a–c fertig) |
+| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung | 🔨 läuft (11a–d fertig) |
 
 ## Nächste konkrete Schritte
 
@@ -230,3 +230,11 @@ Die Punkte unten gehen in diesen Phasen auf.
 
 - `PatternFeature.kind` `points`/`curve` mit `path` (Linienzug-Id). `patternOffsets()` in `rebuild.ts`: Punkte relativ zur Körpermitte (Duplikate und Mitte entfallen), Kurve gleichmäßig nach Bogenlänge ab dem Linienanfang (geschlossen: kein Doppel am Start). Fehlercode `pattern-path`.
 - OCC verschiebt Kopien um `[x, −y, 0]`. Befehle `pointPattern`/`curvePattern`, Knöpfe bei Mehrfachauswahl (Körper + freie Linie). Tests `pathPattern.test.ts`, E2E `path-pattern`.
+
+## Technik Phase 11d (Teilen, Drehachse, veränderliche Verrundung)
+
+- `SplitFeature` (axis x/y/z, offset, keep below/above/both, gap): OCC schneidet zuletzt (nach Mustern) mit je einer Box pro Seite (`splitShape`), bei „beide“ entsteht ein Compound aus zwei Solids; Ebene außerhalb → `split-plane`. Bei Plan-Z ist OCC −y, darum werden die Seiten getauscht.
+- `addSplit()` nimmt eine gewählte ebene Fläche (Normale achsparallel) als Ebene, sonst waagerecht durch die Mitte mit Abstand ¼ Höhe.
+- `RevolveFeature.axisEdge`/`axisGap`: `revolveShape()` bildet die Skizze je nach Kante auf (Radius, Höhe) ab; spiegelnde Abbildungen drehen die Bogen-Richtung um.
+- `FilletFeature.radius2`: replicad `fillet([r1, r2])` je Kante.
+- Tests: OCC-Tests (Volumen je Seite, Fehler, Radien, Drehachsen), E2E `split-body`.

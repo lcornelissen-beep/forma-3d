@@ -107,6 +107,8 @@ export interface FilletFeature {
   /** picked edges: world points on them (x, y up, z = plan y) */
   points?: { x: number; y: number; z: number }[];
   mode: 'round' | 'chamfer';
+  /** variable fillet: radius at the end of each edge (start is `radius`) */
+  radius2?: number;
   /** field → expression with variables, e.g. { w: { expr: 'breite', unit: 'm' } } */
   params?: Record<string, ParamExpr>;
 }
@@ -269,6 +271,10 @@ export interface RevolveFeature {
   target: string;
   /** degrees, 1–360 */
   angle: number;
+  /** edge of the sketch that becomes the axis (default left) */
+  axisEdge?: 'left' | 'right' | 'top' | 'bottom';
+  /** distance of the axis from that edge (rings, tori) */
+  axisGap?: number;
   params?: Record<string, ParamExpr>;
   material?: string;
 }
@@ -345,7 +351,25 @@ export interface RibFeature {
   params?: Record<string, ParamExpr>;
 }
 
-export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature;
+/** Splits a body with a plane across a world axis: keep one side or both (the second one can be moved apart). */
+export interface SplitFeature {
+  id: string;
+  type: 'split';
+  name: string;
+  /** push/pull id of the body */
+  target: string;
+  /** normal of the cutting plane: x, y (height) or z (plan depth) */
+  axis: 'x' | 'y' | 'z';
+  /** position of the plane along the axis (m) */
+  offset: number;
+  /** below: the side with smaller coordinates */
+  keep: 'below' | 'above' | 'both';
+  /** both: the upper part is moved this far along the axis */
+  gap?: number;
+  params?: Record<string, ParamExpr>;
+}
+
+export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature | SplitFeature;
 
 /** Standard holes (hole wizard): drilled into a body at a point, along the inward face normal. */
 export type HoleKind = 'simple' | 'countersink' | 'counterbore' | 'thread';

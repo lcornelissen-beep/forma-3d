@@ -10,7 +10,7 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
@@ -928,6 +928,7 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
           <>
             <button className="chip" data-testid="sub-draw" onClick={() => runCommand('tool.rect')}>{t('sub.drawOn')}</button>
             <button className="chip" data-testid="sub-pushpull" onClick={() => runCommand('tool.pushpull')}>{t('sub.pushpull')}</button>
+            {el.normal && <button className="chip" data-testid="sub-split" onClick={() => addSplit()}><Icon.split /> {t('sub.split')}</button>}
           </>
         )}
         {el.kind === 'edge' && (
@@ -1063,6 +1064,19 @@ export function PropertiesPanel() {
         <h2>{t('props.title')}</h2>
         <NameField feature={f} />
         {f.type === 'revolve' && <CountField label={t('props.revolveAngle')} testId="prop-angle" value={f.angle} onCommit={(angle) => angle > 0 && angle <= 360 && editFeature(f.id, { angle })} />}
+        {f.type === 'revolve' && (
+          <>
+            <div className="field">
+              <span>{t('props.revolveAxis')}</span>
+              <div className="chips" role="group">
+                {(['left', 'right', 'top', 'bottom'] as const).map((e) => (
+                  <button key={e} className={`chip ${(f.axisEdge ?? 'left') === e ? 'on' : ''}`} data-testid={`revolve-${e}`} onClick={() => editFeature(f.id, { axisEdge: e })}>{t(`revolve.edge.${e}`)}</button>
+                ))}
+              </div>
+            </div>
+            <LengthField testId="prop-axis-gap" label={t('props.revolveGap')} value={f.axisGap ?? 0} bind={{ featureId: f.id, key: 'axisGap' }} />
+          </>
+        )}
         <p className="field-note">{t(f.type === 'revolve' ? 'props.revolveNote' : f.type === 'sweep' ? 'props.sweepNote' : 'props.loftNote')}</p>
         <MaterialPicker featureId={f.id} value={f.material} />
         <div className="chips">
@@ -1167,6 +1181,32 @@ export function PropertiesPanel() {
         <LengthField testId="prop-offset" label={t('props.openingOffset')} value={f.offset} bind={{ featureId: f.id, key: 'offset' }} />
       </aside>
     );
+  if (f.type === 'split')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <div className="field">
+          <span>{t('props.splitAxis')}</span>
+          <div className="chips" role="group">
+            {(['y', 'x', 'z'] as const).map((a) => (
+              <button key={a} className={`chip ${f.axis === a ? 'on' : ''}`} data-testid={`split-${a}`} onClick={() => editFeature(f.id, { axis: a })}>{t(`split.axis.${a}`)}</button>
+            ))}
+          </div>
+        </div>
+        <LengthField testId="prop-split-offset" label={t('props.splitOffset')} value={f.offset} bind={{ featureId: f.id, key: 'offset' }} />
+        <div className="field">
+          <span>{t('props.splitKeep')}</span>
+          <div className="chips" role="group">
+            {(['below', 'above', 'both'] as const).map((k) => (
+              <button key={k} className={`chip ${f.keep === k ? 'on' : ''}`} data-testid={`keep-${k}`} onClick={() => editFeature(f.id, { keep: k })}>{t(`split.keep.${k}`)}</button>
+            ))}
+          </div>
+        </div>
+        {f.keep === 'both' && <LengthField testId="prop-split-gap" label={t('props.splitGap')} value={f.gap ?? 0} bind={{ featureId: f.id, key: 'gap' }} />}
+        <p className="muted small">{t('props.splitHint')}</p>
+      </aside>
+    );
   if (f.type === 'dome' || f.type === 'rib')
     return (
       <aside className="panel right floating" data-testid="properties">
@@ -1262,6 +1302,13 @@ export function PropertiesPanel() {
               ))}
             </div>
           </div>
+          {fillet.mode === 'round' && (
+            <label className="check">
+              <input type="checkbox" data-testid="prop-variable" checked={fillet.radius2 !== undefined} onChange={(e) => editFeature(fillet.id, { radius2: e.target.checked ? Math.round(fillet.radius * 2 * 1e5) / 1e5 : undefined })} />
+              {t('props.variable')}
+            </label>
+          )}
+          {fillet.mode === 'round' && fillet.radius2 !== undefined && <LengthField testId="prop-radius2" label={t('props.radius2')} value={fillet.radius2} bind={{ featureId: fillet.id, key: 'radius2' }} />}
           {fillet.edges === 'picked' && <EdgePicker filletId={fillet.id} count={fillet.points?.length ?? 0} />}
           <div className="field">
             <span>{t('props.mode')}</span>
@@ -1287,6 +1334,7 @@ export function PropertiesPanel() {
           <button className="chip" data-testid="make-mirror" onClick={() => addPattern('mirror')}><Icon.mirror /> {t('props.makeMirror')}</button>
           <button className="chip" data-testid="make-linear" onClick={() => addPattern('linear')}><Icon.pattern /> {t('props.makeLinear')}</button>
           <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
+          <button className="chip" data-testid="make-split" onClick={() => addSplit()}><Icon.split /> {t('cmd.split')}</button>
         </div>
       )}
       {isSketch(sketch) && !sketch.face && !pp && sketch.id === f.id && (
@@ -2085,8 +2133,10 @@ export function HistoryPanel() {
                                             ? `↑ ${fmt(f.height)}`
                                             : f.type === 'rib'
                                               ? fmt(f.thickness)
-                                              : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+                                              : f.type === 'split'
+                                                ? `${f.axis.toUpperCase()} ${fmt(f.offset)}`
+                                                : fmt(f.distance);
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <Fragment key={f.id}>
             {doc.rollback === fi && <RollbackBar listRef={listRef} />}

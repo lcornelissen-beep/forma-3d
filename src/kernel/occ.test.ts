@@ -499,3 +499,58 @@ describe('single picked edges', () => {
     expect(step).toContain('CLOSED_SHELL');
   }, 60000);
 });
+
+describe('Phase 11d: split, variable fillet, revolve axis', () => {
+  const build = (doc: FormaDocument) => {
+    const [spec] = allBodySpecs(doc);
+    return buildBody(replicad, spec);
+  };
+  const split = (axis: 'x' | 'y' | 'z', offset: number, keep: 'below' | 'above' | 'both', gap = 0) =>
+    plate([{ id: 's', type: 'split', name: 'S', target: 'p', axis, offset, keep, gap }]);
+
+  it('keeps the side below or above a horizontal plane, or both', () => {
+    expect(volume(build(split('y', 0.5, 'below')).mesh!)).toBeCloseTo(6, 3);
+    expect(volume(build(split('y', 0.5, 'above')).mesh!)).toBeCloseTo(18, 3);
+    const both = build(split('y', 0.5, 'both', 1)).mesh!;
+    expect(volume(both)).toBeCloseTo(24, 3);
+    let maxY = -Infinity;
+    for (let i = 1; i < both.positions.length; i += 3) maxY = Math.max(maxY, both.positions[i]);
+    expect(maxY).toBeCloseTo(3, 4);
+  });
+
+  it('splits across x and along the plan depth (z) on the right side', () => {
+    expect(volume(build(split('x', 3, 'above')).mesh!)).toBeCloseTo(6, 3);
+    expect(volume(build(split('z', 1, 'below')).mesh!)).toBeCloseTo(8, 3);
+    expect(volume(build(split('z', 1, 'above')).mesh!)).toBeCloseTo(16, 3);
+  });
+
+  it('reports a plane that misses the body', () => {
+    expect(build(split('y', 5, 'below')).errors).toEqual([{ featureId: 's', code: 'split-plane' }]);
+  });
+
+  it('variable fillet: volume lies between the two constant radii', () => {
+    const v = (radius: number, radius2?: number) =>
+      volume(build(plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius, ...(radius2 ? { radius2 } : {}), edges: 'vertical', mode: 'round' }])).mesh!);
+    const small = v(0.1);
+    const large = v(0.3);
+    const varied = v(0.1, 0.3);
+    expect(varied).toBeLessThan(small - 1e-4);
+    expect(varied).toBeGreaterThan(large + 1e-4);
+  });
+
+  it('revolves around any edge of the sketch, also at a distance', () => {
+    const rv = (axisEdge?: 'left' | 'right' | 'top' | 'bottom', axisGap?: number) => {
+      const d = emptyDocument();
+      d.features = [
+        { id: 'r', type: 'rect', name: 'R', x: 1, y: 0, w: 1, h: 2 },
+        { id: 'v', type: 'revolve', name: 'V', target: 'r', angle: 360, ...(axisEdge ? { axisEdge } : {}), ...(axisGap ? { axisGap } : {}) },
+      ];
+      return volume(build(d).mesh!);
+    };
+    expect(rv() / (Math.PI * 2)).toBeCloseTo(1, 2); // r 1, h 2
+    expect(rv('right') / (Math.PI * 2)).toBeCloseTo(1, 2);
+    expect(rv('top') / (Math.PI * 4)).toBeCloseTo(1, 2); // r 2, h 1
+    expect(rv('bottom') / (Math.PI * 4)).toBeCloseTo(1, 2);
+    expect(rv('left', 1) / (Math.PI * (4 - 1) * 2)).toBeCloseTo(1, 2); // ring from r 1 to 2, h 2
+  });
+});

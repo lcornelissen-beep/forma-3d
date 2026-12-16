@@ -40,6 +40,7 @@ export const Icon = {
   drawing: () => <Svg><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M14 15h7M14 15v5" /><rect x="6" y="7" width="5" height="4" /><path d="M6 14h5" strokeDasharray="1.5 1.5" /></Svg>,
   measure: () => <Svg><path d="M3 17L17 3l4 4L7 21z" /><path d="M7 13l2 2M10 10l2 2M13 7l2 2" /></Svg>,
   trim: () => <Svg><path d="M3 12h6M15 12h6" /><path d="M9 12h6" strokeDasharray="1.5 2" /><circle cx="7" cy="18" r="2.5" /><circle cx="17" cy="18" r="2.5" /><path d="M8.5 16L15 6M15.5 16L9 6" /></Svg>,
+  split: () => <Svg><path d="M4 9l6-3 6 3v4l-6 3-6-3z" /><path d="M8 17l6 3 6-3v-4" /><path d="M2 15l20-6" strokeDasharray="3 2" /></Svg>,
   section: () => <Svg><path d="M4 7l8-4 8 4v10l-8 4-8-4z" /><path d="M2 12h20" strokeDasharray="3 2" /></Svg>,
   roof: () => <Svg><path d="M2 12L12 4l10 8" /><path d="M5 10v10h14V10" /></Svg>,
   stair: () => <Svg><path d="M3 20h4v-4h4v-4h4V8h4V4h2" /><path d="M3 20h18" /></Svg>,
