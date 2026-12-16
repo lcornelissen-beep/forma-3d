@@ -39,6 +39,9 @@ import {
   pickMateFace,
   moveCage,
   startCage,
+  startPartMove,
+  movePart,
+  partOfInstance,
   openContextMenu,
   setPolylineCursor,
   startGrip,
@@ -240,6 +243,9 @@ export class Viewport {
   private hoverCage = -1;
   private cagePlane = new THREE.Plane();
   private cageGrab = new THREE.Vector3();
+  /** dragging an assembly part: level plane through the grabbed point */
+  private partPlane = new THREE.Plane();
+  private partGrab = new THREE.Vector3();
   /** world Y of the plane the drawing tools work on (0 = ground, or a top face) */
   private planeY = 0;
   /** drawing on a side face of a body instead of a horizontal plane */
@@ -514,7 +520,7 @@ export class Viewport {
     if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
-    if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage') this.controls.enabled = true;
+    if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage' && s.draft?.kind !== 'partMove') this.controls.enabled = true;
     this.planeShow.visible = s.workPlane !== 'auto' && this.isDrawingTool(s.tool) && s.tool !== 'stair' && !s.wallMode;
     if (this.planeShow.visible) {
       const face = s.workPlane === 'auto' ? null : workPlaneFace(s.workPlane, s.planeOffset, s.planeAngle);
@@ -928,6 +934,8 @@ export class Viewport {
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
       if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
+      // copies pick as the original body; `instance` tells which copy was grabbed (dragging)
+      if (solid.copyOf) for (const o of objs) o.traverse((c) => { if (c.userData.kind === 'solid') c.userData.instance = solid.id; });
       if (solid.place) {
         // assembly part moved/turned: the whole body moves, its shape stays
         const m = new THREE.Matrix4().fromArray(placementMatrix(solid.place));
@@ -1724,6 +1732,15 @@ export class Viewport {
       return;
     }
 
+    if (s.draft?.kind === 'partMove') {
+      const hit = new THREE.Vector3();
+      if (!this.raycaster.ray.intersectPlane(this.partPlane, hit)) return;
+      const step = this.snapStep();
+      const d = hit.sub(this.partGrab);
+      movePart([e.altKey ? d.x : snapTo(d.x, step), 0, e.altKey ? d.z : snapTo(d.z, step)]);
+      return;
+    }
+
     if (s.draft?.kind === 'cage') {
       // move in the plane facing the camera through the grabbed point
       const hit = new THREE.Vector3();
@@ -1835,6 +1852,20 @@ export class Viewport {
         this.renderer.domElement.setPointerCapture(e.pointerId);
         startGrip(grip.featureId, grip.index, grip.p);
         return;
+      }
+      // a selected assembly part (or one of its copies) is dragged level with the left mouse
+      if (s.pickFilter === 'body' && !e.shiftKey && !e.ctrlKey && !e.metaKey && s.doc.parts?.length) {
+        const h = this.raycaster.intersectObjects(this.model.children, false).find((x) => x.object.userData.kind === 'solid');
+        const ud = h?.object.userData as { id: string; instance?: string } | undefined;
+        const info = ud ? partOfInstance(s.doc, ud.instance ?? ud.id) : null;
+        if (h && ud && info && s.selection.includes(ud.id)) {
+          this.partPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), h.point);
+          this.partGrab.copy(h.point);
+          this.controls.enabled = false;
+          this.renderer.domElement.setPointerCapture(e.pointerId);
+          startPartMove(info.part.id, info.copy);
+          return;
+        }
       }
     }
 
@@ -2013,6 +2044,16 @@ export class Viewport {
       }
       this.downAt = null;
       return;
+    }
+    if (s.draft?.kind === 'partMove' && e.button === 0) {
+      this.controls.enabled = true;
+      const moved = this.downAt ? Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) : 99;
+      if (moved > 4) {
+        finishDraft();
+        this.downAt = null;
+        return;
+      }
+      cancelDraft(); // a plain click on the part: handled as a normal click below
     }
     if ((s.draft?.kind === 'grip' || s.draft?.kind === 'cage') && e.button === 0) {
       finishDraft();

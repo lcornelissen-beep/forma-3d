@@ -43,6 +43,8 @@ export type Draft =
   | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
   /** dragging a SubD cage point of a push/pull body: offset at the start + drag (x, height, plan y) */
   | { kind: 'cage'; featureId: string; vertex: number; start: [number, number, number]; delta: [number, number, number] }
+  /** dragging an assembly part (copy -1 = the part itself, else that copy) in a level plane: offset at the start + drag (x, height, plan y) */
+  | { kind: 'partMove'; partId: string; copy: number; start: [number, number, number]; delta: [number, number, number] }
   /**
    * Circle tool. `shape` polygon: regular polygon with a corner at `edge`; slot: straight slot from
    * `center` to `edge` (arc centres) with the given width.
@@ -184,6 +186,17 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
       if (draft.elevation !== undefined) o.elevation = draft.elevation || undefined;
       const name = o.type === 'rect' ? ctx.rectName : o.type === 'circle' ? ctx.circleName : ctx.polylineName;
       return { ...doc, features: [...doc.features, { ...o, id: ctx.newId(o.type), name } as SketchFeature] };
+    }
+    case 'partMove': {
+      const part = (doc.parts ?? []).find((p) => p.id === draft.partId);
+      if (!part) return null;
+      const move = [0, 1, 2].map((c) => Math.round((draft.start[c] + draft.delta[c]) * 1e6) / 1e6) as [number, number, number];
+      const parts = (doc.parts ?? []).map((p) => {
+        if (p.id !== part.id) return p;
+        if (draft.copy < 0) return { ...p, move };
+        return { ...p, copies: (p.copies ?? []).map((c, i) => (i === draft.copy ? { ...c, move } : c)) };
+      });
+      return { ...doc, parts };
     }
     case 'cage': {
       const f = findFeature(doc, draft.featureId);

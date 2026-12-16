@@ -281,7 +281,7 @@ export function HintBar() {
     defaults.circle = ['hint.plane', 'hint.circle.edge'];
     if (!getState().splineMode) defaults.line = ['hint.plane', 'hint.line.next'];
   }
-  const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : draft?.kind === 'cage' ? 'hint.cage' : defaults[tool][draft ? 1 : 0];
+  const fallback: MessageKey = tool === 'line' && segmentMode === 'arc' ? 'hint.line.arcMode' : draft?.kind === 'grip' ? 'hint.grip' : draft?.kind === 'cage' ? 'hint.cage' : draft?.kind === 'partMove' ? 'hint.partMove' : defaults[tool][draft ? 1 : 0];
   // tool-specific hints only while they apply; one-off warnings (e.g. base face) stay until the next action
   const transient = hint && hint !== 'hint.grip' && !Object.values(defaults).some(([a, b]) => a === hint || b === hint);
   const key: MessageKey = transient && !draft ? hint! : fallback;
@@ -348,6 +348,9 @@ export function MeasureBox() {
   } else if (draft.kind === 'cage') {
     label = 'measure.cage';
     live = fmt(Math.hypot(...draft.delta));
+  } else if (draft.kind === 'partMove') {
+    label = 'measure.partMove';
+    live = `${fmt(draft.delta[0])}; ${fmt(draft.delta[2])}`;
   } else live = fmt(draft.delta);
   return (
     <div className="measure floating" data-testid="measure-box">
@@ -1807,6 +1810,7 @@ function PartPlacement({ part, onClose }: { part: Part; onClose: () => void }) {
       ))}
       <MateList part={part} />
       <PartCopies part={part} />
+      <p className="muted small">{t('parts.dragTip')}</p>
       <div className="chips">
         <button className="chip" onClick={() => addPartCopy(part.id)} data-testid="part-copy-add">{t('parts.copy.add')}</button>
         <button className="chip" onClick={() => startMate(part.id)} data-testid="part-mate">{t('parts.mate')}</button>

@@ -498,7 +498,8 @@ export function previewDoc(s: AppState = state): FormaDocument {
 }
 
 export function cancelDraft() {
-  setState({ draft: null, snap: null });
+  const k = state.draft?.kind;
+  setState({ draft: null, snap: null, ...(k === 'grip' || k === 'cage' || k === 'partMove' ? { hint: null } : {}) });
 }
 
 /**
@@ -511,13 +512,13 @@ export function finishDraft(typed?: string): boolean {
   if (!draft) return false;
   const hasTyped = typed !== undefined && typed.trim() !== '';
   if (hasTyped) {
-    if (draft.kind === 'rect' || draft.kind === 'grip') {
+    if (draft.kind === 'rect' || draft.kind === 'grip' || draft.kind === 'partMove') {
       const dims = parseDims(typed!, state.displayUnit);
-      if (!dims || (draft.kind === 'rect' && dims.some((d) => d <= 0)) || (draft.kind === 'grip' && dims.length !== 2)) {
+      if (!dims || (draft.kind === 'rect' && dims.some((d) => d <= 0)) || (draft.kind !== 'rect' && dims.length !== 2)) {
         toast(t('props.invalid'), 'error');
         return false;
       }
-      draft = draft.kind === 'rect' ? rectWithTypedSize(draft, dims) : { ...draft, pos: { x: dims[0], y: dims[1] } };
+      draft = draft.kind === 'rect' ? rectWithTypedSize(draft, dims) : draft.kind === 'partMove' ? { ...draft, delta: [dims[0], 0, dims[1]] } : { ...draft, pos: { x: dims[0], y: dims[1] } };
     } else {
       const v = parseLength(typed!, state.displayUnit);
       if (v === null || (draft.kind !== 'pushpull' && draft.kind !== 'offset' && v <= 0)) {
@@ -536,7 +537,7 @@ export function finishDraft(typed?: string): boolean {
   } else if (draft.kind === 'polyline') {
     draft = { ...draft, cursor: null };
   }
-  if (draft.kind === 'cage' && Math.hypot(...draft.delta) < 1e-6) {
+  if ((draft.kind === 'cage' || draft.kind === 'partMove') && Math.hypot(...draft.delta) < 1e-6) {
     cancelDraft();
     return true;
   }
@@ -546,7 +547,7 @@ export function finishDraft(typed?: string): boolean {
   }
   const result = applyDraft(state.doc, draft, draftContext());
   if (!result) {
-    if (draft.kind === 'polyline' || draft.kind === 'grip' || draft.kind === 'cage') {
+    if (draft.kind === 'polyline' || draft.kind === 'grip' || draft.kind === 'cage' || draft.kind === 'partMove') {
       cancelDraft();
       return draft.kind === 'polyline';
     }
@@ -577,8 +578,9 @@ export function finishDraft(typed?: string): boolean {
     result.features[result.features.length - 1] = added;
   }
   if (added?.type === 'wall' && added.closed && (state.roomMode || state.roomAuto)) result.features.push(...roomSlabs(state.doc, added));
-  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' || draft.kind === 'cage' ? 'select' : draft.kind;
-  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null, ...(draft.kind === 'grip' || draft.kind === 'cage' ? { hint: null } : {}) });
+  const handle = draft.kind === 'grip' || draft.kind === 'cage' || draft.kind === 'partMove';
+  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : handle ? 'select' : (draft.kind as Tool);
+  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null, ...(handle ? { hint: null } : {}) });
   // a new closed shape: ask right away how high it should become
   if (added && isSketch(added) && (added.type !== 'polyline' || (added.closed && !added.smooth && !added.construction)) && (draft.kind === 'rect' || draft.kind === 'circle' || draft.kind === 'polyline' || draft.kind === 'offset'))
     openQuick({ kind: 'extrude', sketchId: added.id });
@@ -649,6 +651,31 @@ export function startCage(featureId: string, vertex: number) {
   if (f?.type !== 'pushpull' || !f.subd) return;
   const start = f.subd.moves?.[vertex] ?? [0, 0, 0];
   setState({ draft: { kind: 'cage', featureId, vertex, start: [...start], delta: [0, 0, 0] }, hint: 'hint.cage' });
+}
+
+/** Start dragging an assembly part (or one of its copies) with the mouse (select tool). */
+export function startPartMove(partId: string, copy: number) {
+  const part = (state.doc.parts ?? []).find((p) => p.id === partId);
+  if (!part) return;
+  const start = copy < 0 ? (part.move ?? [0, 0, 0]) : part.copies?.[copy]?.move;
+  if (!start) return;
+  setState({ draft: { kind: 'partMove', partId, copy, start: [...start], delta: [0, 0, 0] }, hint: 'hint.partMove' });
+}
+
+export function movePart(delta: [number, number, number]) {
+  const d = state.draft;
+  if (d?.kind === 'partMove') setState({ draft: { ...d, delta } });
+}
+
+/** The part (and copy, -1 = the part itself) a body or instance id (`<body>~<n>`) belongs to. */
+export function partOfInstance(doc: FormaDocument, id: string): { part: Part; copy: number } | null {
+  const m = /^(.*)~(\d+)$/.exec(id);
+  const body = m ? m[1] : id;
+  const part = (doc.parts ?? []).find((p) => p.bodies.includes(body));
+  if (!part) return null;
+  const copy = m ? Number(m[2]) - 1 : -1;
+  if (copy >= 0 && !part.copies?.[copy]) return null;
+  return { part, copy };
 }
 
 export function moveCage(delta: [number, number, number]) {

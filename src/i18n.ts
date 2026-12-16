@@ -1094,6 +1094,9 @@ const de = {
   'parts.copy.name': "{name} (Kopie {n})",
   'cmd.partCopy': "Bauteil-Kopie hinzufügen",
   'parts.copy.none': "Wählen Sie zuerst einen Körper, der zu einem Bauteil gehört.",
+  'hint.partMove': "Ziehen verschiebt das Bauteil waagerecht · Maße eintippen (z. B. 50;0) · Alt: ohne Raster · Esc: abbrechen",
+  'measure.partMove': "Verschieben X; Y",
+  'parts.dragTip': "Tipp: Ein ausgewähltes Bauteil oder eine Kopie können Sie im Modell direkt mit der linken Maustaste ziehen.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2192,6 +2195,9 @@ const en: Record<MessageKey, string> = {
   'parts.copy.name': "{name} (copy {n})",
   'cmd.partCopy': "Add part copy",
   'parts.copy.none': "First select a body that belongs to a part.",
+  'hint.partMove': "Dragging moves the part level · type sizes (e.g. 50;0) · Alt: no grid · Esc: cancel",
+  'measure.partMove': "Move X; Y",
+  'parts.dragTip': "Tip: drag a selected part or a copy directly in the model with the left mouse button.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
