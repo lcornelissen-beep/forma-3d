@@ -1025,6 +1025,15 @@ const de = {
   'fix.twist': "Ohne Verdrehung bauen",
   'help.sweepTwist.title': "Sweep verdrehen und verjüngen",
   'help.sweepTwist.body': "Wähle einen Sweep im Verlauf. „Verdrehung“ dreht das Profil vom Anfang bis zum Ende des Pfads um so viele Grad (z. B. 360 für eine gedrehte Säule), „Größe am Ende“ verkleinert oder vergrößert es gleichmäßig (z. B. 50 % für ein spitz zulaufendes Horn). Das geht bei offenen Pfaden.",
+  'feature.moveface': "Fläche verschoben",
+  'sub.moveFace': "Fläche verschieben",
+  'toast.moveface.pick': "Wähle mit der Auswahl „Fläche“ eine ebene Fläche eines Körpers.",
+  'props.faceDistance': "Verschieben um",
+  'props.faceDistanceHint': "Positiv schiebt die Fläche nach außen (mehr Material), negativ nach innen. Geht bei jeder ebenen Fläche, auch nach Bohrungen, Verrundungen oder importierten Teilen.",
+  'error.face-move': "Die Fläche wurde nicht mehr gefunden. Der Körper hat sich davor geändert.",
+  'cmd.moveFace': "Fläche verschieben",
+  'help.moveFace.title': "Fläche verschieben",
+  'help.moveFace.body': "Stelle die Auswahl auf „Fläche“, klicke eine ebene Fläche eines Körpers an und wähle „Fläche verschieben“. In den Eigenschaften gibst du an, wie weit: positiv nach außen, negativ nach innen. Das funktioniert auch an importierten STEP-Teilen.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2054,6 +2063,15 @@ const en: Record<MessageKey, string> = {
   'fix.twist': "Build without twist",
   'help.sweepTwist.title': "Twist and taper a sweep",
   'help.sweepTwist.body': "Select a sweep in the history. “Twist” turns the profile by that many degrees from the start to the end of the path (e.g. 360 for a twisted column), “Size at the end” shrinks or grows it evenly (e.g. 50 % for a tapering horn). This works on open paths.",
+  'feature.moveface': "Moved face",
+  'sub.moveFace': "Move face",
+  'toast.moveface.pick': "With pick mode “Face”, select a flat face of a body.",
+  'props.faceDistance': "Move by",
+  'props.faceDistanceHint': "Positive moves the face outwards (more material), negative inwards. Works on any flat face, also after holes, fillets or on imported parts.",
+  'error.face-move': "The face can no longer be found. The body changed before this step.",
+  'cmd.moveFace': "Move face",
+  'help.moveFace.title': "Move face",
+  'help.moveFace.body': "Set pick mode to “Face”, click a flat face of a body and choose “Move face”. In Properties you set how far: positive outwards, negative inwards. This also works on imported STEP parts.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

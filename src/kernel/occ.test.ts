@@ -586,3 +586,20 @@ describe('Phase 11f: sweep with twist and taper', () => {
     expect(rebuild(sweepDoc(90, undefined, true)).errors).toEqual([{ featureId: 'sw', code: 'sweep-twist' }]);
   });
 });
+
+describe('Phase 11g: move a flat face', () => {
+  const mv = (point: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }, distance: number) => {
+    const [spec] = allBodySpecs(plate([{ id: 'm', type: 'moveface', name: 'M', target: 'p', point, normal, distance }]));
+    return buildBody(replicad, spec);
+  };
+  it('outwards adds material, inwards removes it, on the top and on a side', () => {
+    expect(volume(mv({ x: 2, y: 2, z: 1.5 }, { x: 0, y: 1, z: 0 }, 1).mesh!)).toBeCloseTo(36, 3);
+    expect(volume(mv({ x: 2, y: 2, z: 1.5 }, { x: 0, y: 1, z: 0 }, -0.5).mesh!)).toBeCloseTo(18, 3);
+    expect(volume(mv({ x: 4, y: 1, z: 1.5 }, { x: 1, y: 0, z: 0 }, 1).mesh!)).toBeCloseTo(30, 3);
+    // the front face (plan y = 3 → world z = 3)
+    expect(volume(mv({ x: 2, y: 1, z: 3 }, { x: 0, y: 0, z: 1 }, 1).mesh!)).toBeCloseTo(32, 3);
+  });
+  it('a face that is not there any more is reported', () => {
+    expect(mv({ x: 2, y: 5, z: 1.5 }, { x: 0, y: 1, z: 0 }, 1).errors).toEqual([{ featureId: 'm', code: 'face-move' }]);
+  });
+});

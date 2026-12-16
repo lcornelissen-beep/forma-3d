@@ -11,7 +11,7 @@ import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
@@ -929,6 +929,7 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
           <>
             <button className="chip" data-testid="sub-draw" onClick={() => runCommand('tool.rect')}>{t('sub.drawOn')}</button>
             <button className="chip" data-testid="sub-pushpull" onClick={() => runCommand('tool.pushpull')}>{t('sub.pushpull')}</button>
+            {el.normal && <button className="chip" data-testid="sub-moveface" onClick={() => moveFacePicked()}><Icon.pushpull /> {t('sub.moveFace')}</button>}
             {el.normal && <button className="chip" data-testid="sub-split" onClick={() => addSplit()}><Icon.split /> {t('sub.split')}</button>}
           </>
         )}
@@ -1207,6 +1208,15 @@ export function PropertiesPanel() {
         <LengthField testId="prop-height" label={t('props.openingHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
         <LengthField testId="prop-sill" label={t('props.sill')} value={f.sill} bind={{ featureId: f.id, key: 'sill' }} />
         <LengthField testId="prop-offset" label={t('props.openingOffset')} value={f.offset} bind={{ featureId: f.id, key: 'offset' }} />
+      </aside>
+    );
+  if (f.type === 'moveface')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-face-distance" label={t('props.faceDistance')} value={f.distance} bind={{ featureId: f.id, key: 'distance' }} />
+        <p className="muted small">{t('props.faceDistanceHint')}</p>
       </aside>
     );
   if (f.type === 'split')
@@ -2163,8 +2173,10 @@ export function HistoryPanel() {
                                               ? fmt(f.thickness)
                                               : f.type === 'split'
                                                 ? `${f.axis.toUpperCase()} ${fmt(f.offset)}`
+                                                : f.type === 'moveface'
+                                                  ? `${f.distance > 0 ? '+' : ''}${fmt(f.distance)}`
                                                 : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, moveface: Icon.pushpull, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <Fragment key={f.id}>
             {doc.rollback === fi && <RollbackBar listRef={listRef} />}

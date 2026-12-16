@@ -769,7 +769,7 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome' || f.type === 'split') return bodyIdOf(doc, f.target);
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome' || f.type === 'split' || f.type === 'moveface') return bodyIdOf(doc, f.target);
   if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
     const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
@@ -934,6 +934,41 @@ export function addSplit(): boolean {
     offset,
     keep: 'both',
     gap: face ? 0 : niceRound(height * 0.25),
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  return true;
+}
+
+/** Moves the picked flat face along its normal (outwards first); the amount is edited in Properties. */
+export function moveFacePicked(): boolean {
+  const face = state.subSel.length === 1 && state.subSel[0].kind === 'face' ? state.subSel[0] : undefined;
+  const n = face?.normal;
+  const tris = face?.tris;
+  if (!face || !n || !tris || tris.length < 9) {
+    toast(t('toast.moveface.pick'), 'error');
+    return false;
+  }
+  const target = bodyIdOf(state.doc, face.body) ?? face.body;
+  // a point surely on the face: centre of its largest triangle
+  let best = 0;
+  let point = { x: tris[0], y: tris[1], z: tris[2] };
+  for (let i = 0; i + 8 < tris.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris.slice(i, i + 9);
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    if (area > best) {
+      best = area;
+      point = { x: (ax + bx + cx) / 3, y: (ay + by + cy) / 3, z: (az + bz + cz) / 3 };
+    }
+  }
+  const f: Feature = {
+    id: newId('moveface'),
+    type: 'moveface',
+    name: nextName(state.doc, 'moveface', t('feature.moveface')),
+    target,
+    point,
+    normal: { x: n[0], y: n[1], z: n[2] },
+    distance: sizeFor(target, 0.2, 0.01),
   };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;

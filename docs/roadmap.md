@@ -30,7 +30,7 @@
 | 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 | 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
-| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung, Ein-Klick-Lösungen für fehlerhafte Schritte, Sweep mit Verdrehung und Verjüngung | 🔨 läuft (11a–f fertig) |
+| 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung, Ein-Klick-Lösungen für fehlerhafte Schritte, Sweep mit Verdrehung und Verjüngung, ebene Flächen direkt verschieben (auch an importierten Teilen) | 🔨 läuft (11a–g fertig) |
 
 ## Nächste konkrete Schritte
 
@@ -247,3 +247,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 
 - `SweepFeature.twist` (Grad) und `scale` (Endgröße, 1 = gleich), nur offene Pfade (sonst `sweep-twist`, Ein-Klick-Lösung setzt beides zurück).
 - OCC `twistedSweep()`: 6–36 Querschnitte entlang des Pfad-Wires (`pointAt`/`tangentAt`, Ebene mit Normale = Richtung, lokales y = oben), jeder gedreht/skaliert, dann glatter Loft (`ruled: false`).
+
+## Technik Phase 11g (Fläche verschieben)
+
+- `MoveFaceFeature` (Punkt + Normale in Weltkoordinaten, Abstand): OCC sucht die Fläche mit `FaceFinder.withinDistance(1e-4).parallelTo(plane)`, extrudiert sie (`basicFaceExtrusion`) und vereint (außen) oder zieht ab (innen). Läuft nach Bohrungen und Einzelkanten, vor Mustern. Fläche weg → `face-move`.
+- Punkt = Schwerpunkt des größten Dreiecks der gewählten Fläche (liegt sicher auf ihr). Fläche löschen fehlt noch (Defeaturing ist im OCC-Build nicht gebunden).

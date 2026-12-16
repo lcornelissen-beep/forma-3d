@@ -373,7 +373,23 @@ export interface SplitFeature {
   params?: Record<string, ParamExpr>;
 }
 
-export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature | SplitFeature;
+/** Moves one flat face of a body along its normal (direct editing): outwards adds material, inwards removes it. */
+export interface MoveFaceFeature {
+  id: string;
+  type: 'moveface';
+  name: string;
+  /** push/pull id of the body */
+  target: string;
+  /** a point on the face (world: x, y up, z = plan y) */
+  point: { x: number; y: number; z: number };
+  /** outward face normal (unit, world) */
+  normal: { x: number; y: number; z: number };
+  /** along the normal (m); negative = inwards */
+  distance: number;
+  params?: Record<string, ParamExpr>;
+}
+
+export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature | SplitFeature | MoveFaceFeature;
 
 /** Standard holes (hole wizard): drilled into a body at a point, along the inward face normal. */
 export type HoleKind = 'simple' | 'countersink' | 'counterbore' | 'thread';

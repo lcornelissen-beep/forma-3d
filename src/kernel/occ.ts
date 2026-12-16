@@ -22,7 +22,7 @@ export interface MeshData {
 
 export interface KernelError {
   featureId: string;
-  code: 'fillet-radius' | 'shell-thickness' | 'split-plane' | 'kernel';
+  code: 'fillet-radius' | 'shell-thickness' | 'split-plane' | 'face-move' | 'kernel';
 }
 
 export interface BodyResult {
@@ -356,6 +356,13 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: f.id, code: 'fillet-radius' });
     }
   }
+  for (const m of spec.moveFaces ?? []) {
+    try {
+      shape = movedFace(r, shape, m);
+    } catch {
+      errors.push({ featureId: m.id, code: 'face-move' });
+    }
+  }
   for (const p of spec.patterns) {
     try {
       shape = applyPattern(shape, p);
@@ -371,6 +378,24 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
     }
   }
   return { shape, errors };
+}
+
+/**
+ * Move a flat face along its normal: the face is extruded outwards and fused, or inwards and cut away.
+ * The face is found again by a point on it and its normal (world → OCC: x, −z, y).
+ */
+function movedFace(r: R, shape: Shape, m: NonNullable<BodySpec['moveFaces']>[number]): Shape {
+  const p: [number, number, number] = [m.point.x, -m.point.z, m.point.y];
+  const n: [number, number, number] = [m.normal.x, -m.normal.z, m.normal.y];
+  const len = Math.hypot(...n) || 1;
+  const u: [number, number, number] = [n[0] / len, n[1] / len, n[2] / len];
+  const helper: [number, number, number] = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const xDir: [number, number, number] = [helper[1] * u[2] - helper[2] * u[1], helper[2] * u[0] - helper[0] * u[2], helper[0] * u[1] - helper[1] * u[0]];
+  const plane = new r.Plane(p, xDir, u);
+  const faces = new r.FaceFinder().withinDistance(1e-4, p).parallelTo(plane).find(shape) as Replicad.Face[];
+  if (!faces.length) throw new Error('face not found');
+  const tool = r.basicFaceExtrusion(faces[0], new r.Vector([u[0] * m.distance, u[1] * m.distance, u[2] * m.distance]));
+  return (m.distance > 0 ? shape.fuse(tool) : shape.cut(tool)) as Shape;
 }
 
 /**
