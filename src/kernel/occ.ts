@@ -53,8 +53,25 @@ function drawing(r: R, p: ProfileSpec) {
   return pen.close();
 }
 
-function prism(r: R, p: ProfileSpec, y0: number, y1: number): Shape {
-  return drawing(r, p).sketchOnPlane('XY', y0).extrude(y1 - y0) as Shape;
+function prism(r: R, p: ProfileSpec, y0: number, y1: number, opts: { draft?: { angle: number; from: number }; thin?: number } = {}): Shape {
+  const d = drawing(r, p);
+  if (opts.thin) {
+    // thin feature: the outline minus the outline moved inwards by the wall thickness
+    const ring = d.cut(d.offset(-opts.thin));
+    return ring.sketchOnPlane('XY', y0).extrude(y1 - y0) as Shape;
+  }
+  if (opts.draft) {
+    // draft: the far end is the outline moved inwards by tan(angle) · height; both ends lofted with straight walls
+    const { angle, from } = opts.draft;
+    const atBottom = Math.abs(from - y0) <= Math.abs(from - y1);
+    const far = atBottom ? y1 : y0;
+    const inset = Math.tan((angle * Math.PI) / 180) * Math.abs(far - from);
+    const small = d.offset(-inset);
+    const a = (atBottom ? d : small).sketchOnPlane('XY', y0);
+    const b = (atBottom ? small : d).sketchOnPlane('XY', y1);
+    return (a as unknown as { loftWith(o: unknown, c?: unknown): Shape }).loftWith(b, { ruled: true });
+  }
+  return d.sketchOnPlane('XY', y0).extrude(y1 - y0) as Shape;
 }
 
 /** Vertical profile (u, height) swept along w = (−u.y, u.x) in plan. OCC: plan (x, y) → (x, −y, height). */
@@ -223,7 +240,7 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
         ? lofted(r, spec.loft)
         : spec.sweep
           ? swept(r, spec.sweep)
-          : prism(r, spec.profile, spec.y0, spec.y1);
+          : prism(r, spec.profile, spec.y0, spec.y1, { draft: spec.draft, thin: spec.thin });
   // Fillets on the base body first: more robust than after the booleans
   for (const f of spec.fillets) {
     if (f.edges === 'picked') continue; // single edges: after cuts and booleans, see below

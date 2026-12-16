@@ -623,6 +623,26 @@ function SubdField({ pp, kernel }: { pp: PushPullFeature; kernel: boolean }) {
   );
 }
 
+/** Extrude options like in SolidWorks: mid plane, draft angle, thin feature. */
+function ExtrudeOptions({ pp }: { pp: PushPullFeature }) {
+  const t = useT();
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={!!pp.midplane} onChange={(e) => editFeature(pp.id, { midplane: e.target.checked || undefined })} data-testid="prop-midplane" />
+        {t('props.midplane')}
+      </label>
+      <CountField
+        label={t('props.draft')}
+        testId="prop-draft"
+        value={pp.draft ?? 0}
+        onCommit={(v) => (Math.abs(v) < 89 ? editFeature(pp.id, { draft: v || undefined }) : toast(t('props.draftRange'), 'error'))}
+      />
+      <LengthField testId="prop-thin" label={t('props.thin')} value={pp.thin ?? 0} onCommit={(v) => editFeature(pp.id, { thin: v > 0 ? v : undefined })} />
+    </>
+  );
+}
+
 function CountField({ value, onCommit, label, testId }: { value: number; onCommit: (v: number) => void; label?: string; testId?: string }) {
   const t = useT();
   const [v, setV] = useState(String(value));
@@ -1092,6 +1112,7 @@ export function PropertiesPanel() {
       {pp && (
         <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
       )}
+      {isBody && !fillet && pp && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
       {isBody && !fillet && <MaterialPicker featureId={pp.id} value={pp.material} />}
       {isBody && !fillet && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
       {isBody && !fillet && (

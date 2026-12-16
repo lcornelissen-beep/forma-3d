@@ -36,6 +36,10 @@ export interface BodySpec {
   loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number };
   y0: number;
   y1: number;
+  /** plan prism only: draft angle (degrees) measured from the sketch at height `from` */
+  draft?: { angle: number; from: number };
+  /** plan prism only: thin wall of this thickness inside the outline */
+  thin?: number;
   cuts: CutSpec[];
   fillets: FilletSpec[];
   shells: { id: string; thickness: number }[];
@@ -105,6 +109,8 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     ...(solid.loft ? { loft: { a: loftProfile(doc, solid.profileId, solid.loft.a), ea: solid.loft.ea, b: { kind: 'poly' as const, ...solid.loft.b }, eb: solid.loft.eb } } : {}),
     y0: solid.y0,
     y1: solid.y1,
+    ...(solid.draft ? { draft: solid.draft } : {}),
+    ...(solid.thin ? { thin: solid.thin } : {}),
     cuts,
     fillets: solid.fillets.map((f) => ({ id: f.id, radius: f.radius, edges: f.edges, mode: f.mode, ...(f.edges === 'picked' ? { points: f.points ?? [] } : {}) })),
     shells: solid.shells.map((s) => ({ id: s.id, thickness: s.thickness })),

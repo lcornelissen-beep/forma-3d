@@ -43,6 +43,12 @@ export interface PushPullFeature {
   material?: string;
   /** subdivision surface: smooth the body (Catmull-Clark), levels 1–4 */
   subd?: { levels: number; crease: boolean; rings?: number; moves?: CageMoves };
+  /** mid plane: the body grows half the distance to each side of the sketch */
+  midplane?: boolean;
+  /** draft angle in degrees: side walls lean inwards away from the sketch (moulded/cast parts) */
+  draft?: number;
+  /** thin feature: only a wall of this thickness along the outline, inwards (m) */
+  thin?: number;
 }
 
 /**

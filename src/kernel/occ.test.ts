@@ -88,6 +88,28 @@ describe('CAD kernel (OpenCascade)', () => {
     expect(Math.max(...zs)).toBeCloseTo(0.5 * s2, 4);
   });
 
+  it('extrude options: mid plane, draft angle, thin wall', () => {
+    const base = (pp: Record<string, unknown>): FormaDocument => ({ ...emptyDocument(), features: [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 2, h: 2, elevation: 1 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 1, ...pp },
+    ] });
+    // mid plane: 1 m thick, centred on the sketch at height 1
+    const mid = buildBody(replicad, allBodySpecs(base({ midplane: true }))[0]);
+    const ys = Array.from(mid.mesh!.positions).filter((_, i) => i % 3 === 1);
+    expect(Math.min(...ys)).toBeCloseTo(0.5, 4);
+    expect(Math.max(...ys)).toBeCloseTo(1.5, 4);
+    expect(volume(mid.mesh!)).toBeCloseTo(4, 3);
+    // draft 45°: a frustum from 2×2 to 0×0 would be a pyramid; with height 0.5 the top is 1×1
+    const dr = buildBody(replicad, allBodySpecs(base({ distance: 0.5, draft: 45 }))[0]);
+    expect(dr.errors).toEqual([]);
+    // frustum volume h/3 · (A1 + A2 + √(A1·A2)) = 0.5/3 · (4 + 1 + 2)
+    expect(volume(dr.mesh!)).toBeCloseTo((0.5 / 3) * 7, 3);
+    // thin wall 0.1 m: 2×2 minus 1.8×1.8, 1 m high
+    const th = buildBody(replicad, allBodySpecs(base({ thin: 0.1 }))[0]);
+    expect(th.errors).toEqual([]);
+    expect(volume(th.mesh!)).toBeCloseTo(4 - 3.24, 3);
+  });
+
   it('builds a plain box with the right volume and orientation', () => {
     const [spec] = allBodySpecs(plate());
     const res = buildBody(replicad, spec);

@@ -885,6 +885,12 @@ const de = {
   'plane.angle.title': "Referenzebene: Neigung der Skizzenebene (−90° bis 90°)",
   'help.refPlanes.title': "Referenzebenen und Skizzen auf schrägen Flächen",
   'help.refPlanes.body': "Wähle beim Zeichnen oben eine Hauptebene (Oben, Vorne, Rechts). Mit „Abstand“ verschiebst du sie parallel, mit „Winkel“ neigst du sie, wie eine Ebene im Abstand oder im Winkel in SolidWorks. Mit „Automatisch“ zeichnest du direkt auf jede ebene Fläche, auch auf schräge (z. B. Dach oder Fase). Skizzen auf Flächen lassen sich senkrecht zur Fläche herausziehen; nach innen geschoben schneiden sie eine Tasche.",
+  'props.midplane': "Mittelebene",
+  'props.draft': "Formschräge °",
+  'props.draftRange': "Die Formschräge muss zwischen −89° und 89° liegen.",
+  'props.thin': "Dünnwandig",
+  'help.extrudeOptions.title': "Austragen: Mittelebene, Formschräge, dünnwandig",
+  'help.extrudeOptions.body': "Wähle einen herausgezogenen Körper. Rechts unter dem Abstand findest du: „Mittelebene“ lässt den Körper zu beiden Seiten der Skizze wachsen. „Formschräge“ neigt die Seitenwände um den Winkel nach innen, wie bei Guss- und Spritzgussteilen. „Dünnwandig“ macht aus der Fläche nur eine Wand der angegebenen Stärke entlang des Umrisses, zum Beispiel für Gehäuse oder Rohre.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1774,6 +1780,12 @@ const en: Record<MessageKey, string> = {
   'plane.angle.title': "Reference plane: tilt of the sketch plane (−90° to 90°)",
   'help.refPlanes.title': "Reference planes and sketches on sloped faces",
   'help.refPlanes.body': "While drawing, pick a main plane at the top (Top, Front, Right). “Offset” moves it parallel, “Angle” tilts it, like an offset or angled plane in SolidWorks. With “Automatic” you draw straight onto any planar face, sloped ones too (e.g. a roof or a chamfer). Sketches on faces pull out square to the face; pushed in, they cut a pocket.",
+  'props.midplane': "Mid plane",
+  'props.draft': "Draft °",
+  'props.draftRange': "The draft angle must be between −89° and 89°.",
+  'props.thin': "Thin wall",
+  'help.extrudeOptions.title': "Extrude: mid plane, draft, thin feature",
+  'help.extrudeOptions.body': "Select a pulled body. Below the distance on the right you find: “Mid plane” grows the body to both sides of the sketch. “Draft angle” leans the side walls inwards by the angle, as for cast and moulded parts. “Thin feature” keeps only a wall of the given thickness along the outline, e.g. for housings or tubes.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

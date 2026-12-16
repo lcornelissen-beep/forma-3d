@@ -48,6 +48,10 @@ export interface SolidShape {
   y1: number;
   /** pockets/holes cut into this body (CAD kernel) */
   cuts: CutShape[];
+  /** draft angle (degrees) from the sketch plane at `draftFrom` height */
+  draft?: { angle: number; from: number };
+  /** thin feature: wall thickness along the outline */
+  thin?: number;
   fillets: FilletFeature[];
   shells: ShellFeature[];
   patterns: PatternFeature[];
@@ -528,9 +532,11 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       material: f.material,
       outline: target.shape.points,
       box: sk.type === 'rect' && !sk.cornerRadius ? { x: sk.x, z: sk.y, w: sk.w, d: sk.h } : undefined,
-      y0: elevationOf(sk) + Math.min(0, f.distance),
-      y1: elevationOf(sk) + Math.max(0, f.distance),
+      y0: f.midplane ? elevationOf(sk) - Math.abs(f.distance) / 2 : elevationOf(sk) + Math.min(0, f.distance),
+      y1: f.midplane ? elevationOf(sk) + Math.abs(f.distance) / 2 : elevationOf(sk) + Math.max(0, f.distance),
       subd: f.subd && f.subd.levels > 0 ? f.subd : undefined,
+      ...(f.thin && f.thin > 0 && target.shape.closed ? { thin: f.thin } : {}),
+      ...(f.draft && Math.abs(f.draft) > 1e-6 && !(f.thin && f.thin > 0) ? { draft: { angle: f.draft, from: elevationOf(sk) } } : {}),
     };
     res.solids.push(solid);
     bodies.set(solid.id, solid);
@@ -583,5 +589,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.imported || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.imported || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }
