@@ -667,6 +667,11 @@ const de = {
   'parts.move': 'Verschieben {a}',
   'parts.turn': 'Drehen um {a} (°)',
   'parts.placeReset': 'Lage zurücksetzen',
+  'cmd.archSheet': 'Ansichten & Schnitt (Bauplan)',
+  'drawing.archTitle': 'Ansichten und Schnitt',
+  'help.archSheet': 'Ansichten und Schnitt als Plan',
+  'help.archSheetText': 'Der Knopf „A-A“ im Bereich Geschosse (oder der Befehl „Ansichten & Schnitt“) zeichnet ein A3-Blatt mit den vier Ansichten Süd, Ost, Nord und West, dem Schnitt A-A und einem kleinen Lageplan mit Schnittführung und Nordpfeil. Höhenkoten (±0,00 und die Geschosshöhen) stehen links neben jeder Ansicht. Der Schnitt folgt der Schnittebene, wenn eine senkrechte gesetzt ist, sonst liegt er in der Mitte des Gebäudes. Das Blatt lässt sich als SVG speichern oder drucken (auch als PDF).',
+  'drawing.archNote': 'Ansichten von allen vier Himmelsrichtungen, Schnitt A-A mit dicken Schnittkanten, Höhenkoten in m und Lageplan mit Schnittführung. Berechnet vom CAD-Kern exakt aus dem Modell.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1338,6 +1343,11 @@ const en: Record<MessageKey, string> = {
   'parts.move': 'Move {a}',
   'parts.turn': 'Turn about {a} (°)',
   'parts.placeReset': 'Reset placement',
+  'cmd.archSheet': 'Elevations & section (building plan)',
+  'drawing.archTitle': 'Elevations and section',
+  'help.archSheet': 'Elevations and section as a plan',
+  'help.archSheetText': 'The “A-A” button in the storeys section (or the command “Elevations & section”) draws an A3 sheet with the south, east, north and west elevations, section A-A and a small key plan with the section line and a north arrow. Level marks (±0.00 and the storey levels) stand to the left of every elevation. The section follows the section plane when a vertical one is set, otherwise it runs through the middle of the building. Save the sheet as SVG or print it (also as PDF).',
+  'drawing.archNote': 'Elevations from all four directions, section A-A with heavy cut lines, levels in m and a key plan with the section line. Computed exactly from the model by the CAD kernel.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

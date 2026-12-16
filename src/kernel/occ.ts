@@ -287,7 +287,13 @@ export async function exportBodies(r: R, specs: BodySpec[], format: 'step' | 'st
   return blob.arrayBuffer();
 }
 
-export type DrawingViewName = 'front' | 'top' | 'left' | 'iso';
+export type DrawingViewName = 'front' | 'top' | 'left' | 'iso' | 'back' | 'right' | 'section';
+
+/** Vertical section plane for architectural sheets: x = pos (seen from the east) or plan y = pos (seen from the south); in meters. */
+export interface SectionCut {
+  axis: 'x' | 'z';
+  pos: number;
+}
 
 export interface ProjectedView {
   view: DrawingViewName;
@@ -296,6 +302,8 @@ export interface ProjectedView {
   hidden: string[];
   /** [minX, minY, maxX, maxY] of the visible lines in SVG coordinates (mm) */
   box: [number, number, number, number];
+  /** section only: outlines of the cut faces (drawn as thick lines) */
+  cut?: string[];
 }
 
 /**
@@ -303,17 +311,39 @@ export interface ProjectedView {
  * DIN/ISO first-angle views of FORMA models (front = seen from the south, top = from above,
  * left = seen from the west, so north is on the left of it).
  */
-const PROJECTION: Record<Exclude<DrawingViewName, 'iso'>, string> = { front: 'front', top: 'bottom', left: 'right' };
+const PROJECTION: Record<Exclude<DrawingViewName, 'iso' | 'section'>, string> = { front: 'front', top: 'bottom', left: 'right', back: 'back', right: 'left' };
 
 /** Hidden-line projections of all bodies (OpenCascade HLR) for technical drawings. */
-export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] = ['front', 'top', 'left', 'iso']): ProjectedView[] {
+export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] = ['front', 'top', 'left', 'iso'], cut?: SectionCut): ProjectedView[] {
   const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);
   if (!shapes.length) return [];
   const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
   const flat = (p: string[] | string[][]) => (p as (string | string[])[]).flat();
   return views.map((view) => {
-    const cam = view === 'iso' ? new r.ProjectionCamera([1e6, -1e6, 1e6], [-1, 1, -1], [1, 1, 0]).lookAt(compound as never) : PROJECTION[view];
-    const { visible, hidden } = r.drawProjection(compound as never, cam as never);
+    let target = compound;
+    let projection: string | object;
+    let cutLines: string[] | undefined;
+    if (view === 'section') {
+      // keep what lies behind the plane for a viewer in front of it (south of it / east of it)
+      const c = cut ?? { axis: 'z', pos: 0 };
+      const [lo, hi] = compound.boundingBox.bounds;
+      const a = lo.map((v) => v - 1000) as [number, number, number];
+      const b = hi.map((v) => v + 1000) as [number, number, number];
+      const p = c.pos * 1000;
+      const keep = c.axis === 'z' ? r.makeBox([a[0], -p, a[2]], b) : r.makeBox(a, [p, b[1], b[2]]);
+      target = (compound as unknown as { intersect(o: unknown): Shape }).intersect(keep);
+      projection = c.axis === 'z' ? 'front' : 'left';
+      const slab = c.axis === 'z' ? r.makeBox([a[0], -p, a[2]], [b[0], -p + 1, b[2]]) : r.makeBox([p - 1, a[1], a[2]], [p, b[1], b[2]]);
+      try {
+        const faces = (compound as unknown as { intersect(o: unknown): Shape }).intersect(slab);
+        cutLines = flat(r.drawProjection(faces as never, projection as never).visible.toSVGPaths());
+      } catch {
+        cutLines = [];
+      }
+    } else {
+      projection = view === 'iso' ? new r.ProjectionCamera([1e6, -1e6, 1e6], [-1, 1, -1], [1, 1, 0]).lookAt(compound as never) : PROJECTION[view];
+    }
+    const { visible, hidden } = r.drawProjection(target as never, projection as never);
     let box: [number, number, number, number] = [0, 0, 0, 0];
     try {
       const b = visible.boundingBox.bounds;
@@ -322,7 +352,7 @@ export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] 
       /* empty drawing */
     }
     const vis = flat(visible.toSVGPaths());
-    return { view, visible: vis, hidden: view === 'iso' ? [] : hiddenOnly(flat(hidden.toSVGPaths()), vis), box };
+    return { view, visible: vis, hidden: view === 'iso' || view === 'section' ? [] : hiddenOnly(flat(hidden.toSVGPaths()), vis), box, ...(cutLines ? { cut: cutLines } : {}) };
   });
 }
 

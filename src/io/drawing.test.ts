@@ -47,6 +47,30 @@ describe('technical drawing', () => {
     expect(Math.max(...xs)).toBeLessThan(120);
   });
 
+  it('projects back and right elevations and vertical sections from the right side', () => {
+    const rel = (v: { box: number[]; visible: string[]; hidden: string[] }, which: 'visible' | 'hidden') =>
+      v[which].flatMap((d) => [...d.matchAll(/[ML] (-?[\d.]+)/g)].map((m) => Number(m[1]) - v.box[0]));
+    const specs = allBodySpecs(part());
+    const [back, right] = projectBodies(replicad as never, specs, ['back', 'right']);
+    // from the north, west (hole at x 70–130) is on the right
+    expect(Math.min(...rel(back, 'hidden'))).toBeGreaterThan(260);
+    expect(Math.max(...rel(back, 'hidden'))).toBeLessThan(340);
+    // from the east, north (hole at plan y 50–110) is on the right
+    expect(Math.min(...rel(right, 'hidden'))).toBeGreaterThan(180);
+    expect(Math.max(...rel(right, 'hidden'))).toBeLessThan(260);
+    // section through the hole centre, seen from the south: the cut hole walls are visible lines
+    const [secZ] = projectBodies(replicad as never, specs, ['section'], { axis: 'z', pos: 0.08 });
+    expect(Math.round(secZ.box[2] - secZ.box[0])).toBe(400);
+    const inner = rel(secZ, 'visible').filter((x) => x > 1 && x < 399);
+    expect(inner.some((x) => Math.abs(x - 70) < 1)).toBe(true);
+    expect(inner.some((x) => Math.abs(x - 130) < 1)).toBe(true);
+    expect(secZ.hidden).toHaveLength(0);
+    const [secX] = projectBodies(replicad as never, specs, ['section'], { axis: 'x', pos: 0.1 });
+    const innerX = rel(secX, 'visible').filter((x) => x > 1 && x < 299);
+    expect(innerX.some((x) => Math.abs(x - 190) < 1)).toBe(true);
+    expect(innerX.some((x) => Math.abs(x - 250) < 1)).toBe(true);
+  });
+
   it('lays out an A3 sheet with a standard scale, dimensions and a title block', () => {
     const views = projectBodies(replicad as never, allBodySpecs(part()));
     const sheet = buildSheet(views, { title: 'Lagerbock', date: '16.12.2026', lang: 'de' });

@@ -41,8 +41,8 @@ export function scaleLabel(s: number): string {
   return s >= 1 ? `${Math.round(s)}:1` : `1:${Math.round(1 / s)}`;
 }
 
-const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const f = (n: number) => (Math.round(n * 100) / 100).toString();
+export const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const f = (n: number) => (Math.round(n * 100) / 100).toString();
 
 /** Dimension value in mm, German decimal comma when asked. */
 export function dimText(mm: number, lang: 'de' | 'en'): string {
@@ -51,10 +51,10 @@ export function dimText(mm: number, lang: 'de' | 'en'): string {
   return lang === 'de' ? s.replace('.', ',') : s;
 }
 
-const size = (v: ProjectedView) => ({ w: v.box[2] - v.box[0], h: v.box[3] - v.box[1] });
+export const size = (v: ProjectedView) => ({ w: v.box[2] - v.box[0], h: v.box[3] - v.box[1] });
 
 /** Places a view: paper origin (ox, oy) = top-left of its box. */
-function viewGroup(v: ProjectedView, s: number, ox: number, oy: number, label: string): string {
+export function viewGroup(v: ProjectedView, s: number, ox: number, oy: number, label: string): string {
   const tx = ox - v.box[0] * s;
   const ty = oy - v.box[1] * s;
   const sw = (mm: number) => f(mm / s);
@@ -72,7 +72,7 @@ function viewGroup(v: ProjectedView, s: number, ox: number, oy: number, label: s
 }
 
 /** ISO 129 style dimension between two paper points, offset to one side. */
-function dimension(x1: number, y1: number, x2: number, y2: number, offset: number, text: string, vertical: boolean): string {
+export function dimension(x1: number, y1: number, x2: number, y2: number, offset: number, text: string, vertical: boolean): string {
   // dimension line position
   const out: string[] = [];
   const arrow = (x: number, y: number, dx: number, dy: number) => {

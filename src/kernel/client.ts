@@ -1,4 +1,4 @@
-import type { BodyResult, ProjectedView } from './occ';
+import type { BodyResult, DrawingViewName, ProjectedView, SectionCut } from './occ';
 import { specKey, type BodySpec } from './spec';
 import type { KernelRequest } from './worker';
 
@@ -96,8 +96,8 @@ class KernelClient {
   }
 
   /** Hidden-line views (front, top, left, iso) for a technical drawing. */
-  project(specs: BodySpec[]): Promise<ProjectedView[]> {
-    return this.send<ProjectedView[]>({ type: 'project', specs });
+  project(specs: BodySpec[], views?: DrawingViewName[], cut?: SectionCut): Promise<ProjectedView[]> {
+    return this.send<ProjectedView[]>({ type: 'project', specs, views, cut });
   }
 
   export(specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {

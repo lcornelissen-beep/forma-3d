@@ -110,9 +110,9 @@ function DrawingDialog() {
   return (
     <div className="overlay overlay-top" onMouseDown={close}>
       <div className="dialog drawing-dialog" role="dialog" aria-label={t('drawing.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="drawing-dialog">
-        <h2>{t('drawing.title')} <span className="muted small" data-testid="drawing-scale">{t('drawing.scale', { s: sheet.scale })}</span></h2>
+        <h2>{t(sheet.kind === 'arch' ? 'drawing.archTitle' : 'drawing.title')} <span className="muted small" data-testid="drawing-scale">{t('drawing.scale', { s: sheet.scale })}</span></h2>
         <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
-        <p className="muted small">{t('drawing.note')}</p>
+        <p className="muted small">{t(sheet.kind === 'arch' ? 'drawing.archNote' : 'drawing.note')}</p>
         <div className="dialog-actions">
           <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>

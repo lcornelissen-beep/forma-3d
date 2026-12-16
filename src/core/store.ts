@@ -91,7 +91,7 @@ export interface AppState {
   /** photorealistic (path traced) view */
   photo: boolean;
   /** technical drawing sheet shown in the drawing dialog */
-  drawingSheet: { svg: string; scale: string } | null;
+  drawingSheet: { svg: string; scale: string; kind?: 'arch' } | null;
   /** architect's PDF plan waiting in the import dialog */
   pdfPlan: { name: string; data: ArrayBuffer } | null;
   /** exploded view of the assembly, 0 = assembled … 1 = fully exploded */

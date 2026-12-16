@@ -11,7 +11,8 @@ import { subdMeshData } from '../core/subd';
 import { meshesToStl } from '../io/stl';
 import { placeMesh, placementMatrix } from '../core/placement';
 import { buildSheet } from '../io/drawing';
-import { bomCsv, bomRows, liveParts, type BomRow } from '../core/bom';
+import { buildArchSheet } from '../io/elevations';
+import { bomCsv, bomRows, liveParts, solidBox, type BomRow } from '../core/bom';
 import type { SolidShape } from '../core/rebuild';
 import type { MeshData } from '../kernel/occ';
 import { storeysOf } from '../core/model';
@@ -224,10 +225,42 @@ async function makeDrawing() {
   }
 }
 
+/** Architectural sheet: four elevations, section A-A (store section plane or through the middle) and key plan. */
+async function makeArchSheet() {
+  const st = store.getState();
+  const doc = st.doc;
+  const solids = rebuild(doc).solids.filter((s) => !(s.subd && !needsKernel(s)));
+  const specs = solids.map((s) => bodySpec(doc, s)).filter((s): s is NonNullable<typeof s> => s !== null);
+  if (!specs.length) {
+    store.toast(store.t('drawing.empty'), 'error');
+    return;
+  }
+  const sec = st.section;
+  let cut: { axis: 'x' | 'z'; pos: number };
+  if (sec && sec.axis !== 'y') cut = { axis: sec.axis, pos: sec.pos };
+  else {
+    const boxes = solids.map(solidBox);
+    const z0 = Math.min(...boxes.map((b) => b.min[2]));
+    const z1 = Math.max(...boxes.map((b) => b.max[2]));
+    cut = { axis: 'z', pos: (z0 + z1) / 2 };
+  }
+  store.toast(store.t('drawing.working'));
+  try {
+    const views = await kernel.project(specs, ['front', 'right', 'back', 'left', 'section', 'top'], cut);
+    const lang = st.lang;
+    const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
+    const levels = storeysOf(doc).map((s) => s.elevation);
+    const sheet = buildArchSheet(views, { title: doc.name || 'FORMA', date, lang, levels, cut });
+    store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, kind: 'arch' } });
+  } catch (e) {
+    store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
+  }
+}
+
 export function downloadDrawing() {
   const sheet = store.getState().drawingSheet;
   if (!sheet) return;
-  const name = `${fileBase()}-zeichnung.svg`;
+  const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}.svg`;
   download(sheet.svg, name, 'image/svg+xml');
   store.toast(store.t('toast.exportedCad', { name }));
 }
@@ -378,6 +411,7 @@ export const commands: Command[] = [
       void viewport?.exportImage(name, 2).then(() => store.toast(store.t('toast.imageExported', { name })));
     },
   },
+  { id: 'archSheet', title: 'cmd.archSheet', keywords: 'ansichten schnitt fassade ansicht süd nord ost west schnitt a-a höhenkoten bauplan eingabeplan elevations section facade', run: () => void makeArchSheet() },
   { id: 'drawing', title: 'cmd.drawing', keywords: 'zeichnung technische zeichnung werkstattzeichnung ansichten blatt drawing sheet blueprint 2d drucken pdf vorderansicht draufsicht', run: () => void makeDrawing() },
   { id: 'addPart', title: 'cmd.addPart', keywords: 'bauteil baugruppe part assembly gruppe group komponente component zusammenfassen', run: () => void store.addPart() },
   { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },
