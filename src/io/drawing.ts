@@ -1,5 +1,16 @@
 import type { ProjectedView } from '../kernel/occ';
 import type { BomRow } from '../core/bom';
+import { hatchPattern, sectionFill } from './hatch';
+
+/** Axis of a round feature (hole, pocket, cylinder) for centerlines; world meters (x, y up, z = plan y). */
+export interface DrawingAxis {
+  center: [number, number, number];
+  dir: 'x' | 'y' | 'z';
+  r: number;
+  /** extent along the axis (world coordinate along dir) */
+  from: number;
+  to: number;
+}
 
 /**
  * Technical drawing sheet (DIN EN ISO 5457 A3 landscape, first-angle projection per ISO 5456-2):
@@ -16,6 +27,10 @@ export interface SheetMeta {
   /** parts list printed above the title block */
   bom?: BomRow[];
   materialName?: (id: string) => string;
+  /** front view as section A-A through plan y = pos (m), viewed from the front */
+  section?: { pos: number };
+  /** centerlines of holes and round bodies */
+  axes?: DrawingAxis[];
 }
 
 export interface SheetResult {
@@ -33,8 +48,8 @@ const GAP = 28;
 const SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];
 
 const L = {
-  de: { front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg' },
-  en: { front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg' },
+  de: { section: 'Schnitt A-A', front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg' },
+  en: { section: 'Section A-A', front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg' },
 };
 
 export function scaleLabel(s: number): string {
@@ -69,6 +84,46 @@ export function viewGroup(v: ProjectedView, s: number, ox: number, oy: number, l
     `<text x="${f(ox + ((v.box[2] - v.box[0]) * s) / 2)}" y="${f(oy + (v.box[3] - v.box[1]) * s + 7)}" text-anchor="middle" class="label">${esc(label)}</text>` +
     `</g>`
   );
+}
+
+/** Model-millimeter content drawn with the same transform as a placed view. */
+function under(v: ProjectedView, s: number, ox: number, oy: number, inner: string): string {
+  return `<g transform="translate(${f(ox - v.box[0] * s)} ${f(oy - v.box[1] * s)}) scale(${s})">${inner}</g>`;
+}
+
+/**
+ * Centerlines of round features in one view (model mm, SVG orientation): a cross where the axis points
+ * at the viewer, a line along the axis where it lies in the view plane. They stick out 2.5 mm (paper).
+ */
+export function centerlines(v: ProjectedView, axes: DrawingAxis[], s: number): string {
+  const ext = 2.5 / s;
+  const out: string[] = [];
+  // view → (horizontal, vertical) SVG coordinates of a world point, and the world axis seen end-on
+  const map: Record<string, { p: (x: number, y: number, z: number) => [number, number]; eye: 'x' | 'y' | 'z' }> = {
+    front: { p: (x, y) => [x * 1000, -y * 1000], eye: 'z' },
+    section: { p: (x, y) => [x * 1000, -y * 1000], eye: 'z' },
+    top: { p: (x, _y, z) => [x * 1000, z * 1000], eye: 'y' },
+    left: { p: (_x, y, z) => [z * 1000, -y * 1000], eye: 'x' },
+  };
+  const m = map[v.view];
+  if (!m) return '';
+  const L = (a: [number, number], b: [number, number]) => `<path d="M ${f(a[0])} ${f(a[1])} L ${f(b[0])} ${f(b[1])}"/>`;
+  for (const ax of axes) {
+    const [cx, cy, cz] = ax.center;
+    const rr = ax.r * 1000;
+    if (ax.dir === m.eye) {
+      const [u, w] = m.p(cx, cy, cz);
+      out.push(L([u - rr - ext, w], [u + rr + ext, w]), L([u, w - rr - ext], [u, w + rr + ext]));
+    } else {
+      const at = (t: number): [number, number] => (ax.dir === 'x' ? m.p(t, cy, cz) : ax.dir === 'y' ? m.p(cx, t, cz) : m.p(cx, cy, t));
+      const a = at(Math.min(ax.from, ax.to));
+      const b = at(Math.max(ax.from, ax.to));
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      out.push(L([a[0] - d[0] * ext, a[1] - d[1] * ext], [b[0] + d[0] * ext, b[1] + d[1] * ext]));
+    }
+  }
+  return out.join('');
 }
 
 /** ISO 129 style dimension between two paper points, offset to one side. */
@@ -115,7 +170,7 @@ function projectionSymbol(x: number, y: number): string {
 export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult {
   const t = L[meta.lang];
   const get = (n: ProjectedView['view']) => views.find((v) => v.view === n);
-  const front = get('front');
+  const front = get('front') ?? get('section');
   const top = get('top');
   const left = get('left');
   const iso = get('iso');
@@ -142,7 +197,22 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   // front and left view stand on the same ground line
   const fyAligned = y0 + (row1 - fr.h) * scale;
   const parts: string[] = [];
-  parts.push(viewGroup(front, scale, fx, fyAligned, t.front));
+  parts.push(viewGroup(front, scale, fx, fyAligned, front.view === 'section' ? t.section : t.front));
+  if (front.view === 'section' && front.cut?.length) parts.push(under(front, scale, fx, fyAligned, sectionFill(front.cut, scale, 'hatch')));
+  // centerlines (DIN ISO 128: long dash, short dash) in all three views
+  for (const [v, x, y] of [[front, fx, fyAligned], [top, tx, ty], [left, lx, ly]] as const) {
+    const lines = centerlines(v, meta.axes ?? [], scale);
+    if (lines) parts.push(under(v, scale, x, y, `<g fill="none" stroke="#000" stroke-width="${f(0.25 / scale)}" stroke-dasharray="${f(8 / scale)} ${f(1.5 / scale)} ${f(1 / scale)} ${f(1.5 / scale)}" class="centerlines">${lines}</g>`));
+  }
+  // section line A-A in the top view: the viewer stands in front (south) and looks back
+  if (front.view === 'section' && meta.section) {
+    const y = ty + (meta.section.pos * 1000 - top.box[1]) * scale;
+    const x0 = tx - 6;
+    const x1 = tx + tp.w * scale + 6;
+    const arrow = (x: number) =>
+      `<path d="M ${f(x)} ${f(y)} V ${f(y - 4)}" stroke-width="0.5"/><path d="M ${f(x)} ${f(y - 5.5)} L ${f(x - 1.2)} ${f(y - 3.5)} L ${f(x + 1.2)} ${f(y - 3.5)} Z" fill="#000"/><text x="${f(x)}" y="${f(y + 4.5)}" text-anchor="middle" class="mid" stroke="none">A</text>`;
+    parts.push(`<g class="section-line" stroke="#000" fill="none"><path d="M ${f(x0)} ${f(y)} H ${f(x1)}" stroke-width="0.35" stroke-dasharray="8 1.5 1 1.5"/><path d="M ${f(x0)} ${f(y)} h 4 M ${f(x1)} ${f(y)} h -4" stroke-width="0.7"/>${arrow(x0)}${arrow(x1)}</g>`);
+  }
   parts.push(viewGroup(top, scale, tx, ty, t.top));
   parts.push(viewGroup(left, scale, lx, ly, t.left));
   // overall dimensions: width and height on the front view, depth on the left view
@@ -215,6 +285,7 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" data-scale="${esc(scaleLabel(scale))}">` +
     `<style>text{font-family:"Helvetica Neue",Arial,sans-serif;fill:#000;stroke:none}.label{font-size:3.5px}.dim{font-size:3.5px}.small{font-size:2.5px}.mid{font-size:3.5px}.big{font-size:5px;font-weight:600}</style>` +
+    `<defs>${hatchPattern('hatch', scale)}</defs>` +
     `<rect width="${W}" height="${H}" fill="#fff"/>` +
     `<rect x="${FRAME.x0}" y="${FRAME.y0}" width="${FRAME.x1 - FRAME.x0}" height="${FRAME.y1 - FRAME.y0}" fill="none" stroke="#000" stroke-width="0.7"/>` +
     marks +

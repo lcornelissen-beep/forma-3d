@@ -82,6 +82,17 @@ test('technical drawing: A3 sheet with three views, iso, dimensions; save as SVG
   expect(svg).toContain('>4000<');
   expect(svg).toContain('>1000<');
   expect(svg).toContain('stroke-dasharray');
+  // front view as section A-A: hatched, with the section line in the top view and centerlines
+  await page.getByTestId('drawing-section').click();
+  await expect(page.getByTestId('drawing-section')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  const download2 = page.waitForEvent('download');
+  await page.getByTestId('drawing-download').click();
+  const svg2 = readFileSync(await (await download2).path(), 'utf8');
+  expect(svg2).toContain('Schnitt A-A');
+  expect(svg2).toContain('class="hatch"');
+  expect(svg2).toContain('class="section-line"');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/99-drawing-section.png' });
   await page.getByTestId('drawing-close').click();
   await expect(dialog).toHaveCount(0);
 });

@@ -6,7 +6,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { projectBodies } from '../kernel/occ';
 import { allBodySpecs } from '../kernel/spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
-import { buildSheet, dimText, scaleLabel } from './drawing';
+import { buildSheet, centerlines, dimText, scaleLabel } from './drawing';
+import { drawingAxes } from '../core/axes';
+import { rebuild } from '../core/rebuild';
 
 beforeAll(async () => {
   const wasm = fileURLToPath(new URL('../../node_modules/replicad-opencascadejs/dist/replicad_single.wasm', import.meta.url));
@@ -85,6 +87,26 @@ describe('technical drawing', () => {
     expect(sheet.svg).toContain('stroke-dasharray');
     mkdirSync('test-results', { recursive: true });
     writeFileSync('test-results/drawing-unit.svg', sheet.svg);
+  });
+
+  it('section A-A: hatched cut faces, section line in the top view, centerlines of the hole', () => {
+    const doc = part();
+    const axes = drawingAxes(doc, rebuild(doc).solids);
+    expect(axes).toHaveLength(1);
+    expect(axes[0]).toMatchObject({ dir: 'y', r: 0.03 });
+    const views = projectBodies(replicad as never, allBodySpecs(doc), ['section', 'top', 'left', 'iso'], { axis: 'z', pos: 0.08 });
+    const sheet = buildSheet(views, { title: 'Lagerbock', date: '', lang: 'de', section: { pos: 0.08 }, axes });
+    expect(sheet.svg).toContain('Schnitt A-A');
+    expect(sheet.svg).toContain('class="hatch"');
+    expect(sheet.svg).toContain('<pattern id="hatch"');
+    expect(sheet.svg).toContain('class="section-line"');
+    expect(sheet.svg.match(/class="centerlines"/g)).toHaveLength(3);
+    // top view: a cross over the hole (center 100/80 mm); front: a vertical axis line at x = 100
+    const top = views.find((v) => v.view === 'top')!;
+    expect(centerlines(top, axes, 0.2)).toContain('M 100 37.5 L 100 122.5');
+    const front = views.find((v) => v.view === 'section')!;
+    expect(centerlines(front, axes, 0.2)).toMatch(/M 100 -?[\d.]+ L 100 -?[\d.]+/);
+    writeFileSync('test-results/drawing-section.svg', sheet.svg);
   });
 
   it('picks smaller scales for buildings and formats values', () => {

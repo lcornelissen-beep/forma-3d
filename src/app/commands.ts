@@ -12,6 +12,7 @@ import { meshesToStl } from '../io/stl';
 import { placeMesh, placementMatrix } from '../core/placement';
 import { buildSheet } from '../io/drawing';
 import { buildArchSheet } from '../io/elevations';
+import { drawingAxes } from '../core/axes';
 import { bomCsv, bomRows, liveParts, solidBox, type BomRow } from '../core/bom';
 import type { SolidShape } from '../core/rebuild';
 import type { MeshData } from '../kernel/occ';
@@ -227,7 +228,8 @@ export function exportBomCsv() {
   store.toast(store.t('toast.exportedCad', { name }));
 }
 
-async function makeDrawing() {
+/** Technical drawing; with `section` the front view becomes section A-A through the middle (hatched). */
+export async function makeDrawing(section = false) {
   const doc = store.getState().doc;
   const solids = rebuild(doc).solids;
   const smooth = solids.filter((s) => s.subd && !needsKernel(s));
@@ -241,12 +243,16 @@ async function makeDrawing() {
   }
   store.toast(store.t('drawing.working'));
   try {
-    const views = await kernel.project(specs);
+    const kept = solids.filter((s) => !smooth.includes(s));
+    const boxes = kept.map(solidBox);
+    const pos = (Math.min(...boxes.map((b) => b.min[2])) + Math.max(...boxes.map((b) => b.max[2]))) / 2;
+    const views = section ? await kernel.project(specs, ['section', 'top', 'left', 'iso'], { axis: 'z', pos }) : await kernel.project(specs);
     const lang = store.getState().lang;
     const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
     const bom = liveParts(doc, solids).length ? await currentBom() : undefined;
-    const sheet = buildSheet(views, { title: doc.name || 'FORMA', date, lang, skipped: smooth.length, bom, materialName: (id) => store.t(`mat.${id}`) });
-    store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel } });
+    const axes = drawingAxes(doc, kept);
+    const sheet = buildSheet(views, { title: doc.name || 'FORMA', date, lang, skipped: smooth.length, bom, materialName: (id) => store.t(`mat.${id}`), axes, ...(section ? { section: { pos } } : {}) });
+    store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, ...(section ? { section: true } : {}) } });
   } catch (e) {
     store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
   }
@@ -443,6 +449,7 @@ export const commands: Command[] = [
     },
   },
   { id: 'archSheet', title: 'cmd.archSheet', keywords: 'ansichten schnitt fassade ansicht süd nord ost west schnitt a-a höhenkoten bauplan eingabeplan elevations section facade', run: () => void makeArchSheet() },
+  { id: 'drawingSection', title: 'cmd.drawingSection', keywords: 'schnitt a-a schnittansicht schraffur zeichnung section view hatching drawing', run: () => void makeDrawing(true) },
   { id: 'drawing', title: 'cmd.drawing', keywords: 'zeichnung technische zeichnung werkstattzeichnung ansichten blatt drawing sheet blueprint 2d drucken pdf vorderansicht draufsicht', run: () => void makeDrawing() },
   { id: 'addPart', title: 'cmd.addPart', keywords: 'bauteil baugruppe part assembly gruppe group komponente component zusammenfassen', run: () => void store.addPart() },
   { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },

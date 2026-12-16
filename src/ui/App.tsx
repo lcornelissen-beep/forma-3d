@@ -114,6 +114,11 @@ function DrawingDialog() {
         <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
         <p className="muted small">{t(sheet.kind === 'arch' ? 'drawing.archNote' : 'drawing.note')}</p>
         <div className="dialog-actions">
+          {sheet.kind !== 'arch' && (
+            <button className="btn" onClick={() => runCommand(sheet.section ? 'drawing' : 'drawingSection')} aria-pressed={!!sheet.section} data-testid="drawing-section">
+              {t(sheet.section ? 'drawing.asView' : 'drawing.asSection')}
+            </button>
+          )}
           <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
           <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>

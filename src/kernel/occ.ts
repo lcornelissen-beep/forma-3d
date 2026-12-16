@@ -333,9 +333,10 @@ export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] 
       const keep = c.axis === 'z' ? r.makeBox([a[0], -p, a[2]], b) : r.makeBox(a, [p, b[1], b[2]]);
       target = (compound as unknown as { intersect(o: unknown): Shape }).intersect(keep);
       projection = c.axis === 'z' ? 'front' : 'left';
-      const slab = c.axis === 'z' ? r.makeBox([a[0], -p, a[2]], [b[0], -p + 1, b[2]]) : r.makeBox([p - 1, a[1], a[2]], [p, b[1], b[2]]);
+      // the cut faces: the bodies intersected with a very thin slab at the plane (outlines drawn thick and hatched)
+      const plane = c.axis === 'z' ? r.makeBox([a[0], -p, a[2]], [b[0], -p + 0.01, b[2]]) : r.makeBox([p - 0.01, a[1], a[2]], [p, b[1], b[2]]);
       try {
-        const faces = (compound as unknown as { intersect(o: unknown): Shape }).intersect(slab);
+        const faces = (compound as unknown as { intersect(o: unknown): Shape }).intersect(plane);
         cutLines = flat(r.drawProjection(faces as never, projection as never).visible.toSVGPaths());
       } catch {
         cutLines = [];

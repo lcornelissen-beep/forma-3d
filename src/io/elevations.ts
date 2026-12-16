@@ -1,5 +1,6 @@
 import type { ProjectedView, SectionCut } from '../kernel/occ';
 import { dimension, dimText, esc, f, scaleLabel, size, viewGroup } from './drawing';
+import { hatchPattern, sectionFill } from './hatch';
 
 /**
  * Architectural sheet (A3 landscape): the four elevations (south, east, north, west), section A-A,
@@ -62,11 +63,7 @@ function cutGroup(v: ProjectedView, s: number, ox: number, oy: number): string {
   if (!v.cut?.length) return '';
   const tx = ox - v.box[0] * s;
   const ty = oy - v.box[1] * s;
-  return (
-    `<g transform="translate(${f(tx)} ${f(ty)}) scale(${s})" fill="none" stroke="#000" stroke-width="${f(0.9 / s)}" stroke-linecap="round" stroke-linejoin="round" class="cut">` +
-    v.cut.map((d) => `<path d="${d}"/>`).join('') +
-    `</g>`
-  );
+  return `<g transform="translate(${f(tx)} ${f(ty)}) scale(${s})">${sectionFill(v.cut, s, 'hatch')}</g>`;
 }
 
 export function buildArchSheet(views: ProjectedView[], meta: ArchSheetMeta): ArchSheetResult {
@@ -192,6 +189,7 @@ export function buildArchSheet(views: ProjectedView[], meta: ArchSheetMeta): Arc
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" data-scale="${esc(scaleLabel(scale))}" data-kind="arch">` +
     `<style>text{font-family:"Helvetica Neue",Arial,sans-serif;fill:#000;stroke:none}.label{font-size:3.5px}.dim{font-size:3px}.small{font-size:2.5px}.mid{font-size:3.5px}.big{font-size:5px;font-weight:600}</style>` +
+    `<defs>${hatchPattern('hatch', scale)}</defs>` +
     `<rect width="${W}" height="${H}" fill="#fff"/>` +
     `<rect x="${FRAME.x0}" y="${FRAME.y0}" width="${FRAME.x1 - FRAME.x0}" height="${FRAME.y1 - FRAME.y0}" fill="none" stroke="#000" stroke-width="0.7"/>` +
     marks +

@@ -462,7 +462,7 @@ const de = {
   'drawing.empty': 'Es gibt noch keinen Körper für eine Zeichnung.',
   'drawing.working': 'Zeichnung wird berechnet …',
   'help.drawing': 'Technische Zeichnungen',
-  'help.drawingText': 'Das Blatt-Symbol oben links erstellt aus deinem Modell eine technische Zeichnung im Format A3: Vorderansicht, Draufsicht, Seitenansicht von links und eine Isometrie, mit verdeckten Kanten, Gesamtmaßen und Schriftfeld. Der Maßstab wird passend gewählt. Speichere das Blatt als SVG oder drucke es, auch als PDF.',
+  'help.drawingText': 'Das Blatt-Symbol oben links erstellt aus deinem Modell eine technische Zeichnung im Format A3: Vorderansicht, Draufsicht, Seitenansicht von links und eine Isometrie, mit verdeckten Kanten, Gesamtmaßen und Schriftfeld. Der Maßstab wird passend gewählt. Bohrungen und runde Körper bekommen Mittellinien. Mit „Vorderansicht als Schnitt“ wird die Vorderansicht zum schraffierten Schnitt A-A durch die Mitte, die Schnittlinie steht in der Draufsicht. Speichere das Blatt als SVG oder drucke es, auch als PDF.',
   'cmd.addPart': 'Auswahl als Bauteil zusammenfassen',
   'cmd.bom': 'Stückliste anzeigen',
   'cmd.explode': 'Explosionsansicht ein/aus',
@@ -687,6 +687,9 @@ const de = {
   'help.ifcImport': 'IFC-Modelle importieren',
   'help.ifcImportText': 'Mit „IFC↓“ im Bereich Geschosse öffnest du ein IFC-Modell aus Revit, ArchiCAD, Vectorworks oder Allplan. FORMA baut daraus eigene, bearbeitbare Bauteile: Wände mit Achse, Dicke und Höhe (zu Räumen verbunden), Türen und Fenster als Öffnungen in ihrer Wand, Decken als Umriss mit Dicke, Sattel-, Pult- und Flachdächer über geschlossenen Räumen sowie Stützen und Träger als extrudierte Umrisse. Bauteile mit freier Form (Sparren, Geländer, Möbel) werden übersprungen und gezählt. Bei leerer Zeichnung übernimmt FORMA auch die Geschosse.',
   'roiguard.wing': 'Anbau',
+  'cmd.drawingSection': 'Technische Zeichnung mit Schnitt A-A',
+  'drawing.asSection': 'Vorderansicht als Schnitt',
+  'drawing.asView': 'Vorderansicht ohne Schnitt',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1153,7 +1156,7 @@ const en: Record<MessageKey, string> = {
   'drawing.empty': 'There is no body to draw yet.',
   'drawing.working': 'Computing drawing …',
   'help.drawing': 'Technical drawings',
-  'help.drawingText': 'The sheet icon at the top left turns your model into an A3 technical drawing: front, top and left view plus an isometric view, with hidden edges, overall dimensions and a title block. The scale is chosen to fit. Save the sheet as SVG or print it, also as PDF.',
+  'help.drawingText': 'The sheet icon at the top left turns your model into an A3 technical drawing: front, top and left view plus an isometric view, with hidden edges, overall dimensions and a title block. The scale is chosen to fit. Holes and round bodies get centerlines. “Front view as section” turns the front view into the hatched section A-A through the middle, with the section line in the top view. Save the sheet as SVG or print it, also as PDF.',
   'cmd.addPart': 'Group selection as a part',
   'cmd.bom': 'Show bill of materials',
   'cmd.explode': 'Toggle exploded view',
@@ -1378,6 +1381,9 @@ const en: Record<MessageKey, string> = {
   'help.ifcImport': 'Import IFC models',
   'help.ifcImportText': '“IFC↓” in the storeys section opens an IFC model from Revit, ArchiCAD, Vectorworks or Allplan. FORMA rebuilds its own editable elements from it: walls with axis, thickness and height (joined into rooms), doors and windows as openings in their wall, slabs as an outline with a thickness, gable, shed and flat roofs over closed rooms, and columns and beams as extruded outlines. Free-form elements (rafters, railings, furniture) are skipped and counted. In an empty drawing FORMA also takes over the storeys.',
   'roiguard.wing': 'wing',
+  'cmd.drawingSection': 'Technical drawing with section A-A',
+  'drawing.asSection': 'Front view as section',
+  'drawing.asView': 'Front view without section',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
