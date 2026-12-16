@@ -24,6 +24,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: Mess
   { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
   { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
   { id: 'offset', icon: Icon.offset, key: 'O', label: 'tool.offset' },
+  { id: 'trim', icon: Icon.trim, key: 'X', label: 'tool.trim' },
   { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true },
   { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door' },
   { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window' },
@@ -76,6 +77,7 @@ export function HintBar() {
     door: ['hint.door', 'hint.door'],
     window: ['hint.window', 'hint.window'],
     stair: ['hint.stair', 'hint.stair'],
+    trim: ['hint.trim', 'hint.trim'],
   };
   const wallMode = useStore((s) => s.wallMode);
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];

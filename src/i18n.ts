@@ -545,6 +545,12 @@ const de = {
   'constraints.conflict': 'Diese Bedingung widerspricht den vorhandenen. Lösche eine andere zuerst.',
   'help.constraints': 'Bedingungen in Skizzen',
   'help.constraintsText': 'Wähle einen Linienzug und lege rechts unter „Bedingungen“ fest, was gelten soll: waagerecht, senkrecht, feste Länge, parallel, rechtwinklig oder gleich lang. FORMA richtet die Skizze sofort aus und hält die Bedingungen ein, wenn du Punkte ziehst oder Maße änderst. Die Anzeige zeigt, wie viele Freiheitsgrade noch offen sind; bei „Vollständig bestimmt“ ist die Form eindeutig, wie in SolidWorks.',
+  'tool.trim': 'Trimmen',
+  'hint.trim': 'Klicke auf das Stück einer Linie, das weg soll. Es wird bis zu den nächsten Schnittpunkten entfernt.',
+  'hint.trim.onlyLines': 'Trimmen geht mit Linien und Linienzügen. Klicke direkt auf eine Linie.',
+  'hint.trim.profile': 'Diese Linie gehört zu einem Körper oder ist eine glatte Kurve und kann nicht getrimmt werden.',
+  'help.trim': 'Trimmen',
+  'help.trimText': 'Mit Trimmen (X) klickst du auf das Stück einer Linie, das verschwinden soll: FORMA entfernt es bis zu den nächsten Schnittpunkten mit anderen Linien, Rechtecken oder Kreisen. Kreuzt nichts, fällt das ganze Segment weg. Geschlossene Konturen werden dabei geöffnet, Linien in zwei Teile geteilt.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1094,6 +1100,12 @@ const en: Record<MessageKey, string> = {
   'constraints.conflict': 'This relation conflicts with the existing ones. Delete another one first.',
   'help.constraints': 'Sketch relations',
   'help.constraintsText': 'Select a polyline and set under "Relations" on the right what must hold: horizontal, vertical, fixed length, parallel, perpendicular or equal length. FORMA aligns the sketch right away and keeps the relations when you drag points or change dimensions. The status shows how many degrees of freedom are left; "Fully defined" means the shape is unambiguous, like in SolidWorks.',
+  'tool.trim': 'Trim',
+  'hint.trim': 'Click the piece of a line you want gone. It is removed up to the nearest crossings.',
+  'hint.trim.onlyLines': 'Trim works on lines and polylines. Click right on a line.',
+  'hint.trim.profile': 'This line belongs to a body or is a smooth curve and cannot be trimmed.',
+  'help.trim': 'Trim',
+  'help.trimText': 'With Trim (X) you click the piece of a line that should go: FORMA removes it up to the nearest crossings with other lines, rectangles or circles. If nothing crosses it, the whole segment goes. Closed outlines are opened, lines are split in two.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

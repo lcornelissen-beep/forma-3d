@@ -43,6 +43,7 @@ import {
   activeElevation,
   setState,
   subscribe,
+  trimSketchAt,
 } from '../core/store';
 import type { MessageKey } from '../i18n';
 
@@ -1125,6 +1126,16 @@ export class Viewport {
           }
         } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation }, hint: 'hint.circle.edge' });
       }
+      return;
+    }
+
+    if (s.tool === 'trim') {
+      const hit = this.pick();
+      if (!hit || hit.kind !== 'sketch') {
+        setState({ hint: 'hint.trim.onlyLines' });
+        return;
+      }
+      trimSketchAt(hit.id, { x: hit.point.x, y: hit.point.z });
       return;
     }
 

@@ -9,7 +9,7 @@
 | 2b | Tangentiale Bögen im Linienzug (Tab) und Bogen-Werkzeug (A), Griffe zum Nachbearbeiten, Schnellmenü per Rechtsklick, Navigations-Voreinstellungen | ✅ |
 | 2c | Zeichnen auf Deckflächen (Stapeln), Versetzen (O), Maße im Modell anklicken und ändern | ✅ |
 | 2d | Skizzenecken abrunden (Eckenradius), Ebenen/Layer (aus-/einblenden, sperren, aktive Ebene), DXF-Export (R12, mm) und -Import (Linien/Bögen werden zu Linienzügen verbunden) | ✅ |
-| 2e | Bedingungen in Linienzügen ✅ (waagerecht, senkrecht, Länge, parallel, rechtwinklig, gleich lang, fixiert; Solver mit Freiheitsgrad-Anzeige, treibende Maße); Trimmen, Zeichnen auf Seitenflächen | teilweise ✅ |
+| 2e | Bedingungen in Linienzügen ✅ (waagerecht, senkrecht, Länge, parallel, rechtwinklig, gleich lang, fixiert; Solver mit Freiheitsgrad-Anzeige, treibende Maße); Trimmen ✅ (X); Zeichnen auf Seitenflächen | teilweise ✅ |
 | 3a | CAD-Kern OpenCascade (replicad) im Web-Worker: Aussparungen/Bohrungen von der Deckfläche, Kanten verrunden/fasen, STEP- und STL-Export | ✅ |
 | 3b | Körper vereinen/abziehen/Schnittmenge (nachträglich umschaltbar), Variablen und Formeln in jedem Maßfeld (live verknüpft) | ✅ |
 | 3c | Aushöhlen (Wandstärke), Spiegeln, Reihe, Kreismuster – als Schritte mit änderbarer Art, Anzahl und Abständen | ✅ |
@@ -158,3 +158,4 @@
 - `PolylineFeature.constraints`; Griffe ziehen löst mit festgehaltenem Punkt, Maß im Modell ändern wird zur Längenbedingung (treibendes Maß, wie in SolidWorks).
 - Store: `addConstraint()` (ersetzt gleichartige, ein Undo-Schritt), `removeConstraint()`. UI „Bedingungen“ in den Eigenschaften mit Status, Segmentwahl, Bezug, Liste und „Automatisch ausrichten“ (`autoConstraints`).
 - Tests: `src/core/constraints.test.ts`, `e2e/constraints.spec.ts`.
+- Trimmen (`src/core/trim.ts`, Werkzeug X): Klick auf ein gerades Stück eines Linienzugs entfernt es bis zu den nächsten Schnittpunkten mit anderen Linien auf derselben Höhe. Offene Linien werden gekürzt oder in zwei Linien geteilt, geschlossene geöffnet. Profile von Körpern und glatte Kurven werden nicht getrimmt (Hinweis). Tests: `src/core/trim.test.ts`, `e2e/trim.spec.ts`.

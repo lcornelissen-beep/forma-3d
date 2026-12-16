@@ -257,6 +257,7 @@ export const commands: Command[] = [
   { id: 'tool.arc', title: 'tool.arc', keywords: 'arc bogen kreisbogen tangential rundung curve', shortcut: 'A', run: () => store.setTool('line', 'arc') },
   { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
   { id: 'tool.circle', title: 'tool.circle', keywords: 'circle kreis rund radius', shortcut: 'C', run: () => store.setTool('circle') },
+  { id: 'tool.trim', title: 'tool.trim', keywords: 'trimmen trim stutzen abschneiden kürzen power trim löschen teilstück', shortcut: 'X', run: () => store.setTool('trim') },
   { id: 'tool.offset', title: 'tool.offset', keywords: 'offset versetzen versatz parallel abstand wandstärke kontur aufmaß', shortcut: 'O', run: () => store.setTool('offset') },
   { id: 'tool.wall', title: 'cmd.wall', keywords: 'wand wall mauer wände raum grundriss architektur revit archicad', shortcut: 'W', run: () => store.setTool('line', 'line', true) },
   { id: 'tool.door', title: 'cmd.door', keywords: 'tür door öffnung eingang architektur', shortcut: 'D', run: () => store.setTool('door') },

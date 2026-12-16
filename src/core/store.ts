@@ -1,4 +1,5 @@
 import type { BomRow } from './bom';
+import { trimAt } from './trim';
 import { solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
@@ -14,7 +15,7 @@ import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -988,6 +989,22 @@ export function removeConstraint(featureId: string, index: number) {
   if (f?.type !== 'polyline') return;
   const constraints = (f.constraints ?? []).filter((_, i) => i !== index);
   commit(updateFeature(state.doc, featureId, { constraints: constraints.length ? constraints : undefined }));
+}
+
+/** Trim tool: removes the clicked piece of a line chain up to the nearest crossings. */
+export function trimSketchAt(id: string, p: Vec2): boolean {
+  const f = state.doc.features.find((x) => x.id === id);
+  if (f?.type !== 'polyline') {
+    setState({ hint: 'hint.trim.onlyLines' });
+    return false;
+  }
+  const doc = trimAt(state.doc, id, p, () => newId('poly'), nextName(state.doc, 'polyline', t('feature.polyline')));
+  if (!doc) {
+    setState({ hint: 'hint.trim.profile' });
+    return false;
+  }
+  commit(doc, { selection: [] });
+  return true;
 }
 
 export function removeView(id: string) {
