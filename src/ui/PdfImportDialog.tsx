@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { runCommand } from '../app/commands';
 import { activeElevation, addPlanWalls, getState, setState, t as translate, useStore } from '../core/store';
 import { newId } from '../core/model';
-import { chainWalls, detectWalls, metersPerPoint, toMeters, wallsFromPlan } from '../io/pdfplan';
+import { chainWalls, detectWalls, metersPerPoint, toMeters, wallsFromPlan, type DetectedWall } from '../io/pdfplan';
 import { readPdfPage, type PdfPage } from '../io/pdfImport';
 import { formatLength, parseLength } from '../core/units';
 import { useT } from './useT';
@@ -38,7 +38,19 @@ export function PdfImportDialog() {
     };
   }, [plan, pageNo]);
 
-  const walls = useMemo(() => (page ? detectWalls(toMeters(page.segments, metersPerPoint(scale))) : []), [page, scale]);
+  // the wall search runs after the dialog has painted, so a big plan shows "analysing" instead of freezing
+  const [walls, setWalls] = useState<DetectedWall[]>([]);
+  const [analysing, setAnalysing] = useState(false);
+  useEffect(() => {
+    setWalls([]);
+    if (!page) return;
+    setAnalysing(true);
+    const timer = setTimeout(() => {
+      setWalls(detectWalls(toMeters(page.segments, metersPerPoint(scale))));
+      setAnalysing(false);
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [page, scale]);
   if (!plan) return null;
   const close = () => {
     setPage(null);
@@ -119,7 +131,9 @@ export function PdfImportDialog() {
               </label>
             </div>
             <p data-testid="pdf-summary">
-              {walls.length
+              {analysing
+                ? t('pdf.analysing')
+                : walls.length
                 ? t('pdf.found', { n: chainWalls(walls).length, w: formatLength(size![0], unit, lang), h: formatLength(size![1], unit, lang) })
                 : page.segments.length
                   ? t('pdf.noWalls')
@@ -130,7 +144,7 @@ export function PdfImportDialog() {
         )}
         <div className="dialog-actions">
           <button className="btn" onClick={close} data-testid="pdf-cancel">{t('pdf.cancel')}</button>
-          <button className="btn primary" disabled={!walls.length} onClick={build} data-testid="pdf-build">{t('pdf.build')}</button>
+          <button className="btn primary" disabled={analysing || !walls.length} onClick={build} data-testid="pdf-build">{t('pdf.build')}</button>
         </div>
       </div>
     </div>

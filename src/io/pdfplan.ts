@@ -111,24 +111,96 @@ export function detectWalls(segs: Seg[], opt: DetectOptions = {}): DetectedWall[
     });
   const cands: { i: number; j: number; dist: number; t0: number; t1: number }[] = [];
   const cosTol = Math.cos((1.5 * Math.PI) / 180);
-  for (let i = 0; i < lines.length; i++) {
+  // Only nearly parallel lines a wall thickness apart can pair up. Group the lines by direction (1° steps)
+  // and sort each group by its distance from the origin, so every line only meets its few neighbours
+  // instead of all others (real plans have tens of thousands of segments: hatching, furniture, text).
+  const groups = new Map<number, number[]>();
+  const angleKey = (l: Line) => {
+    let a = (Math.atan2(l.d.y, l.d.x) * 180) / Math.PI;
+    if (a < 0) a += 180;
+    if (a >= 180) a -= 180;
+    return Math.round(a) % 180;
+  };
+  lines.forEach((l, i) => {
+    const k = angleKey(l);
+    const g = groups.get(k);
+    if (g) g.push(i);
+    else groups.set(k, [i]);
+  });
+  const tryPair = (i: number, j: number) => {
     const A = lines[i];
-    for (let j = i + 1; j < lines.length; j++) {
-      const B = lines[j];
-      if (Math.abs(dot(A.d, B.d)) < cosTol) continue;
-      const da = dot(sub(B.s.a, A.s.a), A.n);
-      const db = dot(sub(B.s.b, A.s.a), A.n);
-      if (Math.abs(da - db) > 0.01) continue;
-      const dist = Math.abs((da + db) / 2);
-      if (dist < minT || dist > maxT) continue;
-      const ta = dot(sub(B.s.a, A.s.a), A.d);
-      const tb = dot(sub(B.s.b, A.s.a), A.d);
-      const t0 = Math.max(0, Math.min(ta, tb));
-      const t1 = Math.min(A.len, Math.max(ta, tb));
-      if (t1 - t0 < Math.max(0.3, dist * 1.2)) continue;
-      cands.push({ i, j, dist, t0, t1 });
-    }
+    const B = lines[j];
+    if (Math.abs(dot(A.d, B.d)) < cosTol) return;
+    const da = dot(sub(B.s.a, A.s.a), A.n);
+    const db = dot(sub(B.s.b, A.s.a), A.n);
+    // CAD plans draw wall faces exactly parallel (PDF rounding stays below a few mm)
+    if (Math.abs(da - db) > 0.004) return;
+    const dist = Math.abs((da + db) / 2);
+    if (dist < minT || dist > maxT) return;
+    const ta = dot(sub(B.s.a, A.s.a), A.d);
+    const tb = dot(sub(B.s.b, A.s.a), A.d);
+    const t0 = Math.max(0, Math.min(ta, tb));
+    const t1 = Math.min(A.len, Math.max(ta, tb));
+    if (t1 - t0 < Math.max(0.3, dist * 1.2)) return;
+    cands.push({ i, j, dist, t0, t1 });
+  };
+  // per line: how many parallel lines lie close by and run alongside it for most of its length.
+  // Hatching, stair treads drawn densely and patterns have many; a wall face has one or two (layers).
+  const crowd = new Uint16Array(lines.length);
+  // the reference direction differs from a line by up to 1.5°: offsets at the midpoints may be off a little
+  const reach = maxT + 0.2;
+  const sweeps: { idx: Int32Array; own: Uint8Array; o: Float64Array; t0: Float64Array; t1: Float64Array }[] = [];
+  for (const [key, members] of groups) {
+    // this group and the next direction (179° meets 0°): each pair of groups once
+    const nextKey = (key + 1) % 180;
+    const others = nextKey === key ? [] : (groups.get(nextKey) ?? []);
+    // reference direction in the middle of both groups; offsets measured at the midpoints
+    const ang = ((key + 0.5) * Math.PI) / 180;
+    const ref = { d: { x: Math.cos(ang), y: Math.sin(ang) }, n: { x: -Math.sin(ang), y: Math.cos(ang) } };
+    const order = [...members.map((i) => [i, 1] as const), ...others.map((i) => [i, 0] as const)]
+      .map(([i, ow]) => {
+        const s = lines[i].s;
+        const ta = s.a.x * ref.d.x + s.a.y * ref.d.y;
+        const tb = s.b.x * ref.d.x + s.b.y * ref.d.y;
+        const o = ((s.a.x + s.b.x) / 2) * ref.n.x + ((s.a.y + s.b.y) / 2) * ref.n.y;
+        return { i, ow, o, t0: Math.min(ta, tb), t1: Math.max(ta, tb) };
+      })
+      .sort((p, q) => p.o - q.o);
+    const n = order.length;
+    const sw = { idx: new Int32Array(n), own: new Uint8Array(n), o: new Float64Array(n), t0: new Float64Array(n), t1: new Float64Array(n) };
+    order.forEach((e, k) => {
+      sw.idx[k] = e.i;
+      sw.own[k] = e.ow;
+      sw.o[k] = e.o;
+      sw.t0[k] = e.t0;
+      sw.t1[k] = e.t1;
+    });
+    sweeps.push(sw);
   }
+  // visit every close, overlapping pair of nearly parallel lines once
+  const eachPair = (visit: (i: number, j: number, ov: number, li: number, lj: number) => void) => {
+    for (const { idx, own, o, t0, t1 } of sweeps) {
+      const n = idx.length;
+      for (let x = 0; x < n; x++) {
+        for (let y = x + 1; y < n && o[y] - o[x] <= reach; y++) {
+          if (!own[x] && !own[y]) continue;
+          const ov = Math.min(t1[x], t1[y]) - Math.max(t0[x], t0[y]);
+          if (ov < 0.3) continue;
+          visit(idx[x], idx[y], ov, t1[x] - t0[x], t1[y] - t0[y]);
+        }
+      }
+    }
+  };
+  eachPair((i, j, ov, li, lj) => {
+    if (ov > 0.5 * li && crowd[i] < 65535) crowd[i]++;
+    if (ov > 0.5 * lj && crowd[j] < 65535) crowd[j]++;
+  });
+  // a wall drawn at 1:50 has up to five lines (render, insulation, masonry, plaster): four neighbours
+  const CROWD = 4;
+  eachPair((i, j) => {
+    if (crowd[i] > CROWD || crowd[j] > CROWD) return;
+    tryPair(Math.min(i, j), Math.max(i, j));
+  });
   cands.sort((p, q) => p.dist - q.dist || q.t1 - q.t0 - (p.t1 - p.t0));
   const walls: DetectedWall[] = [];
   for (const c of cands) {
@@ -146,46 +218,74 @@ export function detectWalls(segs: Seg[], opt: DetectOptions = {}): DetectedWall[
     const off = { x: (A.n.x * side * c.dist) / 2, y: (A.n.y * side * c.dist) / 2 };
     walls.push({ a: { x: pa.x + off.x, y: pa.y + off.y }, b: { x: pb.x + off.x, y: pb.y + off.y }, thickness: c.dist });
   }
-  return joinCorners(mergeLayers(walls));
+  return joinCorners(dropStrays(mergeLayers(walls)));
 }
 
 /** Two thin walls side by side (e.g. masonry + insulation drawn as three lines) become one wall. */
 export function mergeLayers(walls: DetectedWall[]): DetectedWall[] {
-  const list = [...walls];
-  let changed = true;
-  while (changed) {
-    changed = false;
-    outer: for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        const A = list[i];
-        const B = list[j];
-        const la = Math.hypot(A.b.x - A.a.x, A.b.y - A.a.y);
-        const d = { x: (A.b.x - A.a.x) / la, y: (A.b.y - A.a.y) / la };
-        const n = { x: -d.y, y: d.x };
-        const lb = Math.hypot(B.b.x - B.a.x, B.b.y - B.a.y);
-        if (Math.abs(d.x * (B.b.x - B.a.x) + d.y * (B.b.y - B.a.y)) / lb < 0.999) continue;
-        const off = dot(sub(B.a, A.a), n);
-        if (Math.abs(dot(sub(B.b, A.a), n) - off) > 0.01) continue;
-        if (Math.abs(Math.abs(off) - (A.thickness + B.thickness) / 2) > 0.01) continue;
-        const ta = [0, la];
-        const tb = [dot(sub(B.a, A.a), d), dot(sub(B.b, A.a), d)].sort((x, y) => x - y);
-        const ov = Math.min(ta[1], tb[1]) - Math.max(ta[0], tb[0]);
-        if (ov < 0.8 * Math.min(la, lb)) continue;
-        const t0 = Math.min(ta[0], tb[0]);
-        const t1 = Math.max(ta[1], tb[1]);
-        const thickness = A.thickness + B.thickness;
-        // new axis: halfway between the outer faces
-        const sgn = off > 0 ? 1 : -1;
-        const shift = sgn * (B.thickness / 2);
-        const p = (t: number) => ({ x: A.a.x + d.x * t + n.x * shift, y: A.a.y + d.y * t + n.y * shift });
-        list.splice(j, 1);
-        list[i] = { a: p(t0), b: p(t1), thickness };
-        changed = true;
-        break outer;
+  let list = [...walls];
+  // passes until nothing merges; in each pass a wall only meets walls of the same direction close by
+  for (let pass = 0; pass < 8; pass++) {
+    const groups = new Map<number, number[]>();
+    list.forEach((w, i) => {
+      let a = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI;
+      if (a < 0) a += 180;
+      const k = Math.round(a) % 180;
+      const g = groups.get(k);
+      if (g) g.push(i);
+      else groups.set(k, [i]);
+    });
+    const used = new Set<number>();
+    const merged: DetectedWall[] = [];
+    for (const [key, members] of groups) {
+      const pool = [...members, ...(((key + 1) % 180 === key ? [] : groups.get((key + 1) % 180)) ?? [])];
+      const w0 = list[members[0]];
+      const l0 = Math.hypot(w0.b.x - w0.a.x, w0.b.y - w0.a.y) || 1;
+      const ref = { x: -(w0.b.y - w0.a.y) / l0, y: (w0.b.x - w0.a.x) / l0 };
+      const sorted = pool.map((i) => ({ i, o: dot(list[i].a, ref) })).sort((p, q) => p.o - q.o);
+      for (let x = 0; x < sorted.length; x++) {
+        const i = sorted[x].i;
+        if (used.has(i)) continue;
+        for (let y = x + 1; y < sorted.length && sorted[y].o - sorted[x].o <= 1.3; y++) {
+          const j = sorted[y].i;
+          if (used.has(j) || i === j) continue;
+          const m = mergePair(list[i], list[j]);
+          if (m) {
+            used.add(i);
+            used.add(j);
+            merged.push(m);
+            break;
+          }
+        }
       }
     }
+    if (!merged.length) break;
+    list = [...list.filter((_, i) => !used.has(i)), ...merged];
   }
   return list;
+}
+
+/** One wall from two thin walls lying face to face, or null. */
+function mergePair(A: DetectedWall, B: DetectedWall): DetectedWall | null {
+  const la = Math.hypot(A.b.x - A.a.x, A.b.y - A.a.y);
+  const d = { x: (A.b.x - A.a.x) / la, y: (A.b.y - A.a.y) / la };
+  const n = { x: -d.y, y: d.x };
+  const lb = Math.hypot(B.b.x - B.a.x, B.b.y - B.a.y);
+  if (Math.abs(d.x * (B.b.x - B.a.x) + d.y * (B.b.y - B.a.y)) / lb < 0.999) return null;
+  const off = dot(sub(B.a, A.a), n);
+  if (Math.abs(dot(sub(B.b, A.a), n) - off) > 0.01) return null;
+  if (Math.abs(Math.abs(off) - (A.thickness + B.thickness) / 2) > 0.01) return null;
+  const ta = [0, la];
+  const tb = [dot(sub(B.a, A.a), d), dot(sub(B.b, A.a), d)].sort((x, y) => x - y);
+  const ov = Math.min(ta[1], tb[1]) - Math.max(ta[0], tb[0]);
+  // both layers run along (nearly) the whole wall; a short stroke next to a long wall is no layer
+  if (ov < 0.8 * Math.max(la, lb)) return null;
+  const t0 = Math.min(ta[0], tb[0]);
+  const t1 = Math.max(ta[1], tb[1]);
+  // new axis: halfway between the outer faces
+  const shift = (off > 0 ? 1 : -1) * (B.thickness / 2);
+  const p = (t: number) => ({ x: A.a.x + d.x * t + n.x * shift, y: A.a.y + d.y * t + n.y * shift });
+  return { a: p(t0), b: p(t1), thickness: A.thickness + B.thickness };
 }
 
 function intersect(p: Vec2, d: Vec2, q: Vec2, e: Vec2): Vec2 | null {
@@ -195,6 +295,69 @@ function intersect(p: Vec2, d: Vec2, q: Vec2, e: Vec2): Vec2 | null {
   return { x: p.x + d.x * t, y: p.y + d.y * t };
 }
 
+const wallLen = (w: DetectedWall) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+const LONG = 1;
+
+/**
+ * Two parallel strokes of furniture or text can look like a short wall. A real short wall (a stub between
+ * doors, a chimney) always meets a longer wall; a short one standing alone is dropped.
+ */
+export function dropStrays(walls: DetectedWall[]): DetectedWall[] {
+  const long = walls.filter((w) => wallLen(w) >= LONG);
+  if (long.length === walls.length) return walls;
+  const maxT = walls.reduce((m, w) => Math.max(m, w.thickness), 0);
+  const near = segmentGrid(long, maxT + 0.3);
+  const touches = (w: DetectedWall) => {
+    for (const p of [w.a, w.b]) {
+      for (const k of near(p)) {
+        const o = long[k];
+        const lo = wallLen(o);
+        const e = { x: (o.b.x - o.a.x) / lo, y: (o.b.y - o.a.y) / lo };
+        const t = dot(sub(p, o.a), e);
+        const off = Math.abs(dot(sub(p, o.a), { x: -e.y, y: e.x }));
+        const reach = (w.thickness + o.thickness) / 2 + 0.05;
+        if (!(t > -reach && t < lo + reach && off < reach + 0.01)) continue;
+        // a stub runs into the wall across it, or continues it in line
+        const c = Math.abs(dot(e, { x: (w.b.x - w.a.x) / wallLen(w), y: (w.b.y - w.a.y) / wallLen(w) }));
+        if (c < 0.26 || (c > 0.999 && off < 0.02)) return true;
+      }
+    }
+    return false;
+  };
+  return walls.filter((w) => wallLen(w) >= LONG || touches(w));
+}
+
+/** Grid buckets for segments, so a query only meets the walls nearby. */
+function segmentGrid(walls: DetectedWall[], pad: number, cell = 1) {
+  const map = new Map<string, number[]>();
+  walls.forEach((w, i) => {
+    const x0 = Math.floor((Math.min(w.a.x, w.b.x) - pad) / cell);
+    const x1 = Math.floor((Math.max(w.a.x, w.b.x) + pad) / cell);
+    const y0 = Math.floor((Math.min(w.a.y, w.b.y) - pad) / cell);
+    const y1 = Math.floor((Math.max(w.a.y, w.b.y) + pad) / cell);
+    // long diagonal walls would fill a big box: only the cells along the segment
+    const l = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    const cells = new Set<string>();
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.add(x + ',' + y);
+    } else {
+      const steps = Math.ceil(l / (cell / 2));
+      const r = Math.ceil(pad / cell);
+      for (let k = 0; k <= steps; k++) {
+        const cx = Math.floor((w.a.x + ((w.b.x - w.a.x) * k) / steps) / cell);
+        const cy = Math.floor((w.a.y + ((w.b.y - w.a.y) * k) / steps) / cell);
+        for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) cells.add(cx + dx + ',' + (cy + dy));
+      }
+    }
+    for (const c of cells) {
+      const g = map.get(c);
+      if (g) g.push(i);
+      else map.set(c, [i]);
+    }
+  });
+  return (p: Vec2) => map.get(Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell)) ?? [];
+}
+
 /** Wall ends stop at the inner corner of the line pair: extend them to the axis of the wall they meet. */
 export function joinCorners(walls: DetectedWall[]): DetectedWall[] {
   const out = walls.map((w) => ({ ...w, a: { ...w.a }, b: { ...w.b } }));
@@ -202,14 +365,20 @@ export function joinCorners(walls: DetectedWall[]): DetectedWall[] {
     const l = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
     return { x: (w.b.x - w.a.x) / l, y: (w.b.y - w.a.y) / l };
   };
-  for (const w of out) {
+  // ends move by at most about a wall thickness; the original positions decide who meets whom
+  const maxT = out.reduce((m, w) => Math.max(m, w.thickness), 0);
+  const near = segmentGrid(walls, 2 * maxT + 0.2);
+  const dirs = walls.map(dirOf);
+  for (let wi = 0; wi < out.length; wi++) {
+    const w = out[wi];
     for (const end of ['a', 'b'] as const) {
       const p = w[end];
       const d = dirOf(w);
-      let best: { x: Vec2; dist: number } | null = null;
-      for (const o of out) {
-        if (o === w) continue;
-        const e = dirOf(o);
+      let best: { x: Vec2; dist: number; long: boolean } | null = null;
+      for (const oi of near(walls[wi][end])) {
+        if (oi === wi) continue;
+        const o = out[oi];
+        const e = dirs[oi];
         if (Math.abs(dot(d, e)) > 0.5) continue; // only clearly crossing walls
         const x = intersect(p, d, o.a, e);
         if (!x) continue;
@@ -219,7 +388,9 @@ export function joinCorners(walls: DetectedWall[]): DetectedWall[] {
         const lo = Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y);
         const t = dot(sub(x, o.a), e);
         if (t < -w.thickness - 0.05 || t > lo + w.thickness + 0.05) continue;
-        if (!best || dist < best.dist) best = { x, dist };
+        // a corner meets the long wall, even if a short piece (a stub, a stray) lies closer
+        const long = lo >= LONG;
+        if (!best || (long && !best.long) || (long === best.long && dist < best.dist)) best = { x, dist, long };
       }
       if (best) w[end] = best.x;
     }
@@ -239,6 +410,24 @@ export interface WallChain {
  */
 export function chainWalls(walls: DetectedWall[], tol = 0.01): WallChain[] {
   const near = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.y - q.y) < tol;
+  const cell = Math.max(tol, 1e-6) * 2;
+  const ends = new Map<string, number[]>();
+  const key = (cx: number, cy: number) => cx + ',' + cy;
+  walls.forEach((w, i) => {
+    for (const p of [w.a, w.b]) {
+      const k = key(Math.floor(p.x / cell), Math.floor(p.y / cell));
+      const g = ends.get(k);
+      if (g) g.push(i);
+      else ends.set(k, [i]);
+    }
+  });
+  const around = (p: Vec2) => {
+    const cx = Math.floor(p.x / cell);
+    const cy = Math.floor(p.y / cell);
+    const r: number[] = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) r.push(...(ends.get(key(cx + dx, cy + dy)) ?? []));
+    return r.sort((x, y) => x - y);
+  };
   const used = new Set<number>();
   const chains: WallChain[] = [];
   for (let i = 0; i < walls.length; i++) {
@@ -251,7 +440,7 @@ export function chainWalls(walls: DetectedWall[], tol = 0.01): WallChain[] {
     for (const atEnd of [true, false]) {
       for (;;) {
         const tip = atEnd ? pts[pts.length - 1] : pts[0];
-        const j = walls.findIndex((w, k) => sameT(k) && (near(w.a, tip) || near(w.b, tip)));
+        const j = around(tip).find((k) => sameT(k) && (near(walls[k].a, tip) || near(walls[k].b, tip))) ?? -1;
         if (j < 0) break;
         used.add(j);
         const other = near(walls[j].a, tip) ? walls[j].b : walls[j].a;

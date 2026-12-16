@@ -905,6 +905,7 @@ const de = {
   'props.ribHint': "Die Rippe füllt den Raum unter der Linie bis zum Boden des Körpers, gleich dick zu beiden Seiten der Ebene.",
   'help.ribDome.title': "Rippe und Kuppel",
   'help.ribDome.body': "Rippe: Zeichne auf der Ebene Vorne oder Rechts (oder auf einer Seitenfläche) eine offene Linie, z. B. schräg von einer Wand zur Grundplatte. Wähle sie und rufe „Rippe aus Linie“ auf. Die Rippe wird zu beiden Seiten gleich dick und füllt den Raum bis zum Körper. Kuppel: Körper wählen, „Kuppel auf Deckfläche“; die Höhe änderst du rechts.",
+  'pdf.analysing': "Wände werden gesucht …",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1814,6 +1815,7 @@ const en: Record<MessageKey, string> = {
   'props.ribHint': "The rib fills the space under the line down to the bottom of the body, equally thick on both sides of the plane.",
   'help.ribDome.title': "Rib and dome",
   'help.ribDome.body': "Rib: on the Front or Right plane (or a side face) draw an open line, e.g. slanted from a wall to the base plate. Select it and run “Rib from line”. The rib gets equally thick on both sides and fills the space down to the body. Dome: select a body, “Dome on top face”; change the height on the right.",
+  'pdf.analysing': "Looking for walls …",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
