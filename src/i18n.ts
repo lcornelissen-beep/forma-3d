@@ -1088,6 +1088,12 @@ const de = {
   'parts.mate.lastingAxis': "{name} ist jetzt mittig ausgerichtet und bleibt es, auch wenn sich das Modell ändert.",
   'help.mates.title': "Verknüpfungen in Baugruppen",
   'help.mates.body': "Wähle ein Bauteil im Bereich Bauteile (Nummer anklicken) und dann „Fläche an Fläche“. Klicke eine Fläche des Bauteils und dann eine Fläche eines anderen Körpers. Zwei waagerechte Flächen werden aufeinandergelegt, zwei runde Flächen (Zylinder, Bohrung) mittig ausgerichtet. Die Verknüpfung bleibt erhalten: wird die Platte dicker oder die Bohrung verschoben, wandert das Teil mit. Unter dem Bauteil siehst du alle Verknüpfungen, kannst einen Abstand eingeben oder sie löschen.",
+  'parts.copy.add': "Kopie hinzufügen",
+  'parts.copy.added': "{name}: jetzt {n}× im Modell. Ändern Sie das Original, ändern sich alle Kopien mit.",
+  'parts.copy.title': "Kopien ({n})",
+  'parts.copy.name': "{name} (Kopie {n})",
+  'cmd.partCopy': "Bauteil-Kopie hinzufügen",
+  'parts.copy.none': "Wählen Sie zuerst einen Körper, der zu einem Bauteil gehört.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2180,6 +2186,12 @@ const en: Record<MessageKey, string> = {
   'parts.mate.lastingAxis': "{name} is now centred and stays so when the model changes.",
   'help.mates.title': "Mates in assemblies",
   'help.mates.body': "Select a part in the Parts section (click its number), then “Face to face”. Click a face of the part, then a face of another body. Two level faces are put together, two round faces (cylinder, hole) are centred. The mate is kept: if the plate gets thicker or the hole moves, the part follows. Below the part you see all its mates, can type a gap or delete them.",
+  'parts.copy.add': "Add copy",
+  'parts.copy.added': "{name}: now {n}× in the model. Change the original and all copies follow.",
+  'parts.copy.title': "Copies ({n})",
+  'parts.copy.name': "{name} (copy {n})",
+  'cmd.partCopy': "Add part copy",
+  'parts.copy.none': "First select a body that belongs to a part.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

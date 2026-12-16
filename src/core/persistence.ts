@@ -151,7 +151,8 @@ export function deserialize(text: string): FormaDocument {
   if (parts !== undefined) {
     const ok = (p: Part) =>
       !!p && typeof p.id === 'string' && typeof p.name === 'string' && Array.isArray(p.bodies) && p.bodies.every((b) => typeof b === 'string') &&
-      (p.qty === undefined || isNum(p.qty)) && (p.move === undefined || v3(p.move)) && (p.turn === undefined || v3(p.turn));
+      (p.qty === undefined || isNum(p.qty)) && (p.move === undefined || v3(p.move)) && (p.turn === undefined || v3(p.turn)) &&
+      (p.copies === undefined || (Array.isArray(p.copies) && p.copies.every((c) => !!c && v3(c.move) && v3(c.turn))));
     if (!(Array.isArray(parts) && parts.every(ok))) throw new Error('error.file.corrupt');
     if (parts.length) doc.parts = parts;
   }

@@ -12,7 +12,7 @@ import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLe
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
@@ -1806,10 +1806,48 @@ function PartPlacement({ part, onClose }: { part: Part; onClose: () => void }) {
         </div>
       ))}
       <MateList part={part} />
+      <PartCopies part={part} />
       <div className="chips">
+        <button className="chip" onClick={() => addPartCopy(part.id)} data-testid="part-copy-add">{t('parts.copy.add')}</button>
         <button className="chip" onClick={() => startMate(part.id)} data-testid="part-mate">{t('parts.mate')}</button>
         <button className="chip" onClick={() => updatePart(part.id, { move: undefined, turn: undefined })} data-testid="part-place-reset">{t('parts.placeReset')}</button>
       </div>
+    </div>
+  );
+}
+
+/** Instances of a part: same shape, own position. Change the original and every copy follows. */
+function PartCopies({ part }: { part: Part }) {
+  const t = useT();
+  const copies = part.copies ?? [];
+  if (!copies.length) return null;
+  const axes: { label: string; w: 0 | 1 | 2 }[] = [
+    { label: 'X', w: 0 },
+    { label: 'Y', w: 2 },
+    { label: 'Z', w: 1 },
+  ];
+  return (
+    <div className="part-copies" data-testid="part-copies">
+      <div className="section-label">{t('parts.copy.title', { n: copies.length })}</div>
+      {copies.map((c, i) => (
+        <div key={i} className="part-copy" data-testid={`part-copy-${i}`}>
+          <div className="part-copy-head">
+            <span>{t('parts.copy.name', { name: part.name, n: i + 1 })}</span>
+            <button className="icon-btn ghost small" onClick={() => removePartCopy(part.id, i)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`part-copy-remove-${i}`}><Icon.trash /></button>
+          </div>
+          {axes.map((a) => (
+            <LengthField key={a.label} label={t('parts.move', { a: a.label })} value={c.move[a.w]} onCommit={(v) => {
+              const m = [...c.move] as [number, number, number];
+              m[a.w] = v;
+              updatePartCopy(part.id, i, { move: m });
+            }} testId={`part-copy-${i}-${a.label.toLowerCase()}`} />
+          ))}
+          <div className="part-copy-turn">
+            <span>{t('parts.turn', { a: 'Z' })}: {Math.round(c.turn[1])}°</span>
+            <button className="chip" onClick={() => updatePartCopy(part.id, i, { turn: [c.turn[0], ((c.turn[1] + 90 + 180) % 360) - 180, c.turn[2]] })} data-testid={`part-copy-${i}-turn`}>+90°</button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -1824,7 +1862,7 @@ function PartsSection() {
   const collisions = useStore((s) => s.collisions);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
-  const nameOf = (id: string) => findFeature(doc, id)?.name ?? id;
+  const nameOf = (id: string) => instanceName(doc, id);
   return (
     <PanelSection id="parts" title={t('parts.title')} count={parts.length} actions={<button className="icon-btn ghost" onClick={() => addPart()} title={parts.length ? t('parts.add') : t('parts.empty')} aria-label={t('parts.add')} data-testid="part-add">+</button>}>
       {!parts.length && <p className="muted small">{t('parts.empty')}</p>}

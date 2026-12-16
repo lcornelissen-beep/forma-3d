@@ -535,6 +535,8 @@ export interface Part {
   move?: [number, number, number];
   /** … and turned by (x, y, z) degrees around its own centre */
   turn?: [number, number, number];
+  /** more pieces of the same part (instances): each with its own placement, same shape */
+  copies?: { move: [number, number, number]; turn: [number, number, number] }[];
 }
 
 /**

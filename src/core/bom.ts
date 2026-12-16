@@ -40,8 +40,9 @@ export function bomRows(doc: FormaDocument, solids: SolidShape[], volumes: Map<s
   const groups: { name: string; qty: number; bodies: string[] }[] = [];
   const parts = liveParts(doc, solids);
   const inPart = new Set(parts.flatMap((p) => p.bodies));
-  for (const p of parts) groups.push({ name: p.name, qty: Math.max(1, Math.round(p.qty ?? 1)), bodies: p.bodies });
-  for (const s of solids) if (!inPart.has(s.id)) groups.push({ name: bodyName(doc, s.id), qty: 1, bodies: [s.id] });
+  // instances count as more pieces of their part
+  for (const p of parts) groups.push({ name: p.name, qty: Math.max(1, Math.round(p.qty ?? 1)) * (1 + (p.copies?.length ?? 0)), bodies: p.bodies });
+  for (const s of solids) if (!inPart.has(s.id) && !s.copyOf) groups.push({ name: bodyName(doc, s.id), qty: 1, bodies: [s.id] });
   return groups.map((g, i) => {
     let volume: number | null = 0;
     let mass: number | null = 0;

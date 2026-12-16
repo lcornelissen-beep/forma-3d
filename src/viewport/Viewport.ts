@@ -683,7 +683,7 @@ export class Viewport {
     const look = { base: p.solid, accent: p.accent, hover: p.hover };
     const base = bodyMaterial(solid.material, look, selected ? 'selected' : 'normal');
     // parts of stairs and roof infills pick and highlight as the whole stair / roof
-    const pickId = solid.fixed && solid.id.includes(':') ? solid.profileId : solid.id;
+    const pickId = solid.copyOf ?? (solid.fixed && solid.id.includes(':') ? solid.profileId : solid.id);
     const hover = this.hover && this.hover.kind === 'solid' && this.hover.id === pickId ? this.hover : null;
     const hoverMat = () => bodyMaterial(solid.material, look, 'hover');
     const h = solid.y1 - solid.y0;
@@ -851,7 +851,7 @@ export class Viewport {
       sel: this.isSolidSelected(solid, s),
       kind: 'solid',
       kernel: true,
-      id: solid.id,
+      id: solid.copyOf ?? solid.id,
       profileId: solid.profileId,
       fillable: true,
       y0: solid.y0,

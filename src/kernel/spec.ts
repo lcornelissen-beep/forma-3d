@@ -154,5 +154,6 @@ export function allBodySpecs(doc: FormaDocument): BodySpec[] {
 
 export function specKey(spec: BodySpec): string {
   // moving a part does not change its shape: same mesh, no new kernel run
-  return JSON.stringify({ ...spec, place: undefined }, (k, v) => (k === 'payload' ? undefined : v));
+  // instances of a part (`<id>~<n>`) share one kernel run with the original
+  return JSON.stringify({ ...spec, id: spec.id.replace(/~\d+$/, ''), place: undefined }, (k, v) => (k === 'payload' ? undefined : v));
 }

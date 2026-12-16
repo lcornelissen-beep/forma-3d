@@ -100,6 +100,8 @@ export interface SolidShape {
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
   /** assembly part moved/turned (display, STEP/STL, drawings) */
   place?: Placement;
+  /** instance of an assembly part: the body it copies (its id is `<body>~<n>`) */
+  copyOf?: string;
   /** body from a STEP/STL file (always built by the CAD kernel) */
   imported?: { format: 'step' | 'stl'; hash: string; data: string };
 }
@@ -689,7 +691,7 @@ export function patternOffsets(kind: 'points' | 'curve', path: PolylineFeature, 
 function placeParts(doc: FormaDocument, solids: SolidShape[]) {
   const byId = new Map(solids.map((s) => [s.id, s]));
   for (const p of doc.parts ?? []) {
-    if (!isPlaced(p.move, p.turn)) continue;
+    if (!isPlaced(p.move, p.turn) && !p.copies?.length) continue;
     const list = p.bodies.map((b) => byId.get(b)).filter((s): s is SolidShape => !!s);
     if (!list.length) continue;
     const min = [Infinity, Infinity, Infinity];
@@ -702,7 +704,11 @@ function placeParts(doc: FormaDocument, solids: SolidShape[]) {
       }
     }
     const center = [0, 1, 2].map((k) => (min[k] + max[k]) / 2) as V3;
-    for (const s of list) s.place = { move: p.move ?? [0, 0, 0], turn: p.turn ?? [0, 0, 0], center };
+    // instances: the same bodies once more for every copy, each with its own placement
+    (p.copies ?? []).forEach((c, k) => {
+      for (const s of list) solids.push({ ...s, id: `${s.id}~${k + 1}`, copyOf: s.id, place: { move: c.move, turn: c.turn, center } });
+    });
+    if (isPlaced(p.move, p.turn)) for (const s of list) s.place = { move: p.move ?? [0, 0, 0], turn: p.turn ?? [0, 0, 0], center };
   }
 }
 

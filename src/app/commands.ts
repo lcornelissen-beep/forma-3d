@@ -310,7 +310,7 @@ export async function checkCollisions() {
   }
   store.toast(store.t('collisions.working'));
   const found = await kernel.interference(specs);
-  store.setState({ collisions: found.map((c) => ({ a: c.a, b: c.b, volume: c.volume })), selection: [...new Set(found.flatMap((c) => [c.a, c.b]))] });
+  store.setState({ collisions: found.map((c) => ({ a: c.a, b: c.b, volume: c.volume })), selection: [...new Set(found.flatMap((c) => [c.a, c.b]).map((id) => id.replace(/~\d+$/, '')))] });
   store.toast(found.length ? store.t('collisions.found', { n: found.length }) : store.t('collisions.none'), found.length ? 'error' : undefined);
 }
 
@@ -586,6 +586,12 @@ export const commands: Command[] = [
   { id: 'drawingSection', title: 'cmd.drawingSection', keywords: 'schnitt a-a schnittansicht schraffur zeichnung section view hatching drawing', run: () => void makeDrawing(true) },
   { id: 'drawing', title: 'cmd.drawing', keywords: 'zeichnung technische zeichnung werkstattzeichnung ansichten blatt drawing sheet blueprint 2d drucken pdf vorderansicht draufsicht', run: () => void makeDrawing() },
   { id: 'addPart', title: 'cmd.addPart', keywords: 'bauteil baugruppe part assembly gruppe group komponente component zusammenfassen', run: () => void store.addPart() },
+  { id: 'partCopy', title: 'cmd.partCopy', keywords: 'kopie kopieren instanz instanzen bauteil vervielfältigen duplizieren baugruppe copy instance duplicate part assembly', run: () => {
+    const st = store.getState();
+    const part = (st.doc.parts ?? []).find((p) => p.bodies.some((b) => st.selection.includes(b)));
+    if (part) store.addPartCopy(part.id);
+    else store.toast(store.t('parts.copy.none'), 'error');
+  } },
   { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library', run: () => store.setState({ stdParts: true }) },
   { id: 'collisions', title: 'cmd.collisions', keywords: 'kollision kollisionen prüfen überschneidung durchdringung interferenz überlappen collision interference clash check baugruppe', run: () => void checkCollisions() },
   { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },
@@ -650,7 +656,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'stdParts', 'collisions', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'partCopy', 'stdParts', 'collisions', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'exportVideo', 'shareLink'] },
 ];

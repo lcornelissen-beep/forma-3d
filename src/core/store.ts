@@ -1654,6 +1654,54 @@ export function updatePart(id: string, patch: Partial<Part>) {
   commit({ ...state.doc, parts: (state.doc.parts ?? []).map((p) => (p.id === id ? { ...p, ...patch } : p)) });
 }
 
+/** Instances: another copy of the part, set beside the last one (part width plus a gap along X). */
+export function addPartCopy(id: string) {
+  const part = (state.doc.parts ?? []).find((p) => p.id === id);
+  if (!part) return;
+  const list = rebuild(state.doc).solids.filter((s) => part.bodies.includes(s.id));
+  if (!list.length) return;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const s of list) {
+    const b = solidBox(s);
+    min = Math.min(min, b.min[0]);
+    max = Math.max(max, b.max[0]);
+  }
+  const w = max - min;
+  const step = niceRound(w + Math.max(w * 0.25, 1e-3)) || w + 1;
+  const copies = part.copies ?? [];
+  const last = copies.length ? copies[copies.length - 1] : { move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0] };
+  const copy = { move: [last.move[0] + step, last.move[1], last.move[2]] as [number, number, number], turn: [...last.turn] as [number, number, number] };
+  commit({ ...state.doc, parts: (state.doc.parts ?? []).map((p) => (p.id === id ? { ...p, copies: [...copies, copy] } : p)) });
+  toast(t('parts.copy.added', { name: part.name, n: copies.length + 2 }));
+}
+
+export function updatePartCopy(id: string, index: number, patch: Partial<{ move: [number, number, number]; turn: [number, number, number] }>) {
+  commit({
+    ...state.doc,
+    parts: (state.doc.parts ?? []).map((p) => (p.id === id ? { ...p, copies: (p.copies ?? []).map((c, i) => (i === index ? { ...c, ...patch } : c)) } : p)),
+  });
+}
+
+export function removePartCopy(id: string, index: number) {
+  commit({
+    ...state.doc,
+    parts: (state.doc.parts ?? []).map((p) => {
+      if (p.id !== id) return p;
+      const copies = (p.copies ?? []).filter((_, i) => i !== index);
+      return { ...p, copies: copies.length ? copies : undefined };
+    }),
+  });
+}
+
+/** Display name of a body or an instance (`<body>~<n>` → "Name (Kopie n)"). */
+export function instanceName(doc: FormaDocument, id: string): string {
+  const m = /^(.*)~(\d+)$/.exec(id);
+  const base = m ? m[1] : id;
+  const name = findFeature(doc, base)?.name ?? base;
+  return m ? t('parts.copy.name', { name, n: Number(m[2]) }) : name;
+}
+
 export function removePart(id: string) {
   const mates = (state.doc.mates ?? []).filter((m) => m.part !== id);
   commit({ ...state.doc, parts: (state.doc.parts ?? []).filter((p) => p.id !== id), mates: mates.length ? mates : undefined });
