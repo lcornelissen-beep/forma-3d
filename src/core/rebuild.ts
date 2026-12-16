@@ -1,6 +1,6 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { activeFeatures, elevationOf, faceNormal, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
+import { activeFeatures, elevationOf, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -31,6 +31,8 @@ export interface SketchShape {
   elevation: number;
   /** sketch on a vertical side face: points are face coordinates (along the face, height) */
   face?: SketchFace;
+  /** construction line: drawn dashed, never a profile */
+  construction?: boolean;
 }
 
 export interface SolidShape {
@@ -180,9 +182,11 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         continue;
       }
       const { points, closed } = outlineOf(f);
-      const fillable = closed && points.length >= 3 && Math.abs(signedArea(points)) > 1e-9 && (f.type !== 'polyline' || isSimplePolygon(points));
-      const elevation = f.face ? Math.min(...points.map((p) => p.y)) : elevationOf(f);
-      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable, elevation, ...(f.face ? { face: f.face } : {}) } });
+      const construction = f.type === 'polyline' && !!f.construction;
+      const fillable = !construction && closed && points.length >= 3 && Math.abs(signedArea(points)) > 1e-9 && (f.type !== 'polyline' || isSimplePolygon(points));
+      const face = f.face;
+      const elevation = face ? Math.min(...points.map((p) => faceToWorld(face, p).y)) : elevationOf(f);
+      sketches.set(f.id, { f, shape: { id: f.id, type: f.type, points, closed, fillable, elevation, ...(f.face ? { face: f.face } : {}), ...(construction ? { construction } : {}) } });
       continue;
     }
     if (f.type === 'wall') {
@@ -478,11 +482,15 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       // sketch on a side face: extrude along the face normal (out = new body, in = pocket in the host body)
       const face = sk.face;
       const n = faceNormal(face);
+      const tilt = face.tilt ?? 0;
+      // moving `from` along the (possibly sloped) normal: horizontal part along n, vertical part changes the base
       const prism = (from: number, length: number): SideProfile => ({
-        origin: { x: face.origin.x + n.x * from, y: face.origin.y + n.y * from },
+        origin: { x: face.origin.x + n.x * from * Math.cos(tilt), y: face.origin.y + n.y * from * Math.cos(tilt) },
         u: face.u,
         points: target.shape.points,
         length,
+        ...(tilt ? { tilt } : {}),
+        ...(tilt || face.base ? { base: (face.base ?? 0) + from * Math.sin(tilt) } : {}),
       });
       const base = { cuts: [], fillets: [], shells: [], patterns: [], booleans: [], profileId: sk.id, profileType: sk.type, material: f.material };
       const host = f.distance < 0 && face.host ? bodies.get(face.host) : undefined;

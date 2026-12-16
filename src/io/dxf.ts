@@ -29,6 +29,7 @@ export function exportDxf(doc: FormaDocument): string {
   g(0, 'SECTION');
   g(2, 'ENTITIES');
   for (const f of doc.features) {
+    if (f.type === 'polyline' && f.construction) continue; // construction lines are drawing aids only
     if (!isSketch(f) || f.face) continue; // sketches on side faces are not plan geometry
     const z = elevationOf(f) * s;
     if (f.type === 'circle') {

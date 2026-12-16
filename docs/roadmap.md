@@ -29,6 +29,7 @@
 | 8 | Hilfe-Center mit Suche (umlaut-tolerant), Kategorien, „Ausprobieren“-Knöpfen; 4 interaktive Tutorials (Erste Schritte, Erstes Haus, Bauteil mit Bohrung, Organische Form), die das Modell prüfen | ✅ (weitere Tutorials laufend) |
 | 9 | KI-Assistent (Claude, eigener API-Schlüssel, ändert Bauteile über Werkzeuge, jede Änderung ein Undo-Schritt); Teilen per Link (Modell komprimiert im Link, ohne Server) | ✅ (Echtzeit-Zusammenarbeit braucht einen Server, offen) |
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
+| 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
 
 ## Nächste konkrete Schritte
 
@@ -44,6 +45,16 @@ Die Punkte unten gehen in diesen Phasen auf.
 4. Weitere Tutorials (Assistent, Teilen, Baugruppe), Leonards Rückmeldungen aus dem Test einarbeiten
 5. Oberfläche, noch offen aus dem UI-Prompt: eigene Tooltips mit 500 ms Verzögerung und Mini-Animation, „Wusstest du?“-Tipps nach Umwegen, Tastenkürzel umbelegen, Fehler mit Ein-Klick-Lösung („Größter möglicher Radius: 4,8 mm [Übernehmen]“), ViewCube mit Kanten/Ecken
 6. GitHub-CI: die E2E-Tests laufen auf den langsamen GitHub-Rechnern (Software-WebGL) teilweise in Zeitüberschreitungen; seit 16.12. mit längeren Zeiten, einem Worker und einer Wiederholung. Lokal sind alle Tests grün.
+
+## Technik Phase 10 (Fundament für Konstrukteure)
+
+- STEP/STL-Import: `ImportFeature` (Daten im Dokument, SHA-256), OCC liest STEP mit Faktor 0,001, STL über eigenes `parseStl` + `meshSolid` (replicad `importSTL` wirft in WASM). Worker-Anfrage `inspect` liefert Hülle und Volumen.
+- Feature-Baum: `FormaDocument.suppressed`/`rollback`, `activeFeatures()` für den Rebuild, `normalizeHistory()` in `commit()` setzt neue Schritte an die Rückrollleiste.
+- Messen: `core/measure.ts`; Trägheit aus `MomentOfInertia` um 6 Achsen durch den Schwerpunkt (gp_Mat ist im Build nicht gebunden).
+- Skizzenformen: `polygonPoints`, `slotChain` (draft.ts) erzeugen geschlossene Linienzüge; `construction` an Linienzügen (gestrichelt, nie füllbar, nicht im DXF).
+- Beziehungen: `constraints.ts` rechnet mit Bulges (Bogen-Tangente = Sehne ± 2·atan(b), Mittelpunkt, Radius); `constraintValid()` prüft vor dem Einfügen; Werte (Länge, Radius, Winkel) über `setConstraintValue()`.
+- Schräge Ebenen: `SketchFace.tilt`/`base`, `faceAxes()` liefert u, v, n in Weltkoordinaten; `SideProfile` trägt `tilt`/`base` bis in OCC (`sweptSide`) und die Mesh-Vorschau. Referenzebenen: `workPlaneFace(plane, offset, angle)`.
+- Tests: `refplanes.test.ts`, `relations.test.ts`, `sketchShapes.test.ts`, `tree.test.ts`, `measure.test.ts`, OCC-Test für 45°-Ebene; E2E `cad-import`, `feature-tree`, `measure`, `sketch-shapes`, `relations`, `ref-planes`.
 
 ## Technik Oberfläche (UI-Prompt)
 

@@ -1,7 +1,7 @@
 import { solidBox, type BomRow } from './bom';
 import { mateFlush } from './placement';
 import { trimAt } from './trim';
-import { solveSketch, type SketchConstraint } from './constraints';
+import { constraintValid, solveSketch, type SketchConstraint } from './constraints';
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { applyDraft, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
@@ -68,10 +68,23 @@ export interface AppState {
   edgePick: string | null;
   /** measure tool: up to two picked points */
   measure: MeasurePick[];
+  /** rectangle tool: corner–corner or from the centre */
+  rectMode: 'corner' | 'center';
+  /** circle tool draws a circle, a regular polygon or a straight slot */
+  circleShape: 'circle' | 'polygon' | 'slot';
+  polygonSides: number;
+  /** slot width in metres */
+  slotWidth: number;
+  /** line tool draws construction lines */
+  construction: boolean;
   /** tool set: modelling (CAD) or architecture (walls, doors, windows, stairs, storeys) */
   workspace: Workspace;
   /** sketch plane for new drawings: auto = face under the mouse or ground; top/front/right = fixed main planes through the origin */
   workPlane: WorkPlane;
+  /** reference plane: distance of the main plane from the origin (m) */
+  planeOffset: number;
+  /** reference plane: angle of the main plane about its horizontal axis (degrees) */
+  planeAngle: number;
   /** small pop-up next to the mouse asking for the next value (height, wall thickness, radius …) */
   quick: Quick | null;
   /** screen position (client px) of the mouse when the pop-up opened */
@@ -171,6 +184,8 @@ export function createInitialState(): AppState {
     navPreset: p.nav,
     workspace: p.workspace as Workspace,
     workPlane: 'auto',
+    planeOffset: 0,
+    planeAngle: 0,
     contextMenu: null,
     kernelErrors: {},
     activeLayer: DEFAULT_LAYER,
@@ -178,6 +193,11 @@ export function createInitialState(): AppState {
     splineMode: false,
     edgePick: null,
     measure: [],
+    rectMode: 'corner',
+    circleShape: 'circle',
+    polygonSides: 6,
+    slotWidth: 0.01,
+    construction: false,
     quick: null,
     quickAt: null,
     section: null,
@@ -281,10 +301,21 @@ export type PhotoEnv = 'sky' | 'studio' | 'sunset' | 'overcast' | 'custom';
 
 export type WorkPlane = 'auto' | 'top' | 'front' | 'right';
 
-/** Main plane a sketch is drawn on, as a vertical sketch face (top = none, drawn in plan). */
-export function workPlaneFace(p: WorkPlane): SketchFace | null {
-  if (p === 'front') return { origin: { x: 0, y: 0 }, u: { x: 1, y: 0 } };
-  if (p === 'right') return { origin: { x: 0, y: 0 }, u: { x: 0, y: -1 } };
+/**
+ * Main plane a sketch is drawn on, as a sketch face (top without angle = none, drawn in plan at its height).
+ * `offset` moves the plane along its normal (m), `angleDeg` turns it about its horizontal axis: a reference
+ * plane like "Ebene im Abstand" / "Ebene im Winkel" in SolidWorks.
+ */
+export function workPlaneFace(p: WorkPlane, offset = 0, angleDeg = 0): SketchFace | null {
+  const a = (angleDeg * Math.PI) / 180;
+  const tilted = Math.abs(angleDeg) > 1e-9;
+  if (p === 'front') return { origin: { x: 0, y: offset * Math.cos(a) }, u: { x: 1, y: 0 }, ...(tilted ? { tilt: a, base: offset * Math.sin(a) } : {}) };
+  if (p === 'right') return { origin: { x: offset * Math.cos(a), y: 0 }, u: { x: 0, y: -1 }, ...(tilted ? { tilt: a, base: offset * Math.sin(a) } : {}) };
+  if (p === 'top' && tilted) {
+    // the top plane turned about the x axis: a face leaning back from "front" by 90° − angle
+    const t = Math.PI / 2 - a;
+    return { origin: { x: 0, y: offset * Math.cos(t) }, u: { x: 1, y: 0 }, tilt: t, base: offset * Math.sin(t) };
+  }
   return null;
 }
 
@@ -385,6 +416,9 @@ export function draftContext() {
     circleName: nextName(state.doc, 'circle', t('feature.circle')),
     wallName: nextName(state.doc, 'wall', t('feature.wall')),
     splineName: `${t('feature.spline')} ${state.doc.features.filter((f) => f.type === 'polyline' && f.smooth).length + 1}`,
+    polygonName: `${t('feature.polygon')} ${state.doc.features.filter((f) => f.name.startsWith(t('feature.polygon'))).length + 1}`,
+    slotName: `${t('feature.slot')} ${state.doc.features.filter((f) => f.name.startsWith(t('feature.slot'))).length + 1}`,
+    constructionName: `${t('shape.construction')} ${state.doc.features.filter((f) => f.type === 'polyline' && f.construction).length + 1}`,
   };
 }
 
@@ -477,7 +511,7 @@ export function finishDraft(typed?: string): boolean {
   const keepTool: Tool = draft.kind === 'polyline' ? 'line' : draft.kind === 'grip' || draft.kind === 'cage' ? 'select' : draft.kind;
   commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null, ...(draft.kind === 'grip' || draft.kind === 'cage' ? { hint: null } : {}) });
   // a new closed shape: ask right away how high it should become
-  if (added && isSketch(added) && (added.type !== 'polyline' || (added.closed && !added.smooth)) && (draft.kind === 'rect' || draft.kind === 'circle' || draft.kind === 'polyline' || draft.kind === 'offset'))
+  if (added && isSketch(added) && (added.type !== 'polyline' || (added.closed && !added.smooth && !added.construction)) && (draft.kind === 'rect' || draft.kind === 'circle' || draft.kind === 'polyline' || draft.kind === 'offset'))
     openQuick({ kind: 'extrude', sketchId: added.id });
   return true;
 }
@@ -516,7 +550,7 @@ export function addPolylinePoint(p: Vec2, elevation = 0, face?: SketchFace) {
   if (!d || d.kind !== 'polyline') {
     const wall = state.wallMode && !face;
     setState({
-      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(face ? { face } : elevation ? { elevation } : {}), ...(wall ? { wall: { ...state.wallDefaults } } : {}), ...(state.splineMode ? { smooth: true } : {}) },
+      draft: { kind: 'polyline', points: [p], bulges: [], cursor: p, cursorBulge: 0, ...(face ? { face } : elevation ? { elevation } : {}), ...(wall ? { wall: { ...state.wallDefaults } } : {}), ...(state.splineMode ? { smooth: true } : {}), ...(state.construction && !wall && !state.splineMode ? { construction: true } : {}) },
       hint: wall ? 'hint.wall.next' : 'hint.line.next',
     });
     return;
@@ -1358,9 +1392,29 @@ export function addConstraint(featureId: string, c: SketchConstraint | SketchCon
   const f = state.doc.features.find((x) => x.id === featureId);
   if (f?.type !== 'polyline') return false;
   const add = Array.isArray(c) ? c : [c];
+  if (add.some((x) => !constraintValid(x, f.points.length, f.closed, f.bulges))) {
+    toast(t('constraints.notApplicable'), 'error');
+    return false;
+  }
   const same = (x: SketchConstraint, y: SketchConstraint) => JSON.stringify({ ...x, value: 0, at: 0 }) === JSON.stringify({ ...y, value: 0, at: 0 });
   const constraints = [...(f.constraints ?? []).filter((x) => !add.some((y) => same(x, y))), ...add];
-  const r = solveSketch(f.points, f.closed, constraints);
+  const r = solveSketch(f.points, f.closed, constraints, [], f.bulges);
+  if (!r.ok) {
+    toast(t('constraints.conflict'), 'error');
+    return false;
+  }
+  commit(updateFeature(state.doc, featureId, { points: r.points, constraints }));
+  return true;
+}
+
+/** Changes the value of a driving relation (length, radius, angle) and solves the sketch again. */
+export function setConstraintValue(featureId: string, index: number, value: number): boolean {
+  const f = state.doc.features.find((x) => x.id === featureId);
+  if (f?.type !== 'polyline') return false;
+  const c = f.constraints?.[index];
+  if (!c || !('value' in c)) return false;
+  const constraints = f.constraints!.map((x, i) => (i === index ? { ...x, value } as SketchConstraint : x));
+  const r = solveSketch(f.points, f.closed, constraints, [], f.bulges);
   if (!r.ok) {
     toast(t('constraints.conflict'), 'error');
     return false;

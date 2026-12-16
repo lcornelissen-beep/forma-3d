@@ -69,6 +69,25 @@ describe('CAD kernel (OpenCascade)', () => {
     back.max.forEach((v, i) => expect(v).toBeCloseTo([4, 2, 3][i], 3));
   }, 60000);
 
+  it('a sketch on a 45° reference plane pulls out square to the plane', () => {
+    const face = { origin: { x: 0, y: 0 }, u: { x: 1, y: 0 }, tilt: Math.PI / 4, base: 0 };
+    const d: FormaDocument = { ...emptyDocument(), features: [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 1, h: 1, face },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.5 },
+    ] };
+    const [spec] = allBodySpecs(d);
+    const res = buildBody(replicad, spec);
+    expect(res.errors).toEqual([]);
+    expect(volume(res.mesh!)).toBeCloseTo(0.5, 4);
+    const s2 = Math.SQRT1_2;
+    const ys = Array.from(res.mesh!.positions).filter((_, i) => i % 3 === 1);
+    expect(Math.min(...ys)).toBeCloseTo(0, 4);
+    expect(Math.max(...ys)).toBeCloseTo(1.5 * s2, 4);
+    const zs = Array.from(res.mesh!.positions).filter((_, i) => i % 3 === 2);
+    expect(Math.min(...zs)).toBeCloseTo(-s2, 4);
+    expect(Math.max(...zs)).toBeCloseTo(0.5 * s2, 4);
+  });
+
   it('builds a plain box with the right volume and orientation', () => {
     const [spec] = allBodySpecs(plate());
     const res = buildBody(replicad, spec);

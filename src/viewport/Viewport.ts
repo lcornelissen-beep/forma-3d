@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
-import { MIN_SIZE, elevationOf, faceAt, faceNormal, faceToWorld, findFeature, isSketch, layerState, pushPullFor, sameFace, storeysOf, worldToFace, type SketchFace, type Vec2 } from '../core/model';
+import { MIN_SIZE, elevationOf, faceAt, faceAxes, faceNormal3, faceToWorld, findFeature, isSketch, layerState, pushPullFor, sameFace, storeysOf, worldToFace, type SketchFace, type Vec2 } from '../core/model';
 import { dimensionsFor, type Dimension } from '../core/dimensions';
 import { formatLength } from '../core/units';
 import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
@@ -181,6 +181,8 @@ function minViewDistance(scale: number): number {
   return Math.max(0.1, 4 * scale);
 }
 
+
+const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
 export class Viewport {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -458,8 +460,17 @@ export class Viewport {
     if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage') this.controls.enabled = true;
     this.planeShow.visible = s.workPlane !== 'auto' && this.isDrawingTool(s.tool) && s.tool !== 'stair' && !s.wallMode;
     if (this.planeShow.visible) {
-      this.planeShow.position.set(0, s.workPlane === 'top' ? activeElevation(s) + 0.002 : 0, 0);
-      this.planeShow.rotation.set(s.workPlane === 'top' ? -Math.PI / 2 : 0, s.workPlane === 'right' ? Math.PI / 2 : 0, 0);
+      const face = s.workPlane === 'auto' ? null : workPlaneFace(s.workPlane, s.planeOffset, s.planeAngle);
+      if (face) {
+        const ax = faceAxes(face);
+        this.planeShow.matrixAutoUpdate = false;
+        this.planeShow.matrix.makeBasis(v3(ax.u), v3(ax.v), v3(ax.n)).setPosition(ax.o.x, ax.o.y, ax.o.z);
+        this.planeShow.matrixWorldNeedsUpdate = true;
+      } else {
+        this.planeShow.matrixAutoUpdate = true;
+        this.planeShow.position.set(0, activeElevation(s) + s.planeOffset + 0.002, 0);
+        this.planeShow.rotation.set(-Math.PI / 2, 0, 0);
+      }
     }
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
@@ -629,9 +640,10 @@ export class Viewport {
       const sd = solid.side;
       const shape = new THREE.Shape(sd.points.map((q) => new THREE.Vector2(q.x, q.y)));
       geo = new THREE.ExtrudeGeometry(shape, { depth: sd.length, bevelEnabled: false });
-      // local x → u, local y → up, local z → w = (−u.y, u.x) in plan (plan y = world z)
-      const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(sd.u.x, 0, sd.u.y), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-sd.u.y, 0, sd.u.x));
-      m.setPosition(sd.origin.x, 0, sd.origin.y);
+      // local x → u, local y → up the (possibly sloped) plane, local z → its normal (plan y = world z)
+      const ax = faceAxes({ origin: sd.origin, u: sd.u, tilt: sd.tilt, base: sd.base });
+      const m = new THREE.Matrix4().makeBasis(v3(ax.u), v3(ax.v), v3(ax.n));
+      m.setPosition(ax.o.x, ax.o.y, ax.o.z);
       geo.applyMatrix4(m);
       geo.computeVertexNormals();
       boxProjectUVs(geo);
@@ -883,10 +895,9 @@ export class Viewport {
         );
         if (sk.face) {
           // face coordinates: x along u, y up, z along the outward normal
-          const f = sk.face;
-          const n = faceNormal(f);
-          const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(f.u.x, 0, f.u.y), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, 0, n.y));
-          m.setPosition(f.origin.x + n.x * 0.002, 0, f.origin.y + n.y * 0.002);
+          const ax = faceAxes(sk.face);
+          const m = new THREE.Matrix4().makeBasis(v3(ax.u), v3(ax.v), v3(ax.n));
+          m.setPosition(ax.o.x + ax.n.x * 0.002, ax.o.y + ax.n.y * 0.002, ax.o.z + ax.n.z * 0.002);
           fill.geometry.applyMatrix4(m);
         } else {
           fill.rotation.x = -Math.PI / 2;
@@ -898,6 +909,16 @@ export class Viewport {
       const line = sk.face
         ? this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, 0.003, sk.face)
         : this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + 0.003);
+      if (sk.construction) {
+        // dashed, dash length from the size of the line so it reads the same on a bolt and on a house
+        let span = 0;
+        for (let i = 1; i < sk.points.length; i++) span += Math.hypot(sk.points[i].x - sk.points[i - 1].x, sk.points[i].y - sk.points[i - 1].y);
+        const m = line.material as LineMaterial;
+        m.dashed = true;
+        m.dashSize = Math.max(span / 30, 0.0005);
+        m.gapSize = m.dashSize * 0.6;
+        m.needsUpdate = true;
+      }
       line.userData = ud;
       this.model.add(line);
     }
@@ -909,8 +930,7 @@ export class Viewport {
       for (const v of s.draft.points) {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: p.accent, depthTest: false }));
         if (s.draft.face) {
-          const n = faceNormal(s.draft.face);
-          dot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(n.x, 0, n.y));
+          dot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v3(faceNormal3(s.draft.face)));
           dot.position.copy(this.wp(v, 0.004, s.draft.face));
         } else {
           dot.rotation.x = -Math.PI / 2;
@@ -1184,8 +1204,7 @@ export class Viewport {
       if (f.face) {
         if (!f.face.host) return null;
         const w = faceToWorld(f.face, { x: f.cx, y: f.cy });
-        const n = faceNormal(f.face);
-        return { body: bodyIdOf(s.doc, f.face.host) ?? f.face.host, point: new THREE.Vector3(w.x, w.y, w.z), normal: new THREE.Vector3(n.x, 0, n.y) };
+        return { body: bodyIdOf(s.doc, f.face.host) ?? f.face.host, point: new THREE.Vector3(w.x, w.y, w.z), normal: v3(faceNormal3(f.face)) };
       }
       // circle on a top face: the body whose top is at the sketch height and contains the center
       const e = elevationOf(f);
@@ -1239,7 +1258,7 @@ export class Viewport {
         }
       } else if (ud.kind === 'solid') {
         if (ud.box) face = BOX_FACES[h.face?.materialIndex ?? 2];
-        else face = normal.y > 0.5 ? 'y+' : normal.y < -0.5 ? 'y-' : 'side';
+        else face = normal.y > 0.98 ? 'y+' : normal.y < -0.98 ? 'y-' : 'side';
       }
       return { kind: ud.kind, id: ud.id, profileId: ud.profileId, face, point: h.point.clone(), normal, fillable: !!ud.fillable };
     }
@@ -1265,8 +1284,7 @@ export class Viewport {
     const y0 = this.planeY;
     const face = this.face;
     if (face) {
-      const n = faceNormal(face);
-      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(n.x, 0, n.y), this.wp({ x: 0, y: 0 }, 0, face));
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(v3(faceNormal3(face)), this.wp({ x: 0, y: 0 }, 0, face));
       if (!this.raycaster.ray.intersectPlane(plane, hitPt)) return null;
     } else {
       this.ground.constant = -y0;
@@ -1344,8 +1362,7 @@ export class Viewport {
   private showSnap(p: PlanSnap, from: Vec2 | null) {
     this.snapMarker.visible = true;
     if (this.face) {
-      const n = faceNormal(this.face);
-      this.snapMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(n.x, 0, n.y));
+      this.snapMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v3(faceNormal3(this.face)));
     } else this.snapMarker.rotation.set(-Math.PI / 2, 0, 0);
     this.snapMarker.position.copy(this.wp(p, 0.003));
     if (from && p.axis) {
@@ -1381,13 +1398,13 @@ export class Viewport {
     if ((s.tool === 'line' && s.wallMode) || (s.tool === 'rect' && s.roomMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
     if (s.workPlane !== 'auto') {
       // a fixed main plane like in SolidWorks: top = ground of the storey, front/right = vertical through the origin
-      this.face = workPlaneFace(s.workPlane);
-      return this.face ? 0 : activeElevation(s);
+      this.face = workPlaneFace(s.workPlane, s.planeOffset, s.planeAngle);
+      return this.face ? 0 : activeElevation(s) + s.planeOffset;
     }
     const hit = this.pick();
     if (hit?.kind === 'solid' && hit.face === 'y+') return hit.point.y;
-    if (hit?.kind === 'solid' && Math.abs(hit.normal.y) < 0.1) {
-      // side face of a body (walls too): sketch on it, push into it to cut a pocket
+    if (hit?.kind === 'solid' && Math.abs(hit.normal.y) < 0.995) {
+      // side or sloped face of a body (walls and roofs too): sketch on it, push into it to cut a pocket
       const f = findFeature(s.doc, hit.profileId);
       const face = faceAt(hit.point, hit.normal, hit.id);
       if (face && !(isSketch(f) && f.face && sameFace(f.face, face))) {
@@ -1615,14 +1632,17 @@ export class Viewport {
             setState({ draft: { ...d, end: pt } });
             finishDraft();
           }
-        } else setState({ draft: { kind: 'rect', start: pt, end: pt, elevation, ...(face ? { face } : {}) }, hint: 'hint.rect.end' });
+        } else setState({ draft: { kind: 'rect', start: pt, end: pt, elevation, ...(face ? { face } : {}), ...(s.rectMode === 'center' && !s.roomMode ? { center: true } : {}) }, hint: 'hint.rect.end' });
       } else if (s.tool === 'circle') {
         if (d?.kind === 'circle') {
           if (dist(d.center, pt) >= MIN_SIZE) {
             setState({ draft: { ...d, edge: pt } });
             finishDraft();
           }
-        } else setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation, ...(face ? { face } : {}) }, hint: 'hint.circle.edge' });
+        } else {
+          const shape = s.circleShape === 'polygon' ? { kind: 'polygon' as const, sides: s.polygonSides } : s.circleShape === 'slot' ? { kind: 'slot' as const, width: s.slotWidth } : undefined;
+          setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation, ...(face ? { face } : {}), ...(shape ? { shape } : {}) }, hint: shape?.kind === 'slot' ? 'hint.slot.end' : shape ? 'hint.polygon.edge' : 'hint.circle.edge' });
+        }
       }
       return;
     }
@@ -1715,8 +1735,7 @@ export class Viewport {
       const fsk = findFeature(s.doc, hit.profileId);
       if (isSketch(fsk) && fsk.face) {
         // sketch on a side face: pull along the face normal; the far cap of a pulled-out body can be pulled again
-        const n = faceNormal(fsk.face);
-        const axis = new THREE.Vector3(n.x, 0, n.y);
+        const axis = v3(faceNormal3(fsk.face));
         const farCap = hit.kind === 'solid' && !!pp && pp.distance > 0 && hit.normal.dot(axis) > 0.9;
         if (hit.kind === 'solid' && !farCap) {
           setState({ hint: 'hint.pushpull.side' });

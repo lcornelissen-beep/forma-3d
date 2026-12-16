@@ -8,8 +8,27 @@ import type { Vec2 } from './model';
 export type SketchConstraint =
   | { type: 'horizontal' | 'vertical'; seg: number }
   | { type: 'length'; seg: number; value: number }
+  /** radius of an arc segment (its bulge stays, so the chord scales) */
+  | { type: 'radius'; seg: number; value: number }
   | { type: 'parallel' | 'perpendicular' | 'equal'; a: number; b: number }
-  | { type: 'fix'; point: number; at: Vec2 };
+  /** angle from segment a to segment b, counter-clockwise, in radians */
+  | { type: 'angle'; a: number; b: number; value: number }
+  /** neighbouring segments meet without a kink (at least one of them an arc) */
+  | { type: 'tangent'; a: number; b: number }
+  /** two arc segments share their centre */
+  | { type: 'concentric'; a: number; b: number }
+  | { type: 'fix'; point: number; at: Vec2 }
+  /** point lies in the middle of a segment */
+  | { type: 'midpoint'; point: number; seg: number }
+  /** point lies on the (extended) line of a segment */
+  | { type: 'onLine'; point: number; seg: number }
+  /** two points lie on top of each other */
+  | { type: 'coincident'; p: number; q: number }
+  /** two points are mirror images about the line of a segment */
+  | { type: 'symmetric'; p: number; q: number; seg: number };
+
+/** Constraint kinds that relate two segments (a, b). */
+export const PAIR_KINDS = ['parallel', 'perpendicular', 'equal', 'angle', 'tangent', 'concentric'] as const;
 
 export interface SolveResult {
   points: Vec2[];
@@ -26,13 +45,39 @@ export function segmentCount(n: number, closed: boolean): number {
 const segEnds = (seg: number, n: number) => [seg, (seg + 1) % n] as const;
 
 /** Residuals of all constraints for the flat coordinate vector x = [x0, y0, x1, y1, …]. */
-function residuals(x: Float64Array, n: number, cs: SketchConstraint[]): number[] {
+function residuals(x: Float64Array, n: number, cs: SketchConstraint[], bulges: number[] = []): number[] {
   const P = (i: number) => [x[2 * i], x[2 * i + 1]] as const;
   const D = (seg: number) => {
     const [a, b] = segEnds(seg, n);
     const [ax, ay] = P(a);
     const [bx, by] = P(b);
     return [bx - ax, by - ay] as const;
+  };
+  /** direction of a segment where it starts (end = false) or ends (end = true), unit length */
+  const tangentAt = (seg: number, end: boolean) => {
+    const [dx, dy] = D(seg);
+    const l = Math.hypot(dx, dy) || 1e-12;
+    // the tangent of an arc deviates from its chord by half the included angle (= 2·atan(bulge))
+    const phi = 2 * Math.atan(bulges[seg] ?? 0) * (end ? 1 : -1);
+    const c = Math.cos(phi);
+    const s = Math.sin(phi);
+    return [(dx * c - dy * s) / l, (dx * s + dy * c) / l] as const;
+  };
+  const centre = (seg: number) => {
+    const [a] = segEnds(seg, n);
+    const [ax, ay] = P(a);
+    const [dx, dy] = D(seg);
+    const b = bulges[seg] ?? 0;
+    // centre = chord midpoint + normal · (1 − b²) / (4b) · chord
+    const k = (1 - b * b) / (4 * (b || 1e-12));
+    return [ax + dx / 2 - dy * k, ay + dy / 2 + dx * k] as const;
+  };
+  const lineDist = (pt: number, seg: number) => {
+    const [a] = segEnds(seg, n);
+    const [ax, ay] = P(a);
+    const [px, py] = P(pt);
+    const [dx, dy] = D(seg);
+    return ((px - ax) * dy - (py - ay) * dx) / (Math.hypot(dx, dy) || 1e-12);
   };
   const out: number[] = [];
   for (const c of cs) {
@@ -66,6 +111,67 @@ function residuals(x: Float64Array, n: number, cs: SketchConstraint[]): number[]
       case 'fix': {
         const [px, py] = P(c.point);
         out.push(px - c.at.x, py - c.at.y);
+        break;
+      }
+      case 'radius': {
+        const [dx, dy] = D(c.seg);
+        const b = Math.abs(bulges[c.seg] ?? 0) || 1e-12;
+        out.push((Math.hypot(dx, dy) * (1 + b * b)) / (4 * b) - c.value);
+        break;
+      }
+      case 'angle': {
+        const [ax, ay] = D(c.a);
+        const [bx, by] = D(c.b);
+        const cross = ax * by - ay * bx;
+        const dot = ax * bx + ay * by;
+        const cv = Math.cos(c.value);
+        const sv = Math.sin(c.value);
+        // signed difference between the actual and the wanted angle, wrapped to (−π, π]
+        out.push(Math.atan2(cross * cv - dot * sv, dot * cv + cross * sv));
+        break;
+      }
+      case 'tangent': {
+        // the shared vertex: a ends where b starts, or the other way round
+        const aEnd = segEnds(c.a, n)[1] === segEnds(c.b, n)[0];
+        const [ux, uy] = aEnd ? tangentAt(c.a, true) : tangentAt(c.b, true);
+        const [vx, vy] = aEnd ? tangentAt(c.b, false) : tangentAt(c.a, false);
+        out.push(ux * vy - uy * vx);
+        break;
+      }
+      case 'concentric': {
+        const [ax, ay] = centre(c.a);
+        const [bx, by] = centre(c.b);
+        out.push(ax - bx, ay - by);
+        break;
+      }
+      case 'midpoint': {
+        const [a, b] = segEnds(c.seg, n);
+        const [ax, ay] = P(a);
+        const [bx, by] = P(b);
+        const [px, py] = P(c.point);
+        out.push(px - (ax + bx) / 2, py - (ay + by) / 2);
+        break;
+      }
+      case 'onLine':
+        out.push(lineDist(c.point, c.seg));
+        break;
+      case 'coincident': {
+        const [px, py] = P(c.p);
+        const [qx, qy] = P(c.q);
+        out.push(px - qx, py - qy);
+        break;
+      }
+      case 'symmetric': {
+        const [a] = segEnds(c.seg, n);
+        const [ax, ay] = P(a);
+        const [dx, dy] = D(c.seg);
+        const l = Math.hypot(dx, dy) || 1e-12;
+        const [px, py] = P(c.p);
+        const [qx, qy] = P(c.q);
+        const mx = (px + qx) / 2;
+        const my = (py + qy) / 2;
+        // the middle of p–q lies on the axis, and p–q is perpendicular to it
+        out.push(((mx - ax) * dy - (my - ay) * dx) / l, ((qx - px) * dx + (qy - py) * dy) / l);
         break;
       }
     }
@@ -116,16 +222,16 @@ function rank(J: number[][]): number {
   return rk;
 }
 
-function jacobian(x: Float64Array, n: number, cs: SketchConstraint[], free: number[]): number[][] {
-  const r0 = residuals(x, n, cs);
+function jacobian(x: Float64Array, n: number, cs: SketchConstraint[], free: number[], bulges: number[]): number[][] {
+  const r0 = residuals(x, n, cs, bulges);
   const J = r0.map(() => new Array<number>(free.length).fill(0));
   const h = 1e-7;
   free.forEach((v, j) => {
     const keep = x[v];
     x[v] = keep + h;
-    const rp = residuals(x, n, cs);
+    const rp = residuals(x, n, cs, bulges);
     x[v] = keep - h;
-    const rm = residuals(x, n, cs);
+    const rm = residuals(x, n, cs, bulges);
     x[v] = keep;
     for (let i = 0; i < r0.length; i++) J[i][j] = (rp[i] - rm[i]) / (2 * h);
   });
@@ -136,21 +242,16 @@ function jacobian(x: Float64Array, n: number, cs: SketchConstraint[], free: numb
  * Moves the points as little as possible so that all constraints hold (damped minimum-norm Gauss-Newton).
  * `pinned` points (e.g. the one being dragged) stay where they are, if the constraints allow it.
  */
-export function solveSketch(points: Vec2[], closed: boolean, cs: SketchConstraint[], pinned: number[] = []): SolveResult {
+export function solveSketch(points: Vec2[], closed: boolean, cs: SketchConstraint[], pinned: number[] = [], bulges: number[] = []): SolveResult {
   const n = points.length;
-  const valid = cs.filter((c) => {
-    const segs = segmentCount(n, closed);
-    if ('seg' in c) return c.seg >= 0 && c.seg < segs;
-    if ('a' in c) return c.a >= 0 && c.a < segs && c.b >= 0 && c.b < segs && c.a !== c.b;
-    return c.point >= 0 && c.point < n;
-  });
+  const valid = cs.filter((c) => constraintValid(c, n, closed, bulges));
   const x = new Float64Array(points.flatMap((p) => [p.x, p.y]));
   const attempt = (pins: number[]) => {
     const y = Float64Array.from(x);
     const free = [...Array(2 * n).keys()].filter((v) => !pins.includes(v >> 1));
-    let r = residuals(y, n, valid);
+    let r = residuals(y, n, valid, bulges);
     for (let it = 0; it < 60 && r.some((v) => Math.abs(v) > 1e-10); it++) {
-      const J = jacobian(y, n, valid, free);
+      const J = jacobian(y, n, valid, free, bulges);
       // (J Jᵀ + λ I) z = r, step = −Jᵀ z
       const A = J.map((ri, i) => J.map((rj, j) => ri.reduce((s, v, k) => s + v * rj[k], 0) + (i === j ? 1e-9 : 0)));
       const z = solveLinear(A, r);
@@ -158,7 +259,7 @@ export function solveSketch(points: Vec2[], closed: boolean, cs: SketchConstrain
         // redundant constraints: fall back to a gradient step
         free.forEach((v, k) => (y[v] -= 0.5 * J.reduce((s, row, i) => s + row[k] * r[i], 0)));
       } else free.forEach((v, k) => (y[v] -= J.reduce((s, row, i) => s + row[k] * z[i], 0)));
-      r = residuals(y, n, valid);
+      r = residuals(y, n, valid, bulges);
     }
     return { y, ok: r.every((v) => Math.abs(v) < 1e-7) };
   };
@@ -167,9 +268,77 @@ export function solveSketch(points: Vec2[], closed: boolean, cs: SketchConstrain
   const out = Array.from({ length: n }, (_, i) => ({ x: res.y[2 * i], y: res.y[2 * i + 1] }));
   // degrees of freedom: 2 per point minus independent constraint equations (a free sketch can also move as a whole)
   const all = [...Array(2 * n).keys()];
-  const J = valid.length ? jacobian(Float64Array.from(res.y), n, valid, all) : [];
+  const J = valid.length ? jacobian(Float64Array.from(res.y), n, valid, all, bulges) : [];
   const dof = 2 * n - rank(J);
   return { points: res.ok ? out : points, ok: res.ok, dof };
+}
+
+const isArc = (bulges: number[], seg: number) => Math.abs(bulges[seg] ?? 0) > 1e-9;
+
+/** Whether two segments share a vertex (end of one = start of the other). */
+export function adjacentSegments(a: number, b: number, n: number, closed: boolean): boolean {
+  if (a === b) return false;
+  const [a0, a1] = segEnds(a, n);
+  const [b0, b1] = segEnds(b, n);
+  return (a1 === b0 || b1 === a0) && (closed || n > 2 || a1 === b0);
+}
+
+/** Whether a constraint makes sense for this chain (indices in range, arcs where arcs are needed). */
+export function constraintValid(c: SketchConstraint, n: number, closed: boolean, bulges: number[] = []): boolean {
+  const segs = segmentCount(n, closed);
+  const seg = (i: number) => Number.isInteger(i) && i >= 0 && i < segs;
+  const pt = (i: number) => Number.isInteger(i) && i >= 0 && i < n;
+  switch (c.type) {
+    case 'horizontal':
+    case 'vertical':
+    case 'length':
+      return seg(c.seg);
+    case 'radius':
+      return seg(c.seg) && isArc(bulges, c.seg) && c.value > 0;
+    case 'parallel':
+    case 'perpendicular':
+    case 'equal':
+    case 'angle':
+      return seg(c.a) && seg(c.b) && c.a !== c.b;
+    case 'tangent':
+      return seg(c.a) && seg(c.b) && adjacentSegments(c.a, c.b, n, closed) && (isArc(bulges, c.a) || isArc(bulges, c.b));
+    case 'concentric':
+      return seg(c.a) && seg(c.b) && c.a !== c.b && isArc(bulges, c.a) && isArc(bulges, c.b);
+    case 'fix':
+      return pt(c.point);
+    case 'midpoint':
+    case 'onLine': {
+      if (!pt(c.point) || !seg(c.seg)) return false;
+      const [a, b] = segEnds(c.seg, n);
+      return c.point !== a && c.point !== b;
+    }
+    case 'coincident':
+      return pt(c.p) && pt(c.q) && c.p !== c.q;
+    case 'symmetric': {
+      if (!pt(c.p) || !pt(c.q) || c.p === c.q || !seg(c.seg)) return false;
+      const [a, b] = segEnds(c.seg, n);
+      return ![a, b].includes(c.p) || ![a, b].includes(c.q);
+    }
+  }
+}
+
+/** Angle from segment a to segment b (counter-clockwise, radians, −π…π). */
+export function segmentAngle(points: Vec2[], a: number, b: number): number {
+  const n = points.length;
+  const [a0, a1] = segEnds(a, n);
+  const [b0, b1] = segEnds(b, n);
+  const ax = points[a1].x - points[a0].x;
+  const ay = points[a1].y - points[a0].y;
+  const bx = points[b1].x - points[b0].x;
+  const by = points[b1].y - points[b0].y;
+  return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+}
+
+/** Radius of an arc segment (0 for straight ones). */
+export function segmentRadius(points: Vec2[], bulges: number[], seg: number): number {
+  const b = Math.abs(bulges[seg] ?? 0);
+  if (b < 1e-9) return 0;
+  return (segmentLength(points, seg) * (1 + b * b)) / (4 * b);
 }
 
 /** Constraints that a freshly drawn chain obviously wants: near-horizontal and near-vertical segments. */

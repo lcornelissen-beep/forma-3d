@@ -90,7 +90,7 @@ export function applyDimension(doc: FormaDocument, featureId: string, ref: DimRe
     if (f.constraints?.length) {
       // driving dimension: the length becomes a constraint and the solver adjusts the sketch
       const constraints = [...f.constraints.filter((c) => !(c.type === 'length' && c.seg === i)), { type: 'length' as const, seg: i, value }];
-      const r = solveSketch(f.points, f.closed, constraints, [i]);
+      const r = solveSketch(f.points, f.closed, constraints, [i], f.bulges);
       return r.ok ? updateFeature(doc, f.id, { points: r.points, constraints }) : null;
     }
     const nb = { x: a.x + ((b.x - a.x) / l) * value, y: a.y + ((b.y - a.y) / l) * value };

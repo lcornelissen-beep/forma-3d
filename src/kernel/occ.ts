@@ -63,9 +63,10 @@ function sweptSide(r: R, side: NonNullable<BodySpec['side']>): Shape {
   let pen = r.draw([pts[0].x, pts[0].y]);
   for (let i = 1; i < pts.length; i++) pen = pen.lineTo([pts[i].x, pts[i].y]);
   const xDir: [number, number, number] = [side.u.x, -side.u.y, 0];
-  // normal = xDir × up, so the local y axis (normal × xDir) is world up
-  const normal: [number, number, number] = [-side.u.y, -side.u.x, 0];
-  const plane = new r.Plane([side.origin.x, -side.origin.y, 0], xDir, normal);
+  // normal = w·cos(tilt) + up·sin(tilt) with w = (−u.y, u.x) in plan; the local y axis (normal × xDir) runs up the plane
+  const t = side.tilt ?? 0;
+  const normal: [number, number, number] = [-side.u.y * Math.cos(t), -side.u.x * Math.cos(t), Math.sin(t)];
+  const plane = new r.Plane([side.origin.x, -side.origin.y, side.base ?? 0], xDir, normal);
   return pen.close().sketchOnPlane(plane).extrude(side.length) as Shape;
 }
 

@@ -8,9 +8,9 @@ import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layers
 import { dist, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
-import { autoConstraints, segmentCount, segmentLength, solveSketch, type SketchConstraint } from '../core/constraints';
+import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addShell, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, type Tool, type Workspace } from '../core/store';
 import { formatLength, parseLength } from '../core/units';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
@@ -42,6 +42,7 @@ export function PlaneBar() {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const wallMode = useStore((s) => s.wallMode);
+  const splineMode = useStore((s) => s.splineMode);
   const plane = useStore((s) => s.workPlane);
   const workspace = useStore((s) => s.workspace);
   if (workspace !== 'model' || wallMode || !(tool === 'line' || tool === 'rect' || tool === 'circle')) return null;
@@ -53,7 +54,144 @@ export function PlaneBar() {
           {t(`plane.${p}`)}
         </button>
       ))}
+      {plane !== 'auto' && <PlaneOffset />}
+      {!(tool === 'line' && splineMode) && <ShapeOptions />}
     </div>
+  );
+}
+
+/** Reference plane: the chosen main plane moved by a distance and turned by an angle. */
+function PlaneOffset() {
+  const t = useT();
+  const offset = useStore((s) => s.planeOffset);
+  const angle = useStore((s) => s.planeAngle);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  return (
+    <>
+      <i className="plane-sep" aria-hidden="true" />
+      <InlineNumber
+        label={t('plane.offset')}
+        ariaLabel={t('plane.offset.title')}
+        testId="plane-offset"
+        text={formatLength(offset, unit, lang)}
+        parse={(v) => parseLength(v, unit)}
+        onCommit={(n) => setState({ planeOffset: n, draft: null, snap: null })}
+      />
+      <InlineNumber
+        label={t('plane.angle')}
+        ariaLabel={t('plane.angle.title')}
+        testId="plane-angle"
+        text={`${Math.round(angle * 100) / 100}°`.replace('.', lang === 'de' ? ',' : '.')}
+        parse={(v) => {
+          const x = Number(v.replace('°', '').trim());
+          return Number.isFinite(x) && Math.abs(x) <= 90 ? x : null;
+        }}
+        onCommit={(n) => setState({ planeAngle: n, draft: null, snap: null })}
+      />
+    </>
+  );
+}
+
+/** Second group of the sketch bar: how the active tool draws (centre rectangle, polygon, slot, construction line). */
+function ShapeOptions() {
+  const t = useT();
+  const tool = useStore((s) => s.tool);
+  const rectMode = useStore((s) => s.rectMode);
+  const circleShape = useStore((s) => s.circleShape);
+  const sides = useStore((s) => s.polygonSides);
+  const slotWidth = useStore((s) => s.slotWidth);
+  const construction = useStore((s) => s.construction);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const chip = (on: boolean, label: string, testId: string, onClick: () => void, title?: string) => (
+    <button className={`chip ${on ? 'on' : ''}`} aria-pressed={on} data-testid={testId} title={title} onClick={onClick}>
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <i className="plane-sep" aria-hidden="true" />
+      {tool === 'rect' && (
+        <>
+          {chip(rectMode === 'corner', t('shape.rect.corner'), 'shape-rect-corner', () => setState({ rectMode: 'corner' }), t('shape.rect.corner.title'))}
+          {chip(rectMode === 'center', t('shape.rect.center'), 'shape-rect-center', () => setState({ rectMode: 'center' }), t('shape.rect.center.title'))}
+        </>
+      )}
+      {tool === 'circle' && (
+        <>
+          {chip(circleShape === 'circle', t('feature.circle'), 'shape-circle', () => setState({ circleShape: 'circle' }))}
+          {chip(circleShape === 'polygon', t('feature.polygon'), 'shape-polygon', () => setState({ circleShape: 'polygon' }), t('shape.polygon.title'))}
+          {chip(circleShape === 'slot', t('feature.slot'), 'shape-slot', () => setState({ circleShape: 'slot' }), t('shape.slot.title'))}
+          {circleShape === 'polygon' && (
+            <InlineNumber
+              label={t('shape.sides')}
+              testId="shape-sides"
+              text={String(sides)}
+              parse={(v) => {
+                const n = Number(v);
+                return Number.isInteger(n) && n >= 3 && n <= 64 ? n : null;
+              }}
+              onCommit={(n) => setState({ polygonSides: n })}
+            />
+          )}
+          {circleShape === 'slot' && (
+            <InlineNumber
+              label={t('shape.width')}
+              testId="shape-slot-width"
+              text={formatLength(slotWidth, unit, lang)}
+              parse={(v) => {
+                const n = parseLength(v, unit);
+                return n !== null && n > 0 ? n : null;
+              }}
+              onCommit={(n) => setState({ slotWidth: n })}
+            />
+          )}
+        </>
+      )}
+      {tool === 'line' && chip(construction, t('shape.construction'), 'shape-construction', () => setState({ construction: !construction }), t('shape.construction.title'))}
+    </>
+  );
+}
+
+function InlineNumber({ label, text, parse, onCommit, testId, ariaLabel }: { label: string; text: string; parse: (v: string) => number | null; onCommit: (n: number) => void; testId: string; ariaLabel?: string }) {
+  const t = useT();
+  const [v, setV] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const commit = () => {
+    if (v === null) return;
+    const n = parse(v.trim().replace(',', '.'));
+    if (n === null) {
+      setError(true);
+      return;
+    }
+    setError(false);
+    setV(null);
+    onCommit(n);
+  };
+  return (
+    <label className="plane-field">
+      {label}
+      <input
+        aria-label={ariaLabel}
+        data-testid={testId}
+        value={v ?? text}
+        aria-invalid={error}
+        title={error ? t('props.invalidCount') : undefined}
+        inputMode="decimal"
+        onChange={(e) => setV(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') {
+            setV(null);
+            setError(false);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+    </label>
   );
 }
 
@@ -1008,14 +1146,22 @@ export function PropertiesPanel() {
       {sketch?.type === 'circle' && (
         <>
           <LengthField testId="prop-r" label={t('props.r')} value={sketch.r} bind={{ featureId: sketch.id, key: 'r' }} />
+          <LengthField testId="prop-d" label={t('props.d')} value={2 * sketch.r} onCommit={(d) => d > 0 && editFeature(sketch.id, { r: d / 2 })} />
           <LengthField label={t('props.cx')} value={sketch.cx} bind={{ featureId: sketch.id, key: 'cx' }} />
           <LengthField label={t('props.cy')} value={sketch.cy} bind={{ featureId: sketch.id, key: 'cy' }} />
+          <ConcentricPicker circle={sketch} />
         </>
       )}
       {sketch?.type === 'polyline' && (
         <label className="check">
           <input type="checkbox" checked={!!sketch.smooth} onChange={(e) => editFeature(sketch.id, { smooth: e.target.checked || undefined })} data-testid="prop-smooth" />
           {t('props.smooth')}
+        </label>
+      )}
+      {sketch?.type === 'polyline' && !sketch.smooth && (
+        <label className="check">
+          <input type="checkbox" checked={!!sketch.construction} disabled={!sketch.construction && !!pushPullFor(doc, sketch.id)} onChange={(e) => editFeature(sketch.id, { construction: e.target.checked || undefined })} data-testid="prop-construction" />
+          {t('shape.construction')}
         </label>
       )}
       {sketch?.type === 'polyline' && (
@@ -1034,33 +1180,87 @@ export function PropertiesPanel() {
 }
 
 /** Sketch relations of a polyline: status (degrees of freedom), add per segment, list with delete. */
+/** Concentric: puts the centre of this circle on the centre of another circle (and onto its sketch plane height). */
+function ConcentricPicker({ circle }: { circle: import('../core/model').CircleFeature }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const others = doc.features.filter((f): f is import('../core/model').CircleFeature => f.type === 'circle' && f.id !== circle.id && JSON.stringify(f.face ?? null) === JSON.stringify(circle.face ?? null));
+  if (!others.length) return null;
+  return (
+    <label className="field">
+      <span>{t('props.centerOn')}</span>
+      <select
+        value=""
+        data-testid="prop-concentric"
+        onChange={(e) => {
+          const o = others.find((f) => f.id === e.target.value);
+          if (!o) return;
+          editFeature(circle.id, { cx: o.cx, cy: o.cy });
+          toast(t('props.centerOn.done'));
+        }}
+      >
+        <option value="">{t('props.centerOn.none')}</option>
+        {others.map((f) => (
+          <option key={f.id} value={f.id}>{f.name}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
   const t = useT();
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
-  const segs = segmentCount(sketch.points.length, sketch.closed);
+  const n = sketch.points.length;
+  const segs = segmentCount(n, sketch.closed);
+  const bulges = sketch.bulges ?? [];
   const [seg, setSeg] = useState(0);
   const [other, setOther] = useState(1);
+  const [pointP, setPointP] = useState(0);
+  const [pointQ, setPointQ] = useState(1);
   const cs = sketch.constraints ?? [];
-  const status = useMemo(() => solveSketch(sketch.points, sketch.closed, cs), [sketch.points, sketch.closed, cs]);
+  const status = useMemo(() => solveSketch(sketch.points, sketch.closed, sketch.constraints ?? [], [], sketch.bulges), [sketch.points, sketch.closed, sketch.constraints, sketch.bulges]);
   if (segs < 1) return null;
   const s = Math.min(seg, segs - 1);
   const o = Math.min(other, segs - 1);
+  const p = Math.min(pointP, n - 1);
+  const q = Math.min(pointQ, n - 1);
   const add = (c: SketchConstraint) => addConstraint(sketch.id, c);
+  const ok = (c: SketchConstraint) => constraintValid(c, n, sketch.closed, bulges);
+  const deg = (r: number) => `${(Math.round(((r * 180) / Math.PI) * 100) / 100).toLocaleString(lang)}°`;
+  const segName = (i: number) => t('constraints.segN', { n: i + 1 });
+  const ptName = (i: number) => t('constraints.pointN', { n: i + 1 });
   const label = (c: SketchConstraint) => {
     switch (c.type) {
       case 'horizontal':
       case 'vertical':
-        return `${t(`constraints.${c.type}`)} · ${t('constraints.segN', { n: c.seg + 1 })}`;
+        return `${t(`constraints.${c.type}`)} · ${segName(c.seg)}`;
       case 'length':
-        return `${t('constraints.length')} ${formatLength(c.value, unit, lang)} · ${t('constraints.segN', { n: c.seg + 1 })}`;
+      case 'radius':
+        return `${t(`constraints.${c.type}`)} · ${segName(c.seg)}`;
+      case 'angle':
+        return `${t('constraints.angle')} · ${segName(c.a)} / ${c.b + 1}`;
       case 'fix':
-        return `${t('constraints.fix')} · ${t('constraints.pointN', { n: c.point + 1 })}`;
+        return `${t('constraints.fix')} · ${ptName(c.point)}`;
+      case 'midpoint':
+      case 'onLine':
+        return `${t(`constraints.${c.type}`)} · ${ptName(c.point)} → ${segName(c.seg)}`;
+      case 'coincident':
+        return `${t('constraints.coincident')} · ${ptName(c.p)} / ${c.q + 1}`;
+      case 'symmetric':
+        return `${t('constraints.symmetric')} · ${ptName(c.p)} / ${c.q + 1} ↔ ${segName(c.seg)}`;
       default:
-        return `${t(`constraints.${c.type}`)} · ${t('constraints.segN', { n: c.a + 1 })} / ${c.b + 1}`;
+        return `${t(`constraints.${c.type}`)} · ${segName(c.a)} / ${c.b + 1}`;
     }
   };
-  const segOptions = Array.from({ length: segs }, (_, i) => <option key={i} value={i}>{t('constraints.segN', { n: i + 1 })}</option>);
+  const segOptions = Array.from({ length: segs }, (_, i) => <option key={i} value={i}>{segName(i)}{Math.abs(bulges[i] ?? 0) > 1e-9 ? ` (${t('constraints.arc')})` : ''}</option>);
+  const ptOptions = Array.from({ length: n }, (_, i) => <option key={i} value={i}>{ptName(i)}</option>);
+  const chip = (c: SketchConstraint, testId: string, text: string, title?: string) => (
+    <button className="chip" disabled={!ok(c)} onClick={() => add(c)} data-testid={testId} title={title ?? text}>{text}</button>
+  );
+  const sArc = Math.abs(bulges[s] ?? 0) > 1e-9;
+  const arcs = bulges.filter((b) => Math.abs(b) > 1e-9).length;
   return (
     <>
       <div className="section-label">{t('constraints.title')}</div>
@@ -1072,10 +1272,11 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
         <select value={s} onChange={(e) => setSeg(Number(e.target.value))} data-testid="constraint-seg">{segOptions}</select>
       </label>
       <div className="chips">
-        <button className="chip" onClick={() => add({ type: 'horizontal', seg: s })} data-testid="c-horizontal" title={t('constraints.horizontal')}>— {t('constraints.horizontal')}</button>
-        <button className="chip" onClick={() => add({ type: 'vertical', seg: s })} data-testid="c-vertical" title={t('constraints.vertical')}>| {t('constraints.vertical')}</button>
-        <button className="chip" onClick={() => add({ type: 'length', seg: s, value: segmentLength(sketch.points, s) })} data-testid="c-length">↔ {t('constraints.length')}</button>
-        <button className="chip" onClick={() => add({ type: 'fix', point: s, at: sketch.points[s] })} data-testid="c-fix">⚓ {t('constraints.fixStart')}</button>
+        {chip({ type: 'horizontal', seg: s }, 'c-horizontal', `— ${t('constraints.horizontal')}`)}
+        {chip({ type: 'vertical', seg: s }, 'c-vertical', `| ${t('constraints.vertical')}`)}
+        {chip({ type: 'length', seg: s, value: segmentLength(sketch.points, s) }, 'c-length', `↔ ${t('constraints.length')}`)}
+        {sArc && chip({ type: 'radius', seg: s, value: segmentRadius(sketch.points, bulges, s) }, 'c-radius', `R ${t('constraints.radius')}`)}
+        {chip({ type: 'fix', point: s, at: sketch.points[s] }, 'c-fix', `⚓ ${t('constraints.fixStart')}`)}
       </div>
       {segs > 1 && (
         <>
@@ -1084,12 +1285,31 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
             <select value={o} onChange={(e) => setOther(Number(e.target.value))} data-testid="constraint-other">{segOptions}</select>
           </label>
           <div className="chips">
-            {(['parallel', 'perpendicular', 'equal'] as const).map((k) => (
-              <button key={k} className="chip" disabled={o === s} onClick={() => add({ type: k, a: s, b: o })} data-testid={`c-${k}`}>{k === 'parallel' ? '∥' : k === 'perpendicular' ? '⊥' : '='} {t(`constraints.${k}`)}</button>
-            ))}
+            {chip({ type: 'parallel', a: s, b: o }, 'c-parallel', `∥ ${t('constraints.parallel')}`)}
+            {chip({ type: 'perpendicular', a: s, b: o }, 'c-perpendicular', `⊥ ${t('constraints.perpendicular')}`)}
+            {chip({ type: 'equal', a: s, b: o }, 'c-equal', `= ${t('constraints.equal')}`)}
+            {chip({ type: 'angle', a: s, b: o, value: s === o ? 0 : segmentAngle(sketch.points, s, o) }, 'c-angle', `∠ ${t('constraints.angle')}`)}
+            {arcs > 0 && chip({ type: 'tangent', a: s, b: o }, 'c-tangent', `◠ ${t('constraints.tangent')}`, t('constraints.tangent.title'))}
+            {arcs > 1 && chip({ type: 'concentric', a: s, b: o }, 'c-concentric', `◎ ${t('constraints.concentric')}`, t('constraints.concentric.title'))}
           </div>
         </>
       )}
+      <label className="field">
+        <span>{t('constraints.point')}</span>
+        <select value={p} onChange={(e) => setPointP(Number(e.target.value))} data-testid="constraint-point">{ptOptions}</select>
+      </label>
+      <div className="chips">
+        {chip({ type: 'midpoint', point: p, seg: s }, 'c-midpoint', `⊙ ${t('constraints.midpointOf', { seg: s + 1 })}`, t('constraints.midpoint.title'))}
+        {chip({ type: 'onLine', point: p, seg: s }, 'c-online', `⋯ ${t('constraints.onLineOf', { seg: s + 1 })}`, t('constraints.onLine.title'))}
+      </div>
+      <label className="field">
+        <span>{t('constraints.andPoint')}</span>
+        <select value={q} onChange={(e) => setPointQ(Number(e.target.value))} data-testid="constraint-point2">{ptOptions}</select>
+      </label>
+      <div className="chips">
+        {chip({ type: 'coincident', p, q }, 'c-coincident', `● ${t('constraints.coincident')}`, t('constraints.coincident.title'))}
+        {chip({ type: 'symmetric', p, q, seg: s }, 'c-symmetric', `⇋ ${t('constraints.symmetricTo', { seg: s + 1 })}`, t('constraints.symmetric.title'))}
+      </div>
       <div className="chips">
         <button className="chip" onClick={() => {
           const auto = autoConstraints(sketch.points, sketch.closed, cs, 3);
@@ -1102,6 +1322,31 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
           {cs.map((c, i) => (
             <li key={i}>
               <span>{label(c)}</span>
+              {c.type === 'length' || c.type === 'radius' ? (
+                <InlineNumber
+                  label=""
+                  ariaLabel={label(c)}
+                  testId={`c-value-${i}`}
+                  text={formatLength(c.value, unit, lang)}
+                  parse={(v) => {
+                    const x = parseLength(v, unit);
+                    return x !== null && x > 0 ? x : null;
+                  }}
+                  onCommit={(v) => setConstraintValue(sketch.id, i, v)}
+                />
+              ) : c.type === 'angle' ? (
+                <InlineNumber
+                  label=""
+                  ariaLabel={label(c)}
+                  testId={`c-value-${i}`}
+                  text={deg(c.value)}
+                  parse={(v) => {
+                    const x = Number(v.replace('°', '').trim());
+                    return Number.isFinite(x) && Math.abs(x) <= 360 ? (x * Math.PI) / 180 : null;
+                  }}
+                  onCommit={(v) => setConstraintValue(sketch.id, i, v)}
+                />
+              ) : null}
               <button className="icon-btn ghost small" onClick={() => removeConstraint(sketch.id, i)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`c-remove-${i}`}><Icon.trash /></button>
             </li>
           ))}

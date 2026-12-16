@@ -65,6 +65,8 @@ export interface PolylineFeature {
   cornerRadius?: number;
   /** smooth curve through the points (spline) instead of straight segments */
   smooth?: boolean;
+  /** construction line (dashed): reference for snapping and dimensions, never a profile or exported */
+  construction?: boolean;
   /** sketch relations (horizontal, length, parallel …), kept true by the solver */
   constraints?: SketchConstraint[];
   /** layer id; missing = default layer '0' */
@@ -344,14 +346,20 @@ export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
 export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature | ImportFeature;
 
 /**
- * Vertical sketch plane on a side face of a body. Sketch coordinates (x, y): x runs along `u` (plan,
- * unit length) from `origin`, y is the world height. The face looks outwards along n = (−u.y, u.x).
+ * Sketch plane on a face of a body or on a reference plane. Sketch coordinates (x, y): x runs along `u`
+ * (plan, unit length, always horizontal) from `origin`; y runs up the plane. Without `tilt` the plane is
+ * vertical (y = world height) and looks outwards along n = (−u.y, u.x). `tilt` leans it back about u
+ * (radians, π/2 = lying flat, facing up); `base` is the world height of the origin.
  */
 export interface SketchFace {
   origin: Vec2;
   u: Vec2;
   /** push/pull id of the body the sketch was drawn on (pushing into it cuts a pocket) */
   host?: string;
+  /** lean of the plane from vertical, radians (0 = vertical, π/2 = horizontal facing up) */
+  tilt?: number;
+  /** world height of the origin (default 0) */
+  base?: number;
 }
 
 export interface Vec3 {
@@ -360,35 +368,72 @@ export interface Vec3 {
   z: number;
 }
 
-/** Outward normal of a sketch face in plan coordinates. */
+/** Outward normal of a sketch face in plan coordinates (its horizontal part, unit length). */
 export function faceNormal(f: SketchFace): Vec2 {
   return { x: -f.u.y, y: f.u.x };
 }
 
+/** World axes of a sketch face (three.js: x, height, plan y): u along sketch x, v along sketch y, n outwards. */
+export function faceAxes(f: SketchFace): { o: Vec3; u: Vec3; v: Vec3; n: Vec3 } {
+  const w = faceNormal(f);
+  const t = f.tilt ?? 0;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return {
+    o: { x: f.origin.x, y: f.base ?? 0, z: f.origin.y },
+    u: { x: f.u.x, y: 0, z: f.u.y },
+    v: { x: -s * w.x, y: c, z: -s * w.y },
+    n: { x: c * w.x, y: s, z: c * w.y },
+  };
+}
+
+/** Outward unit normal of a sketch face in world coordinates. */
+export function faceNormal3(f: SketchFace): Vec3 {
+  return faceAxes(f).n;
+}
+
 /** World point (three.js: x, height, plan y) of a sketch point on a face, `off` along the outward normal. */
 export function faceToWorld(f: SketchFace, p: Vec2, off = 0): Vec3 {
-  const n = faceNormal(f);
-  return { x: f.origin.x + f.u.x * p.x + n.x * off, y: p.y, z: f.origin.y + f.u.y * p.x + n.y * off };
+  const { o, u, v, n } = faceAxes(f);
+  return { x: o.x + u.x * p.x + v.x * p.y + n.x * off, y: o.y + v.y * p.y + n.y * off, z: o.z + u.z * p.x + v.z * p.y + n.z * off };
 }
 
 /** Sketch coordinates of a world point projected onto the face plane. */
 export function worldToFace(f: SketchFace, w: Vec3): Vec2 {
-  return { x: (w.x - f.origin.x) * f.u.x + (w.z - f.origin.y) * f.u.y, y: w.y };
+  const { o, u, v } = faceAxes(f);
+  const d = { x: w.x - o.x, y: w.y - o.y, z: w.z - o.z };
+  return { x: d.x * u.x + d.z * u.z, y: d.x * v.x + d.y * v.y + d.z * v.z };
 }
 
-/** Sketch face through a world point with a horizontal outward normal (from a picked side face). */
+/**
+ * Sketch face through a world point with the given outward normal (from a picked face). Vertical and
+ * sloped faces work; faces lying flat (top faces) return null, they are drawn in plan at their height.
+ */
 export function faceAt(point: Vec3, normal: Vec3, host?: string): SketchFace | null {
-  const l = Math.hypot(normal.x, normal.z);
-  if (l < 1e-9 || Math.abs(normal.y) > 0.1) return null;
-  const n = { x: normal.x / l, y: normal.z / l };
+  const len = Math.hypot(normal.x, normal.y, normal.z) || 1;
+  const N = { x: normal.x / len, y: normal.y / len, z: normal.z / len };
+  const l = Math.hypot(N.x, N.z);
+  if (l < 0.05) return null;
+  const n = { x: N.x / l, y: N.z / l };
   const round = (v: number) => Math.round(v * 1e9) / 1e9;
+  const u = { x: round(n.y), y: round(-n.x) };
+  if (Math.abs(N.y) < 1e-6) {
+    const d = n.x * point.x + n.y * point.z;
+    return { origin: { x: round(n.x * d), y: round(n.y * d) }, u, ...(host ? { host } : {}) };
+  }
+  // sloped: the origin is the point below/above the picked one where the plane's contour line meets the plan normal through 0
+  const tilt = Math.asin(Math.max(-1, Math.min(1, N.y)));
   const d = n.x * point.x + n.y * point.z;
-  return { origin: { x: round(n.x * d), y: round(n.y * d) }, u: { x: round(n.y), y: round(-n.x) }, ...(host ? { host } : {}) };
+  return { origin: { x: round(n.x * d), y: round(n.y * d) }, u, tilt: round(tilt), base: round(point.y), ...(host ? { host } : {}) };
 }
 
 export function sameFace(a?: SketchFace, b?: SketchFace): boolean {
   if (!a || !b) return !a && !b;
-  return Math.abs(a.u.x - b.u.x) < 1e-6 && Math.abs(a.u.y - b.u.y) < 1e-6 && Math.abs(a.origin.x - b.origin.x) < 1e-6 && Math.abs(a.origin.y - b.origin.y) < 1e-6;
+  // same plane: same outward normal and the same distance from the world origin
+  const A = faceAxes(a);
+  const B = faceAxes(b);
+  const dot = (p: Vec3, q: Vec3) => p.x * q.x + p.y * q.y + p.z * q.z;
+  return Math.abs(A.n.x - B.n.x) < 1e-6 && Math.abs(A.n.y - B.n.y) < 1e-6 && Math.abs(A.n.z - B.n.z) < 1e-6 && Math.abs(dot(A.n, A.o) - dot(B.n, B.o)) < 1e-6;
 }
 
 export function elevationOf(f: SketchFeature): number {

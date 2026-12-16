@@ -16,24 +16,39 @@ export interface SideProfile {
   u: Vec2;
   points: Vec2[];
   length: number;
+  /** lean of the profile plane from vertical (radians); the sweep runs along its normal */
+  tilt?: number;
+  /** world height of the origin */
+  base?: number;
 }
 
 export function sideW(u: Vec2): Vec2 {
   return { x: -u.y, y: u.x };
 }
 
-/** Plan footprint of a side profile (rectangle). */
+/** Profile point (x along u, y up the plane) swept `l` along the plane normal: plan offset along w and height. */
+function sideAt(s: SideProfile, x: number, y: number, l: number) {
+  const t = s.tilt ?? 0;
+  const c = Math.cos(t);
+  const sn = Math.sin(t);
+  return { along: x, across: -sn * y + c * l, height: (s.base ?? 0) + c * y + sn * l };
+}
+
+/** Plan footprint of a side profile (rectangle around everything it covers). */
 export function sideFootprint(s: SideProfile): Vec2[] {
   const xs = s.points.map((p) => p.x);
   const a = Math.min(...xs);
   const b = Math.max(...xs);
+  const across = s.points.flatMap((p) => [sideAt(s, p.x, p.y, 0).across, sideAt(s, p.x, p.y, s.length).across]);
+  const c0 = Math.min(...across);
+  const c1 = Math.max(...across);
   const w = sideW(s.u);
   const at = (x: number, l: number) => ({ x: s.origin.x + s.u.x * x + w.x * l, y: s.origin.y + s.u.y * x + w.y * l });
-  return [at(a, 0), at(b, 0), at(b, s.length), at(a, s.length)];
+  return [at(a, c0), at(b, c0), at(b, c1), at(a, c1)];
 }
 
 export function sideHeights(s: SideProfile): { y0: number; y1: number } {
-  const ys = s.points.map((p) => p.y);
+  const ys = s.points.flatMap((p) => [sideAt(s, p.x, p.y, 0).height, sideAt(s, p.x, p.y, s.length).height]);
   return { y0: Math.min(...ys), y1: Math.max(...ys) };
 }
 

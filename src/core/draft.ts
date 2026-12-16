@@ -9,7 +9,7 @@ import {
   pushPullFor,
   updateFeature,
 } from './model';
-import { dist, offsetSketch } from './sketch';
+import { dist, offsetSketch, outlineOf, signedArea } from './sketch';
 
 const elev = (e?: number) => (e ? { elevation: e } : {});
 /** sketch plane of a new sketch: a side face or a height */
@@ -20,7 +20,8 @@ import type { SketchFace, SketchFeature } from './model';
 export type Face = 'sketch' | 'y+' | 'y-' | 'x+' | 'x-' | 'z+' | 'z-' | 'side';
 
 export type Draft =
-  | { kind: 'rect'; start: Vec2; end: Vec2; elevation?: number; face?: SketchFace }
+  /** `center`: start is the middle of the rectangle (SolidWorks centre rectangle) */
+  | { kind: 'rect'; start: Vec2; end: Vec2; elevation?: number; face?: SketchFace; center?: boolean }
   | {
       kind: 'polyline';
       points: Vec2[];
@@ -36,11 +37,17 @@ export type Draft =
       wall?: { thickness: number; height: number };
       /** smooth spline through the points */
       smooth?: boolean;
+      /** construction line: reference only, never a profile */
+      construction?: boolean;
     }
   | { kind: 'grip'; featureId: string; index: number; pos: Vec2; origin: Vec2 }
   /** dragging a SubD cage point of a push/pull body: offset at the start + drag (x, height, plan y) */
   | { kind: 'cage'; featureId: string; vertex: number; start: [number, number, number]; delta: [number, number, number] }
-  | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number; face?: SketchFace }
+  /**
+   * Circle tool. `shape` polygon: regular polygon with a corner at `edge`; slot: straight slot from
+   * `center` to `edge` (arc centres) with the given width.
+   */
+  | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number; face?: SketchFace; shape?: { kind: 'polygon'; sides: number } | { kind: 'slot'; width: number } }
   | { kind: 'offset'; targetId: string; anchor: Vec2; normal: Vec2; distance: number; elevation?: number }
   | { kind: 'pushpull'; targetId: string; face: Face; delta: number };
 
@@ -52,6 +59,36 @@ export interface DraftContext {
   polylineName: string;
   circleName: string;
   wallName?: string;
+  polygonName?: string;
+  slotName?: string;
+  constructionName?: string;
+}
+
+/** Corners of a regular polygon around `c` with one corner at `edge`. */
+export function polygonPoints(c: Vec2, edge: Vec2, sides: number): Vec2[] {
+  const r = dist(c, edge);
+  const a0 = Math.atan2(edge.y - c.y, edge.x - c.x);
+  const n = Math.max(3, Math.min(64, Math.round(sides)));
+  return Array.from({ length: n }, (_, i) => ({ x: c.x + r * Math.cos(a0 + (2 * Math.PI * i) / n), y: c.y + r * Math.sin(a0 + (2 * Math.PI * i) / n) }));
+}
+
+/**
+ * Straight slot around the centre line a–b: two straight sides and two half circles. The bulge sign is
+ * chosen so the arcs bulge outwards (the larger enclosed area).
+ */
+export function slotChain(a: Vec2, b: Vec2, width: number): { points: Vec2[]; bulges: number[] } | null {
+  const l = dist(a, b);
+  if (l < MIN_SIZE || width < MIN_SIZE) return null;
+  const n = { x: (-(b.y - a.y) / l) * (width / 2), y: ((b.x - a.x) / l) * (width / 2) };
+  const points = [
+    { x: a.x + n.x, y: a.y + n.y },
+    { x: b.x + n.x, y: b.y + n.y },
+    { x: b.x - n.x, y: b.y - n.y },
+    { x: a.x - n.x, y: a.y - n.y },
+  ];
+  const area = (sign: number) => Math.abs(signedArea(outlineOf({ id: '', type: 'polyline', name: '', points, closed: true, bulges: [0, sign, 0, sign] }).points));
+  const sign = area(1) > area(-1) ? 1 : -1;
+  return { points, bulges: [0, sign, 0, sign] };
 }
 
 /** Is this face the far (movable) cap of an extrusion with the given distance? */
@@ -66,7 +103,7 @@ export function isFarCap(face: Face, distance: number): boolean {
 export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext): FormaDocument | null {
   switch (draft.kind) {
     case 'rect': {
-      const r = normalizeRect(draft.start, draft.end);
+      const r = draft.center ? normalizeRect({ x: 2 * draft.start.x - draft.end.x, y: 2 * draft.start.y - draft.end.y }, draft.end) : normalizeRect(draft.start, draft.end);
       if (r.w < MIN_SIZE || r.h < MIN_SIZE) return null;
       return { ...doc, features: [...doc.features, { id: ctx.newId('rect'), type: 'rect', name: ctx.rectName, ...r, ...plane(draft) }] };
     }
@@ -106,13 +143,22 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
           ...doc.features,
           draft.smooth
             ? { id: ctx.newId('poly'), type: 'polyline', name: ctx.splineName ?? ctx.polylineName, points, closed, smooth: true, ...plane(draft) }
-            : { id: ctx.newId('poly'), type: 'polyline', name: ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}), ...plane(draft) },
+            : { id: ctx.newId('poly'), type: 'polyline', name: draft.construction ? (ctx.constructionName ?? ctx.polylineName) : ctx.polylineName, points, closed, ...(hasArc ? { bulges } : {}), ...(draft.construction ? { construction: true } : {}), ...plane(draft) },
         ],
       };
     }
     case 'circle': {
       const r = dist(draft.center, draft.edge);
       if (r < MIN_SIZE) return null;
+      if (draft.shape?.kind === 'polygon') {
+        const points = polygonPoints(draft.center, draft.edge, draft.shape.sides);
+        return { ...doc, features: [...doc.features, { id: ctx.newId('poly'), type: 'polyline', name: ctx.polygonName ?? ctx.polylineName, points, closed: true, ...plane(draft) }] };
+      }
+      if (draft.shape?.kind === 'slot') {
+        const c = slotChain(draft.center, draft.edge, draft.shape.width);
+        if (!c) return null;
+        return { ...doc, features: [...doc.features, { id: ctx.newId('poly'), type: 'polyline', name: ctx.slotName ?? ctx.polylineName, ...c, closed: true, ...plane(draft) }] };
+      }
       return {
         ...doc,
         features: [...doc.features, { id: ctx.newId('circle'), type: 'circle', name: ctx.circleName, cx: draft.center.x, cy: draft.center.y, r, ...plane(draft) }],
@@ -183,7 +229,7 @@ function moveGrip(f: SketchFeature, index: number, p: Vec2): Partial<SketchFeatu
       if ((index < n - 1 || f.closed) && dist(next, p) < MIN_SIZE) return null;
       if (f.constraints?.length) {
         // the dragged point stays put, the rest follows the sketch relations
-        const r = solveSketch(points, f.closed, f.constraints, [index]);
+        const r = solveSketch(points, f.closed, f.constraints, [index], f.bulges);
         return r.ok ? { points: r.points } : null;
       }
       return { points };
@@ -243,7 +289,8 @@ export function rectWithTypedSize(draft: Extract<Draft, { kind: 'rect' }>, dims:
   const h = Math.abs(dims.length > 1 ? dims[1] : dims[0]);
   const sx = draft.end.x - draft.start.x < 0 ? -1 : 1;
   const sy = draft.end.y - draft.start.y < 0 ? -1 : 1;
-  return { ...draft, end: { x: draft.start.x + sx * w, y: draft.start.y + sy * h } };
+  const k = draft.center ? 0.5 : 1;
+  return { ...draft, end: { x: draft.start.x + sx * w * k, y: draft.start.y + sy * h * k } };
 }
 
 /** Point at `length` from `from`, in the direction of `toward` (or +X if toward is on top of from). */
