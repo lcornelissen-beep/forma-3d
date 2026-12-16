@@ -435,3 +435,7 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .measure-list dt { color: var(--text-muted); }
 .measure-list dd { margin: 0; text-align: right; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .measure-list .measure-main { font-size: var(--text-m); font-weight: 600; color: var(--text); }
+
+.collisions { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); }
+.collision-row { background: transparent; border: 1px solid var(--warning); color: var(--text); font: inherit; cursor: pointer; text-align: left; font-size: var(--text-s); padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); }
+.collision-row:hover { background: var(--surface-hover); }

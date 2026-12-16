@@ -31,6 +31,7 @@
 | UI | Oberfläche nach `docs/UI-VERBESSERUNG-PROMPT.md`: Audit (`docs/ux-audit.md`), Konzept, Glossar; Topbar über volle Breite, Achsenkreuz, einklappbare Abschnitte, Startkarte mit „Zuletzt“, Panels ausblenden, Aktionsleiste an der Auswahl, Verlaufsliste, Zahlenfelder mit Pfeiltasten/Ziehen, Fragen in der Palette, Kontrast/Zielgrößen nach WCAG 2.2 AA, mitgelieferte Schriften, 20 visuelle Regressionstests | ✅ |
 | 10 | Fundament für Konstrukteure: STEP/STL-Import, Feature-Baum (Rückrollleiste, Unterdrücken, Umsortieren), Messen und Masseeigenschaften, Langloch/Vieleck/Mittelpunkt-Rechteck/Hilfslinien, Beziehungen (Winkel, Radius, tangential, konzentrisch, symmetrisch, Mittelpunkt, auf Linie, deckungsgleich), Durchmesser, Referenzebenen (Abstand, Winkel), Skizzen auf schrägen Flächen | ✅ weitgehend (offen: Ellipse, Skizze spiegeln, Elemente übernehmen, Beziehungen zwischen verschiedenen Skizzen, stabile Bezüge; IGES fehlt im OCC-Build; Referenzebenen sind Werkzeug-Einstellungen, keine eigenen Baum-Einträge) |
 | 11 | Teile-Funktionen: Austragen-Optionen (Mittelebene, Formschräge, dünnwandig, bis Tiefe), Kuppel, Rippe, Muster an Punkten einer Linie und gleichmäßig entlang einer Kurve, Körper teilen (Ebene quer zu X/Y/Z, ein Teil oder beide mit Abstand, auch direkt an einer gewählten Fläche), Drehkörper um jede Skizzenkante mit Achsabstand (Ringe), veränderliche Verrundung, Ein-Klick-Lösungen für fehlerhafte Schritte, Sweep mit Verdrehung und Verjüngung, ebene Flächen direkt verschieben (auch an importierten Teilen), Austragen bis Körper | 🔨 läuft (11a–h fertig; offen: Gewinde als Geometrie, Fläche löschen, Loft mit Führungskurven) |
+| 12 | Baugruppen: Kollisionsprüfung (Überschneidungen mit Volumen, so wie die Teile stehen) | 🔨 läuft (12a fertig) |
 
 ## Nächste konkrete Schritte
 
@@ -256,3 +257,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 ## Technik Phase 11h (Austragen bis Körper)
 
 - `PushPullFeature.upTo` (Körper-Id, früher im Verlauf): Höhe = Abstand der Skizze bis zur Unterseite (`y0`) eines Körpers darüber bzw. Oberseite (`y1`) eines Körpers darunter, aus dem Rebuild, folgt Änderungen. Exakt für ebene waagerechte Flächen (Hüllquader). Überlappt die Skizzenhöhe den Körper → `upto-target` mit Ein-Klick-Lösung.
+
+## Technik Phase 12a (Kollisionsprüfung)
+
+- OCC `interferences()`: alle Körper wie platziert (`placed`), Paare mit überlappenden Hüllquadern werden geschnitten; gemeinsames Volumen > 1 mm³ zählt (Berühren nicht). Worker-Anfrage `interference`.
+- Befehl `collisions`, Knopf im Bauteile-Bereich, Ergebnis `state.collisions` als Liste (Klick wählt das Paar), Funde sind ausgewählt. `formatVolume` in units.ts.

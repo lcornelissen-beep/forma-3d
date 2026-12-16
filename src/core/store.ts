@@ -144,6 +144,8 @@ export interface AppState {
   explode: number;
   /** bill of materials shown in its dialog */
   bom: BomRow[] | null;
+  /** result of the last collision check: overlapping body pairs (null = not checked) */
+  collisions: { a: string; b: string; volume: number }[] | null;
   /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
   mate: { partId: string; a: { point: [number, number, number]; normal: [number, number, number] } | null } | null;
   /** AI assistant side panel */
@@ -242,6 +244,7 @@ export function createInitialState(): AppState {
     pdfPlan: null,
     explode: 0,
     bom: null,
+    collisions: null,
     assistantOpen: false,
     panelsHidden: false,
     undoListOpen: false,

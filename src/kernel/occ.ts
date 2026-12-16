@@ -501,6 +501,51 @@ function placed(r: R, spec: BodySpec): Shape {
   return shape.translate([p.move[0], -p.move[2], p.move[1]]) as Shape;
 }
 
+/** A pair of bodies that overlap, with the shared volume (m³) and the centre of the overlap (world). */
+export interface Interference {
+  a: string;
+  b: string;
+  volume: number;
+  center: [number, number, number];
+}
+
+/**
+ * Collision check: every pair of bodies (as placed in the assembly) whose boxes overlap is intersected;
+ * a shared volume above `minVolume` (default 1 mm³) counts. Touching faces do not.
+ */
+export function interferences(r: R, specs: BodySpec[], minVolume = 1e-9): Interference[] {
+  const shapes = specs.map((s) => {
+    try {
+      const shape = placed(r, s);
+      const [lo, hi] = shape.boundingBox.bounds;
+      return { id: s.id, shape, lo, hi };
+    } catch {
+      return null;
+    }
+  });
+  const out: Interference[] = [];
+  for (let i = 0; i < shapes.length; i++) {
+    for (let j = i + 1; j < shapes.length; j++) {
+      const A = shapes[i];
+      const B = shapes[j];
+      if (!A || !B) continue;
+      if ([0, 1, 2].some((k) => A.hi[k] <= B.lo[k] + 1e-9 || B.hi[k] <= A.lo[k] + 1e-9)) continue;
+      try {
+        const common = A.shape.clone().intersect(B.shape.clone()) as Shape;
+        const vp = r.measureShapeVolumeProperties(common);
+        const volume = vp.volume;
+        if (volume > minVolume) {
+          const c = vp.centerOfMass as [number, number, number];
+          out.push({ a: A.id, b: B.id, volume, center: [c[0], c[2], -c[1]] });
+        }
+      } catch {
+        /* no common solid */
+      }
+    }
+  }
+  return out;
+}
+
 /** Volume, surface, centre of mass and inertia (density 1) of a body as placed, OCC axes, metres. */
 export function bodyProps(r: R, spec: BodySpec): import('../core/measure').KernelProps {
   const shape = placed(r, spec);

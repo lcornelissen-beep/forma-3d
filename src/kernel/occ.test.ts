@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import { fileURLToPath } from 'node:url';
-import { bodyProps, buildBody, exportBodies, inspectImport, loadImports, meshSolid } from './occ';
+import { bodyProps, buildBody, exportBodies, inspectImport, interferences, loadImports, meshSolid } from './occ';
 import { subdMeshData } from '../core/subd';
 import { allBodySpecs } from './spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
@@ -601,5 +601,30 @@ describe('Phase 11g: move a flat face', () => {
   });
   it('a face that is not there any more is reported', () => {
     expect(mv({ x: 2, y: 5, z: 1.5 }, { x: 0, y: 1, z: 0 }, 1).errors).toEqual([{ featureId: 'm', code: 'face-move' }]);
+  });
+});
+
+describe('Phase 12a: collision check', () => {
+  it('finds overlapping bodies, ignores touching and separate ones, and follows assembly placement', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'r1', type: 'rect', name: 'A', x: 0, y: 0, w: 1, h: 1 },
+      { id: 'a', type: 'pushpull', name: 'A', target: 'r1', distance: 1 },
+      { id: 'r2', type: 'rect', name: 'B', x: 0.5, y: 0.5, w: 1, h: 1 },
+      { id: 'b', type: 'pushpull', name: 'B', target: 'r2', distance: 1 },
+      { id: 'r3', type: 'rect', name: 'C', x: 1.5, y: 0, w: 1, h: 0.4 },
+      { id: 'c', type: 'pushpull', name: 'C', target: 'r3', distance: 1 },
+      { id: 'r4', type: 'rect', name: 'D', x: 5, y: 5, w: 1, h: 1 },
+      { id: 'dd', type: 'pushpull', name: 'D', target: 'r4', distance: 1 },
+    ];
+    // A and B share 0.5 × 0.5 × 1; C only touches B's side; D is far away
+    const found = interferences(replicad, allBodySpecs(d));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ a: 'a', b: 'b' });
+    expect(found[0].volume).toBeCloseTo(0.25, 6);
+    // moving part D onto A makes a second collision
+    d.parts = [{ id: 'p', name: 'D', bodies: ['dd'], move: [-5, 0, -5] }];
+    const again = interferences(replicad, allBodySpecs(d));
+    expect(again.map((c) => [c.a, c.b].sort().join('-')).sort()).toEqual(['a-b', 'a-dd', 'b-dd']);
   });
 });

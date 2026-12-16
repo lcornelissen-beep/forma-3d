@@ -299,6 +299,21 @@ async function currentBom(): Promise<BomRow[]> {
   return bomRows(doc, solids, await bodyVolumes(solids));
 }
 
+/** Collision check over all bodies as placed: overlapping pairs are listed and selected. */
+export async function checkCollisions() {
+  const doc = store.getState().doc;
+  const solids = rebuild(doc).solids.filter((s) => !(s.subd && !needsKernel(s)));
+  const specs = solids.map((s) => bodySpec(doc, s)).filter((s): s is NonNullable<typeof s> => s !== null);
+  if (specs.length < 2) {
+    store.toast(store.t('collisions.few'), 'error');
+    return;
+  }
+  store.toast(store.t('collisions.working'));
+  const found = await kernel.interference(specs);
+  store.setState({ collisions: found.map((c) => ({ a: c.a, b: c.b, volume: c.volume })), selection: [...new Set(found.flatMap((c) => [c.a, c.b]))] });
+  store.toast(found.length ? store.t('collisions.found', { n: found.length }) : store.t('collisions.none'), found.length ? 'error' : undefined);
+}
+
 async function showBom() {
   if (!rebuild(store.getState().doc).solids.length) {
     store.toast(store.t('drawing.empty'), 'error');
@@ -571,6 +586,7 @@ export const commands: Command[] = [
   { id: 'drawingSection', title: 'cmd.drawingSection', keywords: 'schnitt a-a schnittansicht schraffur zeichnung section view hatching drawing', run: () => void makeDrawing(true) },
   { id: 'drawing', title: 'cmd.drawing', keywords: 'zeichnung technische zeichnung werkstattzeichnung ansichten blatt drawing sheet blueprint 2d drucken pdf vorderansicht draufsicht', run: () => void makeDrawing() },
   { id: 'addPart', title: 'cmd.addPart', keywords: 'bauteil baugruppe part assembly gruppe group komponente component zusammenfassen', run: () => void store.addPart() },
+  { id: 'collisions', title: 'cmd.collisions', keywords: 'kollision kollisionen prüfen überschneidung durchdringung interferenz überlappen collision interference clash check baugruppe', run: () => void checkCollisions() },
   { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },
   {
     id: 'explode', title: 'cmd.explode', keywords: 'explosionsansicht explode exploded view auseinander baugruppe',
@@ -633,7 +649,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'collisions', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'exportVideo', 'shareLink'] },
 ];

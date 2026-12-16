@@ -12,7 +12,7 @@ import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLe
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
 import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
-import { formatArea, formatLength, parseLength } from '../core/units';
+import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
@@ -1794,6 +1794,10 @@ function PartsSection() {
   const parts = useMemo(() => liveParts(doc, rebuild(doc).solids), [doc]);
   const [placing, setPlacing] = useState<string | null>(null);
   const placed = parts.find((p) => p.id === placing);
+  const collisions = useStore((s) => s.collisions);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const nameOf = (id: string) => findFeature(doc, id)?.name ?? id;
   return (
     <PanelSection id="parts" title={t('parts.title')} count={parts.length} actions={<button className="icon-btn ghost" onClick={() => addPart()} title={parts.length ? t('parts.add') : t('parts.empty')} aria-label={t('parts.add')} data-testid="part-add">+</button>}>
       {!parts.length && <p className="muted small">{t('parts.empty')}</p>}
@@ -1819,8 +1823,20 @@ function PartsSection() {
           )}
           <div className="view-actions">
             <button className="chip" onClick={() => runCommand('bom')} data-testid="show-bom">{t('parts.bom')}</button>
+            <button className="chip" onClick={() => runCommand('collisions')} data-testid="check-collisions">{t('cmd.collisions')}</button>
           </div>
         </>
+      )}
+      {collisions && collisions.length > 0 && (
+        <div className="collisions" data-testid="collisions">
+          <div className="section-label">{t('collisions.title')}</div>
+          {collisions.map((c, i) => (
+            <button key={`${c.a}-${c.b}`} className="collision-row" data-testid={`collision-${i}`} onClick={() => setState({ selection: [c.a, c.b] })}>
+              {t('collisions.row', { a: nameOf(c.a), b: nameOf(c.b), v: formatVolume(c.volume, unit, lang) })}
+            </button>
+          ))}
+          <button className="chip" onClick={() => setState({ collisions: null })}>{t('collisions.clear')}</button>
+        </div>
       )}
     </PanelSection>
   );

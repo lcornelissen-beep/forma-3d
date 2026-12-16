@@ -138,6 +138,14 @@ export function formatLength(meters: number, unit: LengthUnit = 'm', lang = 'de'
   return `${nf.format(Object.is(v, -0) ? 0 : v)} ${unit}`;
 }
 
+/** A volume (m³) in the cube of the display unit, e.g. "2.400 mm³" (small volumes keep three digits). */
+export function formatVolume(m3: number, unit: LengthUnit = 'm', lang = 'de'): string {
+  const v = m3 / (FACTOR[unit] * FACTOR[unit] * FACTOR[unit]);
+  const digits = v >= 100 ? 0 : v >= 1 ? 2 : 3;
+  const nf = new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-US', { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  return `${nf.format(v)} ${unit}³`;
+}
+
 /** An area (m²) in the square of the display unit, e.g. "1.200 mm²". */
 export function formatArea(m2: number, unit: LengthUnit = 'm', lang = 'de'): string {
   const digits = unit === 'm' ? 2 : unit === 'cm' ? 1 : 0;

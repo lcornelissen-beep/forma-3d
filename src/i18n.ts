@@ -1042,6 +1042,16 @@ const de = {
   'help.upTo.title': "Austragen bis Körper",
   'help.upTo.body': "Wähle einen Push/Pull-Körper und stelle in den Eigenschaften „Austragen bis“ auf einen anderen Körper. Der Körper wächst dann von der Skizze genau bis an dessen Unterseite (oder, nach unten, bis an dessen Oberseite) und passt sich an, wenn sich der andere Körper ändert.",
   'props.upTo.note': "Die Höhe ergibt sich aus dem gewählten Körper; die Zahl oben gilt erst wieder bei „Abstand“.",
+  'cmd.collisions': "Kollisionen prüfen",
+  'collisions.few': "Für eine Kollisionsprüfung braucht es mindestens zwei Körper.",
+  'collisions.working': "Prüfe, ob sich Körper überschneiden …",
+  'collisions.found': "{n} Überschneidung(en) gefunden. Die Körper sind ausgewählt.",
+  'collisions.none': "Keine Kollisionen: kein Körper ragt in einen anderen.",
+  'collisions.title': "Überschneidungen",
+  'collisions.row': "{a} ↔ {b}: {v}",
+  'collisions.clear': "Liste schließen",
+  'help.collisions.title': "Kollisionen prüfen",
+  'help.collisions.body': "„Kollisionen prüfen“ (Bauteile-Bereich oder Befehle) rechnet für jedes Körperpaar, ob es sich überschneidet, so wie die Teile in der Baugruppe stehen. Gefundene Paare werden ausgewählt und mit dem gemeinsamen Volumen aufgelistet; ein Klick wählt das Paar. Nur Berühren zählt nicht.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2088,6 +2098,16 @@ const en: Record<MessageKey, string> = {
   'help.upTo.title': "Extrude up to a body",
   'help.upTo.body': "Select a push/pull body and set “Extrude up to” in Properties to another body. It then grows from the sketch exactly to the underside of that body (or, downwards, to its top) and follows when the other body changes.",
   'props.upTo.note': "The height comes from the chosen body; the number above applies again with “Distance”.",
+  'cmd.collisions': "Check collisions",
+  'collisions.few': "A collision check needs at least two bodies.",
+  'collisions.working': "Checking whether bodies overlap …",
+  'collisions.found': "{n} overlap(s) found. The bodies are selected.",
+  'collisions.none': "No collisions: no body reaches into another.",
+  'collisions.title': "Overlaps",
+  'collisions.row': "{a} ↔ {b}: {v}",
+  'collisions.clear': "Close list",
+  'help.collisions.title': "Check collisions",
+  'help.collisions.body': "“Check collisions” (Parts section or commands) works out for every pair of bodies whether they overlap, as the parts stand in the assembly. Pairs found are selected and listed with their shared volume; a click selects the pair. Merely touching does not count.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

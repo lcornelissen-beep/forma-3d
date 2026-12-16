@@ -110,6 +110,11 @@ class KernelClient {
     return this.send({ type: 'props', spec });
   }
 
+  /** Pairs of bodies that overlap (collision check). */
+  interference(specs: BodySpec[]): Promise<import('./occ').Interference[]> {
+    return this.send({ type: 'interference', specs });
+  }
+
   export(specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
     return this.send<ArrayBuffer>({ type: 'export', specs, format });
   }

@@ -410,6 +410,8 @@ export class Viewport {
       camera: () => ({ position: this.camera.position.toArray(), target: this.controls.target.toArray() }),
       /** features of the document (tests) */
       features: () => getState().doc.features,
+      /** current selection (tests) */
+      selection: () => getState().selection,
       /** assembly parts (tests) */
       parts: () => getState().doc.parts ?? [],
       /** size of all bodies together (tests) */

@@ -2,7 +2,7 @@
 import * as replicad from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
-import { bodyProps, buildBody, exportBodies, inspectImport, loadImports, projectBodies, type DrawingViewName, type SectionCut } from './occ';
+import { bodyProps, buildBody, exportBodies, inspectImport, interferences, loadImports, projectBodies, type DrawingViewName, type SectionCut } from './occ';
 import type { BodySpec } from './spec';
 
 const ready = (async () => {
@@ -15,7 +15,8 @@ export type KernelRequest =
   | { id: number; type: 'export'; specs: BodySpec[]; format: 'step' | 'stl' }
   | { id: number; type: 'project'; specs: BodySpec[]; views?: DrawingViewName[]; cut?: SectionCut }
   | { id: number; type: 'inspect'; imported: NonNullable<BodySpec['imported']> }
-  | { id: number; type: 'props'; spec: BodySpec };
+  | { id: number; type: 'props'; spec: BodySpec }
+  | { id: number; type: 'interference'; specs: BodySpec[] };
 
 self.onmessage = async (e: MessageEvent<KernelRequest>) => {
   const msg = e.data;
@@ -32,6 +33,8 @@ self.onmessage = async (e: MessageEvent<KernelRequest>) => {
       const result = buildBody(replicad, msg.spec);
       const m = result.mesh;
       self.postMessage({ id: msg.id, ok: true, key: msg.key, result }, m ? [m.positions.buffer, m.normals.buffer, m.indices.buffer, m.edges.buffer] : []);
+    } else if (msg.type === 'interference') {
+      self.postMessage({ id: msg.id, ok: true, data: interferences(replicad, msg.specs) });
     } else if (msg.type === 'project') {
       self.postMessage({ id: msg.id, ok: true, data: projectBodies(replicad, msg.specs, msg.views, msg.cut) });
     } else {
