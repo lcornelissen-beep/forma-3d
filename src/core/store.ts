@@ -940,6 +940,23 @@ export function addPlanWalls(walls: Feature[]) {
   toast(t('pdf.done', { n: walls.length }));
 }
 
+/** Building elements rebuilt from an IFC file: one undo step, architecture area; storeys when the drawing is empty. */
+export function addIfcModel(features: Feature[], storeys: { elevation: number; height: number }[], counts: Record<string, number>, fileName: string): boolean {
+  if (!features.length) {
+    toast(t('ifc.empty', { name: fileName }), 'error');
+    return false;
+  }
+  setWorkspace('arch');
+  let doc = state.doc;
+  if (storeys.length > 1 && !doc.features.length && storeysOf(doc).length <= 1)
+    doc = { ...doc, storeys: storeys.map((s, i) => ({ id: i === 0 ? GROUND_STOREY : newId('storey'), name: i === 0 ? '' : t('storey.newName', { n: i }), height: s.height })) };
+  commit({ ...doc, features: [...doc.features, ...features] }, { selection: [], tool: 'select', draft: null });
+  const keys = ['walls', 'openings', 'slabs', 'roofs', 'parts'] as const;
+  const list = keys.filter((k) => counts[k]).map((k) => t(`ifc.${k}`, { n: counts[k] }));
+  toast(t('ifc.done', { list: list.join(', ') }) + (counts.skipped ? ' ' + t('ifc.skipped', { n: counts.skipped }) : ''));
+  return true;
+}
+
 /** Turns automatic floor slab + ceiling for closed wall loops on or off. */
 export function setRoomAuto(roomAuto: boolean) {
   setState({ roomAuto });

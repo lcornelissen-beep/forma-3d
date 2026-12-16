@@ -1236,6 +1236,7 @@ function StoreysSection() {
         {t('storey.title')}
         <span className="h3-actions">
           <button className="icon-btn ghost small-text" onClick={() => runCommand('importPdf')} title={t('cmd.importPdf')} aria-label={t('cmd.importPdf')} data-testid="import-pdf">PDF</button>
+          <button className="icon-btn ghost small-text" onClick={() => runCommand('importIfc')} title={t('cmd.importIfc')} aria-label={t('cmd.importIfc')} data-testid="import-ifc">IFC↓</button>
           <button className="icon-btn ghost small-text" onClick={() => runCommand('exportIfc')} title={t('cmd.exportIfc')} aria-label={t('cmd.exportIfc')} data-testid="export-ifc">IFC</button>
           <button className="icon-btn ghost small-text" onClick={() => runCommand('archSheet')} title={t('cmd.archSheet')} aria-label={t('cmd.archSheet')} data-testid="arch-sheet">A-A</button>
           <button className="icon-btn ghost" onClick={() => runCommand('exportPlan')} title={t('cmd.exportPlan')} aria-label={t('cmd.exportPlan')} data-testid="storey-plan"><Icon.plan /></button>

@@ -672,6 +672,20 @@ const de = {
   'help.archSheet': 'Ansichten und Schnitt als Plan',
   'help.archSheetText': 'Der Knopf „A-A“ im Bereich Geschosse (oder der Befehl „Ansichten & Schnitt“) zeichnet ein A3-Blatt mit den vier Ansichten Süd, Ost, Nord und West, dem Schnitt A-A und einem kleinen Lageplan mit Schnittführung und Nordpfeil. Höhenkoten (±0,00 und die Geschosshöhen) stehen links neben jeder Ansicht. Der Schnitt folgt der Schnittebene, wenn eine senkrechte gesetzt ist, sonst liegt er in der Mitte des Gebäudes. Das Blatt lässt sich als SVG speichern oder drucken (auch als PDF).',
   'drawing.archNote': 'Ansichten von allen vier Himmelsrichtungen, Schnitt A-A mit dicken Schnittkanten, Höhenkoten in m und Lageplan mit Schnittführung. Berechnet vom CAD-Kern exakt aus dem Modell.',
+  'cmd.importIfc': 'IFC-Modell importieren',
+  'feature.ifcPart': 'Bauteil',
+  'ifc.reading': '{name} wird gelesen …',
+  'ifc.done': 'IFC importiert: {list}.',
+  'ifc.skipped': '{n} Elemente mit freier Form übersprungen.',
+  'ifc.walls': '{n} Wände',
+  'ifc.openings': '{n} Türen und Fenster',
+  'ifc.slabs': '{n} Decken',
+  'ifc.roofs': '{n} Dächer',
+  'ifc.parts': '{n} weitere Bauteile',
+  'ifc.empty': 'In {name} wurden keine Bauteile gefunden, die FORMA übernehmen kann.',
+  'ifc.failed': 'IFC-Import fehlgeschlagen: {msg}',
+  'help.ifcImport': 'IFC-Modelle importieren',
+  'help.ifcImportText': 'Mit „IFC↓“ im Bereich Geschosse öffnest du ein IFC-Modell aus Revit, ArchiCAD, Vectorworks oder Allplan. FORMA baut daraus eigene, bearbeitbare Bauteile: Wände mit Achse, Dicke und Höhe (zu Räumen verbunden), Türen und Fenster als Öffnungen in ihrer Wand, Decken als Umriss mit Dicke, Sattel-, Pult- und Flachdächer über geschlossenen Räumen sowie Stützen und Träger als extrudierte Umrisse. Bauteile mit freier Form (Sparren, Geländer, Möbel) werden übersprungen und gezählt. Bei leerer Zeichnung übernimmt FORMA auch die Geschosse.',
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1348,6 +1362,20 @@ const en: Record<MessageKey, string> = {
   'help.archSheet': 'Elevations and section as a plan',
   'help.archSheetText': 'The “A-A” button in the storeys section (or the command “Elevations & section”) draws an A3 sheet with the south, east, north and west elevations, section A-A and a small key plan with the section line and a north arrow. Level marks (±0.00 and the storey levels) stand to the left of every elevation. The section follows the section plane when a vertical one is set, otherwise it runs through the middle of the building. Save the sheet as SVG or print it (also as PDF).',
   'drawing.archNote': 'Elevations from all four directions, section A-A with heavy cut lines, levels in m and a key plan with the section line. Computed exactly from the model by the CAD kernel.',
+  'cmd.importIfc': 'Import IFC model',
+  'feature.ifcPart': 'Part',
+  'ifc.reading': 'Reading {name} …',
+  'ifc.done': 'IFC imported: {list}.',
+  'ifc.skipped': '{n} free-form elements skipped.',
+  'ifc.walls': '{n} walls',
+  'ifc.openings': '{n} doors and windows',
+  'ifc.slabs': '{n} slabs',
+  'ifc.roofs': '{n} roofs',
+  'ifc.parts': '{n} other parts',
+  'ifc.empty': 'No building elements FORMA can take over were found in {name}.',
+  'ifc.failed': 'IFC import failed: {msg}',
+  'help.ifcImport': 'Import IFC models',
+  'help.ifcImportText': '“IFC↓” in the storeys section opens an IFC model from Revit, ArchiCAD, Vectorworks or Allplan. FORMA rebuilds its own editable elements from it: walls with axis, thickness and height (joined into rooms), doors and windows as openings in their wall, slabs as an outline with a thickness, gable, shed and flat roofs over closed rooms, and columns and beams as extruded outlines. Free-form elements (rafters, railings, furniture) are skipped and counted. In an empty drawing FORMA also takes over the storeys.',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

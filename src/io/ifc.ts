@@ -97,7 +97,7 @@ export function exportIfc(doc: FormaDocument, meshes: Map<string, MeshData>, opt
     const g = `'${ifcGuid(rand)}'`;
     let e: string;
     if (f?.type === 'wall' || (f?.type === 'roof' && solid.id.includes(':fill'))) e = add(`IFCWALL(${g},$,${name},$,$,${place},${geo},$,.STANDARD.)`);
-    else if (f?.type === 'slab') e = add(`IFCSLAB(${g},$,${name},$,$,${place},${geo},$,${f.kind === 'floor' ? '.FLOOR.' : '.ROOF.'})`);
+    else if (f?.type === 'slab') e = add(`IFCSLAB(${g},$,${name},$,$,${place},${geo},$,${f.kind === 'floor' ? '.BASESLAB.' : '.FLOOR.'})`);
     else if (f?.type === 'roof') e = add(`IFCROOF(${g},$,${name},$,$,${place},${geo},$,${f.kind === 'gable' ? '.GABLE_ROOF.' : f.kind === 'shed' ? '.SHED_ROOF.' : '.FLAT_ROOF.'})`);
     else if (f?.type === 'stair') e = add(`IFCSTAIR(${g},$,${name},$,$,${place},${geo},$,.STRAIGHT_RUN_STAIR.)`);
     else e = add(`IFCBUILDINGELEMENTPROXY(${g},$,${name},$,$,${place},${geo},$,.ELEMENT.)`);

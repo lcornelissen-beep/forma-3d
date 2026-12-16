@@ -25,8 +25,11 @@ export interface ArchSheetResult {
 const W = 420;
 const H = 297;
 const FRAME = { x0: 20, y0: 10, x1: 410, y1: 287 };
-const COLS = 3;
-const CELL = { w: (FRAME.x1 - FRAME.x0) / COLS, h: (FRAME.y1 - FRAME.y0) / 2 };
+/** 3 × 2 cells for tall or small buildings, 2 × 3 for long ones (whichever gives the larger scale) */
+const GRIDS = [
+  { cols: 3, rows: 2 },
+  { cols: 2, rows: 3 },
+];
 const PAD = { l: 21, r: 5, t: 12, b: 12 };
 const TITLE_H = 36;
 const SCALES = [1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];
@@ -80,10 +83,17 @@ export function buildArchSheet(views: ProjectedView[], meta: ArchSheetMeta): Arc
   // every elevation shares one height range so that the levels line up in a row
   const gTop = Math.min(...elev.map((v) => v.box[1]));
   const gBot = Math.max(...elev.map((v) => v.box[3]));
-  const availW = CELL.w - PAD.l - PAD.r;
-  const availH = CELL.h - PAD.t - PAD.b;
   const maxW = Math.max(...elev.map((v) => size(v).w));
-  const scale = SCALES.find((s) => maxW * s <= availW + 0.5 && (gBot - gTop) * s <= availH + 0.5) ?? SCALES[SCALES.length - 1];
+  const fit = (g: (typeof GRIDS)[number]) => {
+    const cell = { w: (FRAME.x1 - FRAME.x0) / g.cols, h: (FRAME.y1 - FRAME.y0) / g.rows };
+    const availW = cell.w - PAD.l - PAD.r;
+    const availH = cell.h - PAD.t - PAD.b;
+    const scale = SCALES.find((s) => maxW * s <= availW + 0.5 && (gBot - gTop) * s <= availH + 0.5) ?? SCALES[SCALES.length - 1];
+    return { g, cell, availW, availH, scale };
+  };
+  const best = GRIDS.map(fit).reduce((a, b) => (b.scale > a.scale ? b : a));
+  const { cell: CELL, availW, availH, scale } = best;
+  const COLS = best.g.cols;
   const parts: string[] = [];
   const levels = [...new Set([0, ...meta.levels.map((l) => Math.round(l * 1000) / 1000), Math.round((-gTop / 1000) * 1000) / 1000])].sort((a, b) => a - b);
   const anchors: Record<string, { x: number; y: number }> = {};
@@ -112,9 +122,9 @@ export function buildArchSheet(views: ProjectedView[], meta: ArchSheetMeta): Arc
   });
   // key plan with the section line and a north arrow in the free cell above the title block
   if (top && size(top).w > 0) {
-    const cx = FRAME.x0 + 2 * CELL.w;
-    const cy = FRAME.y0 + CELL.h;
-    const room = { w: CELL.w - 34, h: CELL.h - TITLE_H - 22 };
+    const cx = FRAME.x1 - CELL.w;
+    const cy = FRAME.y1 - CELL.h;
+    const room = { w: CELL.w - 34, h: CELL.h - TITLE_H - 32 };
     const tp = size(top);
     const s = Math.min(room.w / tp.w, room.h / tp.h, scale);
     const ox = cx + 10 + (room.w - tp.w * s) / 2;
@@ -157,7 +167,7 @@ export function buildArchSheet(views: ProjectedView[], meta: ArchSheetMeta): Arc
     parts.push(`<g class="north" stroke="#000" stroke-width="0.35"><circle cx="${f(nx)}" cy="${f(ny)}" r="5" fill="none"/><path d="M ${f(nx)} ${f(ny - 5)} L ${f(nx + 2)} ${f(ny + 3)} L ${f(nx)} ${f(ny + 1.5)} L ${f(nx - 2)} ${f(ny + 3)} Z" fill="#000"/><text x="${f(nx)}" y="${f(ny - 6.5)}" text-anchor="middle" class="small" stroke="none">${t.north}</text></g>`);
   }
   // title block in the bottom right corner
-  const tbw = CELL.w;
+  const tbw = Math.min(CELL.w, 150);
   const tbx = FRAME.x1 - tbw;
   const tby = FRAME.y1 - TITLE_H;
   const title =

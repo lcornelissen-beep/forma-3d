@@ -15,7 +15,7 @@ import { buildArchSheet } from '../io/elevations';
 import { bomCsv, bomRows, liveParts, solidBox, type BomRow } from '../core/bom';
 import type { SolidShape } from '../core/rebuild';
 import type { MeshData } from '../kernel/occ';
-import { storeysOf } from '../core/model';
+import { newId, storeysOf } from '../core/model';
 import { formatLength } from '../core/units';
 import { kernel } from '../kernel/client';
 import type { Viewport, ViewName } from '../viewport/Viewport';
@@ -56,6 +56,33 @@ export function openFileDialog() {
     if (/\.dxf$/i.test(f.name)) {
       if (store.importDxfText(await f.text(), f.name)) setTimeout(() => viewport?.zoomToFit(), 50);
     } else store.loadDocumentText(await f.text(), f.name);
+  };
+  input.click();
+}
+
+/** IFC model (Revit, ArchiCAD, Vectorworks …) → editable FORMA walls, openings, slabs and roofs. */
+export function importIfcFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.ifc';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    store.toast(store.t('ifc.reading', { name: f.name }));
+    try {
+      const [{ readIfc, featuresFromIfc }, wasm] = await Promise.all([import('../io/ifcImport'), import('web-ifc/web-ifc.wasm?url')]);
+      const elements = await readIfc(new Uint8Array(await f.arrayBuffer()), { url: wasm.default });
+      const doc = store.getState().doc;
+      const label = { wall: 'feature.wall', slab: 'feature.slab.ceiling', roof: 'feature.roof', door: 'feature.door', window: 'feature.window', part: 'feature.ifcPart', sketch: 'feature.polyline' } as const;
+      const type = { wall: 'wall', slab: 'pushpull', roof: 'roof', door: 'opening', window: 'opening', part: 'pushpull', sketch: 'polyline' } as const;
+      const res = featuresFromIfc(elements, {
+        newId: (p) => newId(p),
+        name: (k, n) => `${store.t(label[k])} ${n + (k === 'door' || k === 'window' ? doc.features.filter((x) => x.type === 'opening' && x.kind === k).length : doc.features.filter((x) => x.type === type[k]).length)}`,
+      });
+      if (store.addIfcModel(res.features, res.storeys, res.counts, f.name)) setTimeout(() => viewport?.zoomToFit(), 50);
+    } catch (e) {
+      store.toast(store.t('ifc.failed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
+    }
   };
   input.click();
 }
@@ -239,10 +266,13 @@ async function makeArchSheet() {
   let cut: { axis: 'x' | 'z'; pos: number };
   if (sec && sec.axis !== 'y') cut = { axis: sec.axis, pos: sec.pos };
   else {
+    // through the middle, across the longer side (shows the gable of a roof whose ridge runs lengthwise)
     const boxes = solids.map(solidBox);
+    const x0 = Math.min(...boxes.map((b) => b.min[0]));
+    const x1 = Math.max(...boxes.map((b) => b.max[0]));
     const z0 = Math.min(...boxes.map((b) => b.min[2]));
     const z1 = Math.max(...boxes.map((b) => b.max[2]));
-    cut = { axis: 'z', pos: (z0 + z1) / 2 };
+    cut = x1 - x0 >= z1 - z0 ? { axis: 'x', pos: (x0 + x1) / 2 } : { axis: 'z', pos: (z0 + z1) / 2 };
   }
   store.toast(store.t('drawing.working'));
   try {
@@ -321,6 +351,7 @@ export const commands: Command[] = [
   { id: 'tool.wall', title: 'cmd.wall', keywords: 'wand wall mauer wände raum grundriss architektur revit archicad', shortcut: 'W', run: () => store.setTool('line', 'line', true) },
   { id: 'tool.room', title: 'cmd.room', keywords: 'raum room zimmer fläche grundfläche bodenplatte decke beton architektur', shortcut: 'G', run: () => store.setTool('rect', 'line', false, false, true) },
   { id: 'roiguard', title: 'cmd.roiguard', keywords: 'roiguard rollguard flächengenerator dachflächen dachbahn vorkonfektion bestellen traufe sparren', run: () => { store.setWorkspace('arch'); const faces = allRoofFaces(store.getState().doc); if (!faces.length) return store.toast(store.t('roiguard.empty')); void navigator.clipboard?.writeText(roofFacesText(faces, (s) => store.t(`roiguard.side.${s}`))).then(() => store.toast(store.t('roiguard.copied')), () => store.toast(store.t('roiguard.copyFailed'), 'error')); } },
+  { id: 'importIfc', title: 'cmd.importIfc', keywords: 'ifc import öffnen laden revit archicad vectorworks allplan bim modell gebäude building model open', run: importIfcFile },
   { id: 'importPdf', title: 'cmd.importPdf', keywords: 'pdf grundriss plan architekt importieren hochladen upload haus erzeugen floor plan import', run: openPdfDialog },
   { id: 'tool.door', title: 'cmd.door', keywords: 'tür door öffnung eingang architektur', shortcut: 'D', run: () => store.setTool('door') },
   { id: 'tool.window', title: 'cmd.window', keywords: 'fenster window öffnung verglasung architektur', shortcut: 'N', run: () => store.setTool('window') },
