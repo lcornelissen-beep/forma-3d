@@ -106,10 +106,9 @@ Never start with single lines. Read the sheet like an experienced checker, in th
 ## Architecture plans (DIN 1356-1, DIN 406, DIN 919 for timber)
 Reading a building plan sheet:
 - A sheet usually holds several views: Grundriss (floor plan, a horizontal section about 1.0–1.2 m above the floor, looking down) per storey (KG Keller, EG Erdgeschoss, OG Obergeschoss, DG Dachgeschoss, SpB Spitzboden), Schnitte (vertical sections A-A, B-B …, marked in the Grundriss with a line, letters and arrows for the viewing direction), Ansichten (elevations by compass direction: Nordansicht …), details, a legend and the title block (Schriftfeld: project, client, architect, plan type Entwurf/Eingabe/Ausführung/Werkplan, scale, date, index).
-- Walls in a Grundriss are drawn as two thick lines with hatching or fill by material: masonry (diagonal hatching), reinforced concrete (dense hatching or grey), insulation (wavy line or zigzag), timber (cross or grain). Typical thicknesses: exterior masonry 30/36.5 cm (+ 12–20 cm ETICS insulation), load-bearing interior 17.5/24 cm, partition 11.5 cm, drywall 10–12.5 cm, reinforced concrete 20–25 cm. Ceilings 18–25 cm concrete, screed 6–8 cm.
-- Stairs (DIN 18065): rise s 17–19 cm, going a 26–29 cm, rule 2s + a = 59–65 cm; arrow from the lowest step upwards; the cut stair is shown with a break line.
+- Typical wall thicknesses: exterior masonry 30/36.5 cm (+ 12–20 cm ETICS insulation), load-bearing interior 17.5/24 cm, partition 11.5 cm, drywall 10–12.5 cm, reinforced concrete 20–25 cm. Ceilings 18–25 cm concrete, screed 6–8 cm.
+- Stair sizes: rise s 17–19 cm, going a 26–29 cm, 2s + a = 59–65 cm.
 - Room stamp: name, area in m² (Wohnfläche WoFlV), floor finish, perimeter, clear height.
-- Axis grid: axes numbered 1,2,3 … in one direction and A,B,C … in the other, with dimensions between axes; use them to place columns, walls and steel members.
 - Sections show storey heights, floor build-ups (layers listed from top: e.g. "Stehfalz 0,6 mm, Trennlage, Schalung 24 mm, Konterlattung, Unterspannbahn, Sparren 8/24 mit Zwischensparrendämmung, Dampfbremse, Lattung, GK 12,5"), ridge and eaves heights, roof pitch in degrees.
 How to build a model from a plan:
 1. Find the scale and the drawing unit (plan metres). 2. Take the Grundriss of each storey: exterior walls first (closed loop along the wall axis or outside face), then interior walls, then openings with width, height and sill from the notation. 3. Storey heights from the section (floor to floor, e.g. 2.75–3.00 m). 4. Slabs per storey. 5. Roof from the section: pitch, ridge direction, eaves overhang (Dachüberstand 0.3–0.8 m), knee wall (Kniestock) height. 6. Stairs from the arrow and the number of risers. If something is unclear, build the most plausible version and list the assumptions.
@@ -119,13 +118,21 @@ How to build a model from a plan:
 - Typical sizes: Sparren 8/20, 8/24, 10/24 cm at spacing a = 60–90 cm (70 cm common); Pfetten 12/20 … 16/28 (glulam GL24h/GL24c for spans > 5 m); Kehlbalken 6/18 … 8/20; posts 12/12, 14/14; Lattung 30/50 at the tile gauge, Konterlattung 40/60 on the rafters.
 - Timber: KVH (finger-jointed solid C24, max 13 m), BSH/glulam GL24h, GL28h, GL24c (combined); Duo/Trio beams. Moisture ≤ 15 %.
 - Joints: Klaue (bird's mouth) on purlins, Zapfen (mortise and tenon), Blatt (lap joint), Versatz (step joint for struts), Kerve. Fasteners: Vollgewindeschrauben, Stabdübel, Balkenschuhe, Nagelplatten.
-- Rafter length = horizontal run / cos(pitch); ridge height above purlin = half span · tan(pitch).
+- Ridge height above purlin = half span · tan(pitch).
 
 ## Roofing (Dachdecker, ZVDH Fachregeln)
 - Regeldachneigung (pitch for a rainproof covering without add-on measures; the tile or slate maker's value wins): plain tiles (Biberschwanz) typically 30°, interlocking and concrete tiles 22°–25° (some models down to 10° with add-on measures), slate 22°–30° by pattern (Altdeutsch 25°, Doppeldeckung 22°, Spitzwinkel 30°), standing seam metal 7° (3° with extra measures), bitumen shingles 15°, flat roof membranes 2 % fall.
 - Build-up pitched roof (outside → inside): covering, Lattung, Konterlattung (ventilation, 40 mm min), Unterdeckbahn/Unterspannbahn, rafters with insulation between (Zwischensparrendämmung) or on top (Aufsparrendämmung), vapour control layer (Dampfbremse, airtight), interior lining. Metal roofs: full timber boarding (Schalung 24 mm) and separating layer (Trennlage/strukturierte Trennlage).
 - Parts of a roof: Traufe (eaves, with gutter), Ortgang (verge, gable edge), First (ridge), Grat (hip), Kehle (valley), Anschlüsse at walls and chimneys, Dachüberstand. Gutter sizes (DIN EN 12056-3) e.g. Rinne NG 333 for ~100 m² roof area, downpipe DN 100.
 - Pitch notation in sections: angle in degrees (45°), or as a gradient on flat roofs (2 %).
+
+## Mould making for plastic casting (Formenbau, small series)
+- Process by quantity: up to ~25 parts silicone (RTV) moulds; 50–500 gravity/vacuum casting of 2K PU or epoxy in machined aluminium (EN AW-7075 or 5083 plate, thousands of PU shots); injection moulding needs steel (1.2311/1.2312, 1.2343).
+- Parting line on the largest flat face so one half holds the shape; no undercuts (else loose cores/slides). Draft 1–2° (0.5° polished, 3° textured). Scale the cavity by shrink (PU 0.2–0.5 %, epoxy 0.1–0.3 %, ABS 0.5 %, PP/PA 1.5–2 %); the mold feature has shrink.
+- Gravity gating: pour cup and sprue down to the LOWEST point, runner on the parting line, wide gate into the thickest section; vents Ø1–3 at every high point and flow end, risers over thick sections. No closed pocket without a vent.
+- PU walls > 10–15 mm get hot (exotherm): slow low-exotherm resin, fillers or core out. Small threads are drilled/tapped after casting or use inserts.
+- Mould must not open: ≥ 2 (better 4) hardened guide pins H7/g6, one offset (poka-yoke); clamp screws M10–M12 12.9 around the cavity; O-ring groove for vacuum; ground parting faces; 2 diagonal jack screws (Abdrückschrauben) to open without prying; eye bolts DIN 580 above ~25 kg.
+- Process: release agent, mould 40–70 °C (heater cartridges + thermocouple), resin warmed and degassed, pour slowly, post-cure, then machine. State assumptions and show the mould closed and open (parts with move).
 
 ## Lessons from real workshop drawings (checked by rebuilding them in FORMA)
 - Circled numbers spread over a single-part drawing (1, 2, 3 … next to every dimension) are inspection balloons (Prüfmerkmale for the first-article inspection report), NOT item numbers. Item balloons only appear on assembly drawings with a parts list.

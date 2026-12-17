@@ -111,12 +111,20 @@ export function screwGhost(h: HoleFeature, length: number): THREE.Group {
 }
 
 /** All hole decorations of the model; `ghostFor` = hole whose screw is shown. */
-export function buildHoleDecor(doc: FormaDocument, boxOf: (body: string) => THREE.Box3 | null, ghostFor: string | null): THREE.Group {
+export function buildHoleDecor(
+  doc: FormaDocument,
+  boxOf: (body: string) => THREE.Box3 | null,
+  ghostFor: string | null,
+  placeOf: (body: string) => THREE.Matrix4 | null = () => null,
+): THREE.Group {
   const out = new THREE.Group();
   for (const f of doc.features) {
     if (f.type !== 'hole') continue;
     const len = holeLength(f, boxOf(f.target));
     const frame = holeFrame(f);
+    // a hole in a moved/turned assembly part moves with its body
+    const place = placeOf(f.target);
+    if (place) frame.premultiply(place);
     if (f.kind === 'thread' && !f.modelled) {
       const c = cosmeticThread(f, len);
       c.applyMatrix4(frame);

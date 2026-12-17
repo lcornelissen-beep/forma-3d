@@ -2478,15 +2478,21 @@ export class Viewport {
     if (!this.holeDecor.parent) this.scene.add(this.holeDecor);
     this.clearGroup(this.holeDecor);
     if (s.photo || !s.doc.features.some((f) => f.type === 'hole')) return;
+    const places = new Map<string, THREE.Matrix4>();
+    for (const solid of rebuild(s.doc).solids) if (solid.place) places.set(solid.id, new THREE.Matrix4().fromArray(placementMatrix(solid.place)));
+    const placeOf = (body: string) => places.get(body) ?? null;
     const boxOf = (body: string) => {
       const b = new THREE.Box3();
       this.model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh && o.userData.kind === 'solid' && o.userData.id === body) b.expandByObject(o);
       });
-      return b.isEmpty() ? null : b;
+      if (b.isEmpty()) return null;
+      // the hole is defined where the body was modelled, so measure it there
+      const m = placeOf(body);
+      return m ? b.applyMatrix4(m.clone().invert()) : b;
     };
     const ghost = s.quick?.kind === 'hole' ? s.quick.featureId : null;
-    const g = buildHoleDecor(s.doc, boxOf, ghost);
+    const g = buildHoleDecor(s.doc, boxOf, ghost, placeOf);
     this.holeDecor.add(...g.children);
     this.renderer.domElement.setAttribute('data-hole-decor', `${this.holeDecor.children.filter((c) => c.userData.kind === 'cosmeticThread').length}/${this.holeDecor.children.some((c) => c.userData.kind === 'screwGhost') ? 1 : 0}`);
   }

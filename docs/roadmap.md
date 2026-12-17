@@ -404,3 +404,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 ## Technik 20c (Leonards drei Testzeichnungen, 17.12. abends)
 - Geprüft an drei echten Werkstattzeichnungen (Blech-Schweißbaugruppe mit Einschweißmutter und Einhängeschlitzen, Flanschplatte mit Lochkreisen, Drehteil mit R19-Hohlkehlen): alle drei in FORMA ohne Kernel-Fehler nachgebaut (Modelle nur lokal, nicht im Repo, da fremde Zeichnungen).
 - `ai/knowledge.ts`: „Lessons from real workshop drawings“ (Prüfmerkmal-Ballons ≠ Positionsnummern, allgemeine Hinweise, K320-Schliff, DIN 929, PCD-Lochangaben, Detailmaßstäbe, DIN 509, Bogenmittelpunkte aus Maßen, unscharfe Ziffern nicht raten) und „Modelling recipes in FORMA“ (Drehteil per revolve, Blech per sheet, Ausschnitte in Wänden per face-Skizze, Achsen).
+
+## Technik 20d (Gießform für Kleinserie, 17.12. abends)
+- Probe: PU-Gießform (100 Stück) für die Flanschplatte in FORMA gebaut, zweiteilig aus Aluminium mit Anguss, Steigern, Entlüftungen, Führungsstiften (einer versetzt), Spannschrauben, O-Ring-Nut, Abdrückschrauben, Ringschrauben und Heizpatronen-Bohrungen (Modell nur lokal, fremde Zeichnung).
+- Fehler behoben: Gewinde-Darstellung und Schrauben-Vorschau von Bohrungen folgen jetzt verschobenen/gedrehten Baugruppen-Teilen (`buildHoleDecor` mit `placeOf`, Test `viewport/holeDecor.test.ts`).
+- `ai/knowledge.ts`: „Mould making for plastic casting“ (Verfahren nach Stückzahl, Formwerkstoffe, Trennebene, Formschräge, Schwindung, Anguss unten/Entlüftung oben, Exothermie, Verschluss der Form); ältere doppelte Architektur-Zeilen gekürzt, damit die Anweisungen unter 80 KB bleiben.
