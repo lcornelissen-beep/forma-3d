@@ -555,6 +555,9 @@ export const commands: Command[] = [
   { id: 'tool.rect', title: 'tool.rect', keywords: 'rectangle rechteck box skizze sketch rect', shortcut: 'R', run: () => store.setTool('rect') },
   { id: 'tool.circle', title: 'tool.circle', keywords: 'circle kreis rund radius', shortcut: 'C', run: () => store.setTool('circle') },
   { id: 'tool.polygon', title: 'cmd.polygon', keywords: 'vieleck polygon sechskant sechseck hexagon achteck octagon mehreck n-eck regelmäßig', run: () => { store.setWorkspace('model'); store.setTool('circle'); store.setState({ circleShape: 'polygon' }); } },
+  { id: 'tool.ellipse', title: 'cmd.ellipse', keywords: 'ellipse oval elliptisch ellipsis', run: () => { store.setWorkspace('model'); store.setTool('circle'); store.setState({ circleShape: 'ellipse' }); } },
+  { id: 'mirrorSketch', title: 'cmd.mirrorSketch', keywords: 'skizze spiegeln spiegelung mirror entities symmetrisch mittellinie achse', run: () => void store.mirrorSelectedSketches() },
+  { id: 'convertEntities', title: 'cmd.convertEntities', keywords: 'elemente übernehmen kontur übernehmen kante projizieren convert entities project outline umriss fläche', run: () => void store.convertEntities() },
   { id: 'tool.slot', title: 'cmd.slot', keywords: 'langloch slot nut schlitz langlochbohrung straight slot', run: () => { store.setWorkspace('model'); store.setTool('circle'); store.setState({ circleShape: 'slot' }); } },
   { id: 'tool.rectCenter', title: 'cmd.rectCenter', keywords: 'rechteck mitte mittelpunkt center rectangle zentriert', run: () => { store.setWorkspace('model'); store.setTool('rect'); store.setState({ rectMode: 'center' }); } },
   { id: 'tool.construction', title: 'cmd.construction', keywords: 'hilfslinie construction line konstruktionslinie mittellinie centerline achse gestrichelt', run: () => { store.setWorkspace('model'); store.setTool('line'); store.setState({ construction: true }); } },
@@ -762,7 +765,7 @@ store.setCommandRunner(runCommand);
 /** Simple ranked search over title + synonyms. */
 /** Groups for browsing every function (palette with nothing typed, "All functions" button). */
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
-  { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
+  { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.ellipse', 'mirrorSketch', 'convertEntities', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
   { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },

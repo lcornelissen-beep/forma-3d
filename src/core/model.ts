@@ -101,6 +101,12 @@ export interface PolylineFeature {
   constraints?: SketchConstraint[];
   /** layer id; missing = default layer '0' */
   layer?: string;
+  /**
+   * exact ellipse: centre, radii and turn (radians, of rx from plan x). `points` hold it sampled
+   * (ELLIPSE_POINTS) for display and plain geometry; the CAD kernel draws the true ellipse as long as the
+   * points still match it (moved points make it a normal polygon).
+   */
+  ellipse?: { cx: number; cy: number; rx: number; ry: number; rot: number };
 }
 
 /** Circle on the ground plane (center in plan coordinates). */

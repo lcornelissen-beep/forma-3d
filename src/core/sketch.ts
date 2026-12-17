@@ -488,3 +488,32 @@ function catmullRom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, u: number): Vec2 {
   const b2 = lerp(a2, a3, t1, t3);
   return lerp(b1, b2, t1, t2);
 }
+
+/** Number of points an ellipse is sampled with (display, plain geometry). */
+export const ELLIPSE_POINTS = 72;
+
+/** Points on an ellipse, starting at the end of the rx axis, counter-clockwise. */
+export function ellipsePoints(e: { cx: number; cy: number; rx: number; ry: number; rot: number }, n = ELLIPSE_POINTS): Vec2[] {
+  const [c, s] = [Math.cos(e.rot), Math.sin(e.rot)];
+  return Array.from({ length: n }, (_, i) => {
+    const t = (2 * Math.PI * i) / n;
+    const x = e.rx * Math.cos(t);
+    const y = e.ry * Math.sin(t);
+    return { x: e.cx + x * c - y * s, y: e.cy + x * s + y * c };
+  });
+}
+
+/**
+ * The exact ellipse of a polyline, if its points still are the sampled ellipse (possibly moved as a whole:
+ * the centre then follows). Otherwise null (the points were edited one by one).
+ */
+export function ellipseOf(f: { ellipse?: { cx: number; cy: number; rx: number; ry: number; rot: number }; points: Vec2[] }) {
+  const e = f.ellipse;
+  if (!e || f.points.length !== ELLIPSE_POINTS) return null;
+  const ref = ellipsePoints(e);
+  const dx = f.points[0].x - ref[0].x;
+  const dy = f.points[0].y - ref[0].y;
+  const tol = 1e-7 + Math.max(e.rx, e.ry) * 1e-6;
+  for (let i = 0; i < ELLIPSE_POINTS; i++) if (Math.abs(f.points[i].x - ref[i].x - dx) > tol || Math.abs(f.points[i].y - ref[i].y - dy) > tol) return null;
+  return { ...e, cx: e.cx + dx, cy: e.cy + dy };
+}

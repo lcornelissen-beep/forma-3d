@@ -1,9 +1,10 @@
 import { findFeature, isSketch, type FormaDocument, type SketchFeature, type Vec2 } from '../core/model';
 import { rebuild, type SolidShape } from '../core/rebuild';
-import { chainOf } from '../core/sketch';
+import { chainOf, ellipseOf } from '../core/sketch';
 
 /** Exact profile for the CAD kernel (arcs stay arcs, circles stay circles). */
-export type ProfileSpec = { kind: 'poly'; points: Vec2[]; bulges: number[] } | { kind: 'circle'; cx: number; cy: number; r: number };
+/** `ellipse` on a poly profile: draw the exact ellipse (the points are its sampled outline, used elsewhere) */
+export type ProfileSpec = { kind: 'poly'; points: Vec2[]; bulges: number[]; ellipse?: { cx: number; cy: number; rx: number; ry: number; rot: number } } | { kind: 'circle'; cx: number; cy: number; r: number };
 
 export interface CutSpec {
   id: string;
@@ -79,7 +80,8 @@ export interface BooleanSpec {
 export function profileOf(f: SketchFeature): ProfileSpec {
   if (f.type === 'circle') return { kind: 'circle', cx: f.cx, cy: f.cy, r: f.r };
   const c = chainOf(f);
-  return { kind: 'poly', points: c.points, bulges: c.bulges };
+  const e = f.type === 'polyline' ? ellipseOf(f) : null;
+  return { kind: 'poly', points: c.points, bulges: c.bulges, ...(e ? { ellipse: e } : {}) };
 }
 
 export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null {

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { bodyProps, buildBody, exportBodies, inspectImport, interferences, loadImports, meshSolid } from './occ';
 import { subdMeshData } from '../core/subd';
 import { allBodySpecs } from './spec';
+import { ellipsePoints } from '../core/sketch';
 import { emptyDocument, type FormaDocument } from '../core/model';
 import { rebuild } from '../core/rebuild';
 
@@ -704,5 +705,29 @@ describe('Phase 16e: surface between two open lines, thickened', () => {
     const r = buildBody(replicad, spec);
     expect(r.errors).toEqual([]);
     expect(Math.abs(volume(r.mesh!))).toBeGreaterThan(4 * 2 * 0.05 * 0.9);
+  });
+
+  it('an ellipse sketch is drawn exactly: volume π·rx·ry·h, turned by its angle', () => {
+    const e = { cx: 1, cy: 2, rx: 3, ry: 1, rot: Math.PI / 2 };
+    const d = emptyDocument();
+    d.features = [
+      { id: 'el', type: 'polyline', name: 'E', points: ellipsePoints(e), closed: true, ellipse: e },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'el', distance: 2 },
+    ];
+    const [spec] = allBodySpecs(d);
+    expect(spec.profile.kind === 'poly' && spec.profile.ellipse).toBeTruthy();
+    const k = bodyProps(replicad, spec);
+    expect(k.volume).toBeCloseTo(Math.PI * 3 * 1 * 2, 4);
+    // turned 90°: long along plan y (OCC y is minus plan y)
+    k.center.forEach((v, i) => expect(v).toBeCloseTo([1, -2, 1][i], 6));
+    const r = buildBody(replicad, spec);
+    const pos = r.mesh!.positions;
+    let maxX = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      maxX = Math.max(maxX, pos[i]);
+      maxZ = Math.max(maxZ, pos[i + 2]);
+    }
+    expect(maxX).toBeCloseTo(2, 3); // cx + ry
+    expect(maxZ).toBeCloseTo(5, 3); // plan y: cy + rx
   });
 });

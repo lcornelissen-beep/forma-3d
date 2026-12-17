@@ -9,7 +9,7 @@ import {
   pushPullFor,
   updateFeature,
 } from './model';
-import { dist, offsetSketch, outlineOf, signedArea } from './sketch';
+import { dist, ellipsePoints, offsetSketch, outlineOf, signedArea } from './sketch';
 
 const elev = (e?: number) => (e ? { elevation: e } : {});
 /** sketch plane of a new sketch: a side face or a height */
@@ -49,7 +49,7 @@ export type Draft =
    * Circle tool. `shape` polygon: regular polygon with a corner at `edge`; slot: straight slot from
    * `center` to `edge` (arc centres) with the given width.
    */
-  | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number; face?: SketchFace; shape?: { kind: 'polygon'; sides: number } | { kind: 'slot'; width: number } }
+  | { kind: 'circle'; center: Vec2; edge: Vec2; elevation?: number; face?: SketchFace; shape?: { kind: 'polygon'; sides: number } | { kind: 'slot'; width: number } | { kind: 'ellipse'; ry: number } }
   | { kind: 'offset'; targetId: string; anchor: Vec2; normal: Vec2; distance: number; elevation?: number }
   | { kind: 'pushpull'; targetId: string; face: Face; delta: number };
 
@@ -63,6 +63,7 @@ export interface DraftContext {
   wallName?: string;
   polygonName?: string;
   slotName?: string;
+  ellipseName?: string;
   constructionName?: string;
 }
 
@@ -165,6 +166,12 @@ export function applyDraft(doc: FormaDocument, draft: Draft, ctx: DraftContext):
       if (draft.shape?.kind === 'polygon') {
         const points = polygonPoints(draft.center, draft.edge, draft.shape.sides);
         return { ...doc, features: [...doc.features, { id: ctx.newId('poly'), type: 'polyline', name: ctx.polygonName ?? ctx.polylineName, points, closed: true, ...plane(draft) }] };
+      }
+      if (draft.shape?.kind === 'ellipse') {
+        // first radius to the clicked point (its direction turns the ellipse); second: set, or half of it
+        const ry = draft.shape.ry > 0 ? draft.shape.ry : r / 2;
+        const e = { cx: draft.center.x, cy: draft.center.y, rx: r, ry, rot: Math.atan2(draft.edge.y - draft.center.y, draft.edge.x - draft.center.x) };
+        return { ...doc, features: [...doc.features, { id: ctx.newId('poly'), type: 'polyline', name: ctx.ellipseName ?? ctx.polylineName, points: ellipsePoints(e), closed: true, ellipse: e, ...plane(draft) }] };
       }
       if (draft.shape?.kind === 'slot') {
         const c = slotChain(draft.center, draft.edge, draft.shape.width);

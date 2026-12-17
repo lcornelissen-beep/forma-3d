@@ -26,7 +26,8 @@ export function validFeature(f: unknown): f is Feature {
       Array.isArray(o.points) &&
       o.points.every((p: unknown) => !!p && isNum((p as { x: unknown }).x) && isNum((p as { y: unknown }).y)) &&
       typeof o.closed === 'boolean' &&
-      (o.bulges === undefined || (Array.isArray(o.bulges) && o.bulges.every(isNum)))
+      (o.bulges === undefined || (Array.isArray(o.bulges) && o.bulges.every(isNum))) &&
+      (o.ellipse === undefined || (!!o.ellipse && ['cx', 'cy', 'rx', 'ry', 'rot'].every((k) => isNum((o.ellipse as Record<string, unknown>)[k])) && (o.ellipse as { rx: number }).rx > 0 && (o.ellipse as { ry: number }).ry > 0))
     );
   if (o.type === 'fillet')
     return (

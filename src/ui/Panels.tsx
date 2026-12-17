@@ -6,7 +6,7 @@ import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
-import { dist, outlineOf, polylineLength } from '../core/sketch';
+import { dist, ellipseOf, ellipsePoints, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
@@ -108,6 +108,7 @@ function ShapeOptions() {
   const circleShape = useStore((s) => s.circleShape);
   const sides = useStore((s) => s.polygonSides);
   const slotWidth = useStore((s) => s.slotWidth);
+  const ellipseRy = useStore((s) => s.ellipseRy);
   const construction = useStore((s) => s.construction);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
@@ -130,6 +131,7 @@ function ShapeOptions() {
           {chip(circleShape === 'circle', t('feature.circle'), 'shape-circle', () => setState({ circleShape: 'circle' }))}
           {chip(circleShape === 'polygon', t('feature.polygon'), 'shape-polygon', () => setState({ circleShape: 'polygon' }), t('shape.polygon.title'))}
           {chip(circleShape === 'slot', t('feature.slot'), 'shape-slot', () => setState({ circleShape: 'slot' }), t('shape.slot.title'))}
+          {chip(circleShape === 'ellipse', t('feature.ellipse'), 'shape-ellipse', () => setState({ circleShape: 'ellipse' }), t('shape.ellipse.title'))}
           {circleShape === 'polygon' && (
             <InlineNumber
               label={t('shape.sides')}
@@ -140,6 +142,19 @@ function ShapeOptions() {
                 return Number.isInteger(n) && n >= 3 && n <= 64 ? n : null;
               }}
               onCommit={(n) => setState({ polygonSides: n })}
+            />
+          )}
+          {circleShape === 'ellipse' && (
+            <InlineNumber
+              label={t('shape.ellipse.ry')}
+              testId="shape-ellipse-ry"
+              text={ellipseRy > 0 ? formatLength(ellipseRy, unit, lang) : t('shape.auto')}
+              parse={(v) => {
+                if (!v || /^(auto|automatisch)$/i.test(v)) return 0;
+                const n = parseLength(v, unit);
+                return n !== null && n > 0 ? n : null;
+              }}
+              onCommit={(n) => setState({ ellipseRy: n })}
             />
           )}
           {circleShape === 'slot' && (
@@ -1073,12 +1088,14 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
             <button className="chip" data-testid="sub-pushpull" onClick={() => runCommand('tool.pushpull')}>{t('sub.pushpull')}</button>
             {el.normal && <button className="chip" data-testid="sub-moveface" onClick={() => moveFacePicked()}><Icon.pushpull /> {t('sub.moveFace')}</button>}
             {el.normal && <button className="chip" data-testid="sub-split" onClick={() => addSplit()}><Icon.split /> {t('sub.split')}</button>}
+            {el.normal && Math.abs(el.normal[1]) > 0.999 && <button className="chip" data-testid="sub-convert" onClick={() => runCommand('convertEntities')} title={t('cmd.convertEntities')}>{t('sub.convert')}</button>}
           </>
         )}
         {el.kind === 'edge' && (
           <>
             <button className="chip" data-testid="sub-fillet" onClick={() => filletPickedEdge('round')}>{t('sub.fillet')}</button>
             <button className="chip" data-testid="sub-chamfer" onClick={() => filletPickedEdge('chamfer')}>{t('sub.chamfer')}</button>
+            <button className="chip" data-testid="sub-convert" onClick={() => runCommand('convertEntities')} title={t('cmd.convertEntities')}>{t('sub.convert')}</button>
           </>
         )}
         <button className="chip" data-testid="sub-measure" onClick={() => runCommand('tool.measure')}>{t('sub.measure')}</button>
@@ -1588,7 +1605,22 @@ export function PropertiesPanel() {
           <LengthField testId="prop-y" label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
         </>
       )}
-      {(sketch?.type === 'rect' || sketch?.type === 'polyline') && (
+      {sketch?.type === 'polyline' && ellipseOf(sketch) && (() => {
+        const e = ellipseOf(sketch)!;
+        const set = (p: Partial<typeof e>) => {
+          const n = { ...e, ...p };
+          if (n.rx > 0 && n.ry > 0) editFeature(sketch.id, { ellipse: n, points: ellipsePoints(n) });
+        };
+        return (
+          <>
+            <LengthField testId="prop-ellipse-rx" label={t('prop.ellipse.rx')} value={e.rx} onCommit={(v) => set({ rx: v })} />
+            <LengthField testId="prop-ellipse-ry" label={t('prop.ellipse.ry')} value={e.ry} onCommit={(v) => set({ ry: v })} />
+            <LengthField label={t('props.cx')} value={e.cx} onCommit={(v) => set({ cx: v })} />
+            <LengthField label={t('props.cy')} value={e.cy} onCommit={(v) => set({ cy: v })} />
+          </>
+        );
+      })()}
+      {(sketch?.type === 'rect' || (sketch?.type === 'polyline' && !ellipseOf(sketch))) && (
         <LengthField testId="prop-corner" label={t('props.cornerRadius')} value={sketch.cornerRadius ?? 0} bind={{ featureId: sketch.id, key: 'cornerRadius' }} />
       )}
       {sketch?.type === 'circle' && (
@@ -1601,7 +1633,7 @@ export function PropertiesPanel() {
           <FitSelect value={sketch.fit} fits={[...HOLE_FITS, ...SHAFT_FITS]} d={2 * sketch.r} onChange={(fit) => editFeature(sketch.id, { fit })} />
         </>
       )}
-      {sketch?.type === 'polyline' && (
+      {sketch?.type === 'polyline' && !ellipseOf(sketch) && (
         <label className="check">
           <input type="checkbox" checked={!!sketch.smooth} onChange={(e) => editFeature(sketch.id, { smooth: e.target.checked || undefined })} data-testid="prop-smooth" />
           {t('props.smooth')}
@@ -1613,7 +1645,7 @@ export function PropertiesPanel() {
           {t('shape.construction')}
         </label>
       )}
-      {sketch?.type === 'polyline' && (
+      {sketch?.type === 'polyline' && !ellipseOf(sketch) && (
         <dl className="readonly">
           <dt>{t('props.points')}</dt>
           <dd>{sketch.points.length}</dd>
@@ -1623,7 +1655,7 @@ export function PropertiesPanel() {
           <dd>{t(sketch.closed ? 'props.closed' : 'props.open')}</dd>
         </dl>
       )}
-      {sketch?.type === 'polyline' && !sketch.smooth && <ConstraintsField sketch={sketch} />}
+      {sketch?.type === 'polyline' && !sketch.smooth && !ellipseOf(sketch) && <ConstraintsField sketch={sketch} />}
     </aside>
   );
 }
@@ -2394,7 +2426,9 @@ export function HistoryPanel() {
               ? `${fmt(f.w)} × ${fmt(f.h)}`
               : f.type === 'circle'
                 ? `r ${fmt(f.r)}`
-                : f.type === 'polyline'
+                : f.type === 'polyline' && ellipseOf(f)
+                  ? `${fmt(ellipseOf(f)!.rx)} × ${fmt(ellipseOf(f)!.ry)}`
+                  : f.type === 'polyline'
                   ? fmt(f.smooth ? polylineLength(outlineOf(f).points, f.closed) : polylineLength(f.points, f.closed, f.bulges))
                   : f.type === 'fillet'
                     ? `${f.mode === 'round' ? 'R' : 'F'} ${fmt(f.radius)}`

@@ -2096,7 +2096,7 @@ export class Viewport {
             finishDraft();
           }
         } else {
-          const shape = s.circleShape === 'polygon' ? { kind: 'polygon' as const, sides: s.polygonSides } : s.circleShape === 'slot' ? { kind: 'slot' as const, width: s.slotWidth } : undefined;
+          const shape = s.circleShape === 'polygon' ? { kind: 'polygon' as const, sides: s.polygonSides } : s.circleShape === 'slot' ? { kind: 'slot' as const, width: s.slotWidth } : s.circleShape === 'ellipse' ? { kind: 'ellipse' as const, ry: s.ellipseRy } : undefined;
           setState({ draft: { kind: 'circle', center: pt, edge: pt, elevation, ...(face ? { face } : {}), ...(shape ? { shape } : {}) }, hint: shape?.kind === 'slot' ? 'hint.slot.end' : shape ? 'hint.polygon.edge' : 'hint.circle.edge' });
         }
       }

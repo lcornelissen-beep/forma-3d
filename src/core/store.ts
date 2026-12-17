@@ -8,6 +8,7 @@ import { fixFor } from './fixes';
 import { mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
+import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
 import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
@@ -155,7 +156,9 @@ export interface AppState {
   /** rectangle tool: corner–corner or from the centre */
   rectMode: 'corner' | 'center';
   /** circle tool draws a circle, a regular polygon or a straight slot */
-  circleShape: 'circle' | 'polygon' | 'slot';
+  circleShape: 'circle' | 'polygon' | 'slot' | 'ellipse';
+  /** second radius of the ellipse shape; 0 = half the first */
+  ellipseRy: number;
   polygonSides: number;
   /** slot width in metres */
   slotWidth: number;
@@ -297,6 +300,7 @@ export function createInitialState(): AppState {
     circleShape: 'circle',
     polygonSides: 6,
     slotWidth: 0, // automatic: a third of the slot length
+    ellipseRy: 0,
     pickFilter: 'body',
     subSel: [],
     construction: false,
@@ -563,6 +567,7 @@ export function draftContext() {
     splineName: `${t('feature.spline')} ${state.doc.features.filter((f) => f.type === 'polyline' && f.smooth).length + 1}`,
     polygonName: `${t('feature.polygon')} ${state.doc.features.filter((f) => f.name.startsWith(t('feature.polygon'))).length + 1}`,
     slotName: `${t('feature.slot')} ${state.doc.features.filter((f) => f.name.startsWith(t('feature.slot'))).length + 1}`,
+    ellipseName: `${t('feature.ellipse')} ${state.doc.features.filter((f) => f.name.startsWith(t('feature.ellipse'))).length + 1}`,
     constructionName: `${t('shape.construction')} ${state.doc.features.filter((f) => f.type === 'polyline' && f.construction).length + 1}`,
   };
 }
@@ -809,6 +814,71 @@ export function editFeature(id: string, patch: Partial<Feature>) {
     }),
   };
   commit(doc, { editedParameter: true });
+}
+
+/**
+ * Mirrors the selected sketches about the selected straight line (2 points, e.g. a construction line).
+ * The copies are new sketches; one undo step.
+ */
+export function mirrorSelectedSketches(): boolean {
+  const sel = state.selection.map((id) => findFeature(state.doc, id)).filter(isSketch);
+  const axisF = [...sel].reverse().find((f) => axisOf(f));
+  const axis = axisOf(axisF);
+  const items = sel.filter((f) => f !== axisF);
+  if (!axis || !items.length) {
+    toast(t('mirrorSketch.need'), 'error');
+    return false;
+  }
+  let doc = state.doc;
+  const added: string[] = [];
+  for (const f of items) {
+    const m = mirrorSketch(f, axis[0], axis[1]);
+    const label = m.type === 'circle' ? t('feature.circle') : m.type === 'rect' ? t('feature.rect') : f.name.replace(/\s+\d+$/, '');
+    const nf = { ...m, id: newId(m.type), name: `${label} ${t('mirrorSketch.suffix')}` } as Feature;
+    doc = { ...doc, features: [...doc.features, nf] };
+    added.push(nf.id);
+  }
+  commit(doc, { selection: added });
+  toast(t('mirrorSketch.done', { n: added.length }));
+  return true;
+}
+
+/**
+ * „Elemente übernehmen“: the outline of the selected flat horizontal face (outer edge and holes) or the
+ * selected edges become new sketches at their height. One undo step.
+ */
+export function convertEntities(): boolean {
+  const faces = state.subSel.filter((e) => e.kind === 'face' && e.tris?.length);
+  const edges = state.subSel.filter((e) => e.kind === 'edge' && e.pts && e.pts.length >= 6);
+  const made: Feature[] = [];
+  const base = t('convert.name');
+  let n = state.doc.features.filter((f) => f.name.startsWith(base + ' ')).length;
+  const add = (points: Vec2[], closed: boolean, y: number) => {
+    n++;
+    made.push({ id: newId('poly'), type: 'polyline', name: `${base} ${n}`, points, closed, ...(Math.abs(y) > 1e-9 ? { elevation: y } : {}) } as Feature);
+  };
+  for (const f of faces) {
+    const r = faceLoops(f.tris!);
+    if (!r) continue;
+    for (const loop of r.loops) add(loop, true, r.y);
+  }
+  for (const e of edges) {
+    const p = e.pts!;
+    const ys = p.filter((_, i) => i % 3 === 1);
+    if (Math.max(...ys) - Math.min(...ys) > 1e-6) continue; // only edges lying flat
+    const pts: Vec2[] = [];
+    for (let i = 0; i + 2 < p.length; i += 3) pts.push({ x: p[i], y: p[i + 2] });
+    const closed = !!e.closed && pts.length > 2;
+    if (closed && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-9) pts.pop();
+    add(pts, closed, ys[0]);
+  }
+  if (!made.length) {
+    toast(t('convert.need'), 'error');
+    return false;
+  }
+  commit({ ...state.doc, features: [...state.doc.features, ...made] }, { selection: made.map((f) => f.id), subSel: [] });
+  toast(t('convert.done', { n: made.length }));
+  return true;
 }
 
 export function newProject() {

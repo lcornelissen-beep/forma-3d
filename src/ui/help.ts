@@ -60,6 +60,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'draftAnalysis', cat: 'cad', title: 'help.draft.title', text: 'help.draft.body', command: 'draftAnalysis' },
   { id: 'surface', cat: 'freeform', title: 'help.surface.title', text: 'help.surface.body', command: 'surface' },
   { id: 'cam', cat: 'cad', title: 'help.cam.title', text: 'help.cam.body', command: 'cam' },
+  { id: 'sketchops', cat: 'cad', title: 'help.sketchops.title', text: 'help.sketchops.body', command: 'mirrorSketch' },
   { id: 'macros', cat: 'cad', title: 'help.macros.title', text: 'help.macros.body', command: 'macros' },
   { id: 'versions', cat: 'cad', title: 'help.versions.title', text: 'help.versions.body', command: 'saveVersion' },
   { id: 'offline', cat: 'basics', title: 'help.offline.title', text: 'help.offline.body', command: 'installApp' },

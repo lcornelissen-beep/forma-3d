@@ -32,6 +32,14 @@ export interface BodyResult {
 
 function drawing(r: R, p: ProfileSpec) {
   if (p.kind === 'circle') return r.drawCircle(p.r).translate([p.cx, -p.cy]);
+  if (p.ellipse) {
+    // drawEllipse wants the major radius first (along x); OCC has plan y flipped, so turns go the other way
+    const e = p.ellipse;
+    const major = Math.max(e.rx, e.ry);
+    const minor = Math.min(e.rx, e.ry);
+    const deg = ((e.rot + (e.rx >= e.ry ? 0 : Math.PI / 2)) * 180) / Math.PI;
+    return r.drawEllipse(major, minor).rotate(-deg, [0, 0]).translate([e.cx, -e.cy]);
+  }
   const pts = p.points;
   let pen = r.draw([pts[0].x, -pts[0].y]);
   for (let i = 0; i < pts.length; i++) {

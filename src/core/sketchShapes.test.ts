@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyDraft, polygonPoints, rectWithTypedSize, slotChain } from './draft';
 import { emptyDocument, type PolylineFeature, type RectFeature } from './model';
 import { rebuild } from './rebuild';
-import { dist, outlineOf, signedArea } from './sketch';
+import { dist, ELLIPSE_POINTS, ellipseOf, outlineOf, signedArea } from './sketch';
 
 const ctx = { newId: (p: string) => p, rectName: 'R', pushPullName: 'P', polylineName: 'L', circleName: 'K', polygonName: 'V', slotName: 'S' };
 const C = { x: 1, y: 2 };
@@ -88,5 +88,25 @@ describe('sketch shapes (phase 10d)', () => {
     expect(f.construction).toBe(true);
     const pulled = applyDraft(doc, { kind: 'pushpull', targetId: f.id, face: 'sketch', delta: 0.5 }, ctx);
     expect(pulled === null || rebuild(pulled).solids.length === 0).toBe(true);
+  });
+
+  it('ellipse: second radius half of the first unless set, turned towards the clicked point, exact while unmoved', () => {
+    const doc = applyDraft(emptyDocument(), { kind: 'circle', center: C, edge: { x: 1, y: 4 }, shape: { kind: 'ellipse', ry: 0 } }, { ...ctx, ellipseName: 'El' })!;
+    const f = doc.features[0] as PolylineFeature;
+    expect(f.name).toBe('El');
+    expect(f.ellipse).toMatchObject({ cx: 1, cy: 2, rx: 2, ry: 1 });
+    expect(f.ellipse!.rot).toBeCloseTo(Math.PI / 2, 9);
+    expect(f.points).toHaveLength(ELLIPSE_POINTS);
+    expect(Math.abs(signedArea(f.points))).toBeCloseTo(Math.PI * 2 * 1, 1);
+    expect(ellipseOf(f)).toEqual(f.ellipse);
+    // moved as a whole: still exact, the centre follows
+    const moved = { ...f, points: f.points.map((p) => ({ x: p.x + 0.5, y: p.y - 1 })) };
+    expect(ellipseOf(moved)).toMatchObject({ cx: 1.5, cy: 1 });
+    // one point dragged: a normal polygon
+    const dragged = { ...f, points: f.points.map((p, i) => (i === 7 ? { x: p.x + 0.1, y: p.y } : p)) };
+    expect(ellipseOf(dragged)).toBeNull();
+    const set = applyDraft(emptyDocument(), { kind: 'circle', center: C, edge: { x: 4, y: 2 }, shape: { kind: 'ellipse', ry: 0.5 } }, ctx)!;
+    expect((set.features[0] as PolylineFeature).ellipse).toMatchObject({ rx: 3, ry: 0.5, rot: 0 });
+    expect(rebuild(set).solids).toHaveLength(0);
   });
 });
