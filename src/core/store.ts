@@ -78,6 +78,22 @@ export interface FemRunState {
   error?: string;
   /** show the deformed shape (exaggerated) */
   deform: boolean;
+  /** what the last run computed: strength check or natural frequencies */
+  kind?: 'static' | 'modes';
+  modes?: FemModesSummary;
+  /** shown mode (natural frequencies) */
+  mode?: number;
+}
+
+export interface FemModesSummary {
+  /** Hz, lowest first */
+  freqs: number[];
+  /** kg */
+  mass: number;
+  cells: number;
+  h: number;
+  converged: boolean;
+  material: string;
 }
 
 export interface AppState {

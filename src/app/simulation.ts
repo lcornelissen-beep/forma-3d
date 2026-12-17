@@ -5,13 +5,15 @@ import { kernel } from '../kernel/client';
 import { subdMeshData } from '../core/subd';
 import { placeMesh, placementMatrix } from '../core/placement';
 import { femMaterial, type FemLoad } from '../core/fem';
-import { setFemView } from '../core/femState';
+import { femView, setFemView, showMode, type FemView } from '../core/femState';
 import type { StudyLoad } from '../core/model';
 import type { FemReply, FemRequest } from '../kernel/femWorker';
 
 let worker: Worker | null = null;
 
 export const FINENESS = { coarse: 3000, medium: 10000, fine: 25000 } as const;
+/** natural frequencies need many solves but converge on coarse grids: fewer cubes */
+export const MODE_FINENESS = { coarse: 800, medium: 2000, fine: 5000 } as const;
 
 /** World force vector of a load: down/up along height, ± x / z, or into the face. */
 export function loadVector(l: StudyLoad): [number, number, number] {
@@ -36,12 +38,15 @@ export function loadVector(l: StudyLoad): [number, number, number] {
   }
 }
 
-/** Runs the strength check of the study in a worker; the result is shown on the body. */
-export async function runStudy(): Promise<boolean> {
+/**
+ * Runs the strength check (or, with kind 'modes', the natural frequencies) of the study in a worker; the
+ * result is shown on the body.
+ */
+export async function runStudy(kind: 'static' | 'modes' = 'static'): Promise<boolean> {
   const st0 = store.getState();
   const study = st0.doc.study;
-  if (!study || !study.fixtures.length || !study.loads.length) {
-    store.toast(store.t('fem.needBoth'), 'error');
+  if (!study || !study.fixtures.length || (kind === 'static' && !study.loads.length)) {
+    store.toast(store.t(kind === 'modes' ? 'fem.needFixture' : 'fem.needBoth'), 'error');
     return false;
   }
   const doc = st0.doc;
@@ -50,7 +55,7 @@ export async function runStudy(): Promise<boolean> {
     store.toast(store.t('fem.noBody'), 'error');
     return false;
   }
-  store.setState({ fem: { ...st0.fem, status: 'running', progress: 0, error: undefined, summary: undefined } });
+  store.setState({ fem: { ...st0.fem, status: 'running', kind, progress: 0, error: undefined, summary: undefined, modes: undefined, mode: 0 } });
   try {
     let positions: Float32Array;
     let indices: Uint32Array;
@@ -70,10 +75,11 @@ export async function runStudy(): Promise<boolean> {
     for (let i = 0; i < indices.length; i++) for (let k = 0; k < 3; k++) tris[i * 3 + k] = positions[indices[i] * 3 + k];
     const mat = femMaterial(study.material ?? solid.material);
     const req: FemRequest = {
+      kind,
       tris,
       positions,
       indices,
-      target: FINENESS[study.fineness ?? 'medium'],
+      target: (kind === 'modes' ? MODE_FINENESS : FINENESS)[study.fineness ?? 'medium'],
       material: mat.m,
       fixtures: study.fixtures.map((f) => ({ tris: f.tris })),
       loads: study.loads.map((l): FemLoad => ({ tris: l.tris, force: loadVector(l) })),
@@ -90,7 +96,7 @@ export async function runStudy(): Promise<boolean> {
     });
     worker.terminate();
     worker = null;
-    if (reply.type === 'error' || !reply.summary || !reply.vertDisp || !reply.vertVm || !reply.positions || !reply.indices) throw new Error(reply.error ?? 'fem');
+    if (reply.type === 'error' || !reply.positions || !reply.indices || (kind === 'modes' ? !reply.modes : !reply.summary || !reply.vertDisp || !reply.vertVm)) throw new Error(reply.error ?? 'fem');
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < positions.length; i++) {
@@ -103,8 +109,16 @@ export async function runStudy(): Promise<boolean> {
       store.setState({ fem: { ...store.getState().fem, status: 'idle', progress: 0 } });
       return false;
     }
-    setFemView({ doc, body: solid.id, positions: reply.positions, indices: reply.indices, vertDisp: reply.vertDisp, vertVm: reply.vertVm, maxVm: Math.max(reply.summary.maxVm, 1e-9), maxDisp: reply.summary.maxDisp, size });
-    store.setState({ fem: { ...store.getState().fem, status: 'done', progress: 1, summary: { ...reply.summary, yield: mat.m.yield, material: mat.id } } });
+    if (reply.modes) {
+      const { shapes, ...info } = reply.modes;
+      const v: FemView = { doc, body: solid.id, kind: 'modes', shapes, positions: reply.positions, indices: reply.indices, vertDisp: shapes[0], vertVm: new Float32Array(0), maxVm: 1, maxDisp: 1, size };
+      showMode(v, 0);
+      setFemView(v);
+      store.setState({ fem: { ...store.getState().fem, status: 'done', progress: 1, mode: 0, modes: { ...info, material: mat.id } } });
+      return true;
+    }
+    setFemView({ doc, body: solid.id, kind: 'static', positions: reply.positions, indices: reply.indices, vertDisp: reply.vertDisp!, vertVm: reply.vertVm!, maxVm: Math.max(reply.summary!.maxVm, 1e-9), maxDisp: reply.summary!.maxDisp, size });
+    store.setState({ fem: { ...store.getState().fem, status: 'done', progress: 1, summary: { ...reply.summary!, yield: mat.m.yield, material: mat.id } } });
     return true;
   } catch (e) {
     worker?.terminate();
@@ -118,4 +132,13 @@ export function cancelStudy() {
   worker?.terminate();
   worker = null;
   store.setState({ fem: { ...store.getState().fem, status: 'idle', progress: 0 } });
+}
+
+/** Shows another mode of the natural-frequency result. */
+export function selectMode(i: number) {
+  const st = store.getState();
+  const v = femView(st.doc);
+  if (!v || v.kind !== 'modes') return;
+  showMode(v, i);
+  store.setState({ fem: { ...st.fem, mode: i } });
 }

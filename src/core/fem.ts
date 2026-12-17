@@ -382,9 +382,8 @@ function nodesNear(face: FemFace, nodes: Float64Array, boundary: Uint8Array, tol
   return out;
 }
 
-/** Solves the static problem on the grid. */
-export function solveStatic(inp: FemInput): FemResult {
-  const { grid, material } = inp;
+/** Assembled stiffness (3 × 3 node blocks) with the supports, and a preconditioned CG solver for it. */
+function buildSystem(grid: VoxelGrid, material: FemMaterial, fixtures: FemFace[]) {
   const { nx, ny, nz, h, cells, origin } = grid;
   const NX = nx + 1, NY = ny + 1;
   const gp = (i: number, j: number, k: number) => i + NX * (j + NY * k);
@@ -455,19 +454,11 @@ export function solveStatic(inp: FemInput): FemResult {
   const tol = Math.max(h[0], h[1], h[2]) * 0.9;
   const fixed = new Uint8Array(nn * 3);
   let fixedNodes = 0;
-  for (const f of inp.fixtures)
+  for (const f of fixtures)
     for (const n of nodesNear(f, nodes, boundary, tol)) {
       if (!fixed[n * 3]) fixedNodes++;
       fixed[n * 3] = fixed[n * 3 + 1] = fixed[n * 3 + 2] = 1;
     }
-  const rhs = new Float64Array(nn * 3);
-  let loadedNodes = 0;
-  for (const l of inp.loads) {
-    const ns = nodesNear(l, nodes, boundary, tol);
-    loadedNodes += ns.length;
-    for (const n of ns) for (let c = 0; c < 3; c++) rhs[n * 3 + c] += l.force[c] / ns.length;
-  }
-  for (let d = 0; d < rhs.length; d++) if (fixed[d]) rhs[d] = 0;
   // block-Jacobi preconditioner: inverse of each node's 3 × 3 diagonal block (fixed dofs dropped)
   const pinv = new Float64Array(nn * 9);
   for (let n = 0; n < nn; n++) {
@@ -508,38 +499,61 @@ export function solveStatic(inp: FemInput): FemResult {
       z[o + 2] = pinv[b + 6] * r[o] + pinv[b + 7] * r[o + 1] + pinv[b + 8] * r[o + 2];
     }
   };
-  const u = new Float64Array(N);
-  const r = rhs.slice();
-  const z = new Float64Array(N);
-  const p = new Float64Array(N);
-  const Ap = new Float64Array(N);
-  prec(r, z);
-  p.set(z);
-  let rz = dotv(r, z);
-  const bnorm = Math.sqrt(dotv(rhs, rhs)) || 1;
-  const tolR = (inp.tol ?? 1e-8) * bnorm;
-  const maxIter = inp.maxIter ?? 20000;
-  let it = 0;
-  let converged = Math.sqrt(dotv(r, r)) <= tolR;
-  while (!converged && it < maxIter) {
-    mul(p, Ap);
-    const alpha = rz / dotv(p, Ap);
-    for (let i = 0; i < N; i++) {
-      u[i] += alpha * p[i];
-      r[i] -= alpha * Ap[i];
-    }
-    it++;
-    if (Math.sqrt(dotv(r, r)) <= tolR) {
-      converged = true;
-      break;
-    }
+  /** Solves K·x = b (fixed dofs of b must be 0), starting from x; returns iterations and convergence. */
+  const pcg = (rhs: Float64Array, u: Float64Array, tol = 1e-8, maxIter = 20000, onProgress?: (f: number) => void) => {
+    const r = rhs.slice();
+    const z = new Float64Array(N);
+    const p = new Float64Array(N);
+    const Ap = new Float64Array(N);
+    mul(u, Ap);
+    for (let i = 0; i < N; i++) r[i] -= fixed[i] ? r[i] : Ap[i];
     prec(r, z);
-    const rz2 = dotv(r, z);
-    const beta = rz2 / rz;
-    rz = rz2;
-    for (let i = 0; i < N; i++) p[i] = z[i] + beta * p[i];
-    if (inp.onProgress && it % 50 === 0) inp.onProgress(Math.min(0.99, Math.log(bnorm / Math.sqrt(dotv(r, r))) / Math.log(bnorm / tolR)));
+    p.set(z);
+    let rz = dotv(r, z);
+    const bnorm = Math.sqrt(dotv(rhs, rhs)) || 1;
+    const tolR = tol * bnorm;
+    let it = 0;
+    let converged = Math.sqrt(dotv(r, r)) <= tolR;
+    while (!converged && it < maxIter) {
+      mul(p, Ap);
+      const alpha = rz / dotv(p, Ap);
+      for (let i = 0; i < N; i++) {
+        u[i] += alpha * p[i];
+        r[i] -= alpha * Ap[i];
+      }
+      it++;
+      if (Math.sqrt(dotv(r, r)) <= tolR) {
+        converged = true;
+        break;
+      }
+      prec(r, z);
+      const rz2 = dotv(r, z);
+      const beta = rz2 / rz;
+      rz = rz2;
+      for (let i = 0; i < N; i++) p[i] = z[i] + beta * p[i];
+      if (onProgress && it % 50 === 0) onProgress(Math.min(0.99, Math.log(bnorm / Math.sqrt(dotv(r, r))) / Math.log(bnorm / tolR)));
+    }
+    return { iterations: it, converged };
+  };
+  return { nn, N, ne, nodes, boundary, conn, count, nodeAt, gp, rowPtr, cols, vals, fixed, fixedNodes, mul, pcg, tol, Xm };
+}
+
+/** Solves the static problem on the grid. */
+export function solveStatic(inp: FemInput): FemResult {
+  const { grid, material } = inp;
+  const { nx, ny, nz, h } = grid;
+  const sys = buildSystem(grid, material, inp.fixtures);
+  const { nn, N, ne, nodes, boundary, conn, count, nodeAt, gp, rowPtr, cols, vals, fixed, fixedNodes, tol, Xm } = sys;
+  const rhs = new Float64Array(nn * 3);
+  let loadedNodes = 0;
+  for (const l of inp.loads) {
+    const ns = nodesNear(l, nodes, boundary, tol);
+    loadedNodes += ns.length;
+    for (const n of ns) for (let c = 0; c < 3; c++) rhs[n * 3 + c] += l.force[c] / ns.length;
   }
+  for (let d = 0; d < rhs.length; d++) if (fixed[d]) rhs[d] = 0;
+  const u = new Float64Array(N);
+  const { iterations: it, converged } = sys.pcg(rhs, u, inp.tol ?? 1e-8, inp.maxIter ?? 20000, inp.onProgress);
   // reactions at the fixtures: (K u) at fixed dofs with u fixed to 0
   const reaction: [number, number, number] = [0, 0, 0];
   {
@@ -610,6 +624,210 @@ export function solveStatic(inp: FemInput): FemResult {
     cellCount: ne,
     reaction,
   };
+}
+
+export interface ModeInput {
+  grid: VoxelGrid;
+  material: FemMaterial;
+  fixtures: FemFace[];
+  /** number of modes wanted */
+  count?: number;
+  onProgress?: (fraction: number) => void;
+}
+
+export interface ModeResult {
+  /** eigenfrequencies (Hz), lowest first */
+  freqs: number[];
+  /** mode shapes (3 per node), each scaled to a largest displacement of 1 */
+  shapes: Float64Array[];
+  nodes: Float64Array;
+  nodeAt: Int32Array;
+  mass: number;
+  iterations: number;
+  converged: boolean;
+  cellCount: number;
+  fixedNodes: number;
+}
+
+/**
+ * Natural frequencies of the held body: K·φ = ω²·M·φ with lumped mass (a brick's mass split evenly to its
+ * corners), solved by subspace iteration (each step solves K·X = M·X with warm-started conjugate gradients,
+ * then a Rayleigh–Ritz step on the small subspace). Without supports the body would float: fixtures are needed.
+ */
+export function solveModes(inp: ModeInput): ModeResult {
+  const { grid, material } = inp;
+  const want = Math.max(1, inp.count ?? 3);
+  const sys = buildSystem(grid, material, inp.fixtures);
+  const { nn, N, nodes, count, nodeAt, gp, fixed, fixedNodes, mul } = sys;
+  const { nx, ny, nz, h } = grid;
+  if (!fixedNodes) throw new Error('no-fixtures');
+  const cellMass = material.density * h[0] * h[1] * h[2];
+  const m = new Float64Array(N);
+  let mass = 0;
+  for (let k = 0; k <= nz; k++)
+    for (let j = 0; j <= ny; j++)
+      for (let i = 0; i <= nx; i++) {
+        const n = nodeAt[gp(i, j, k)];
+        if (n < 0) continue;
+        const mn = (cellMass / 8) * count[gp(i, j, k)];
+        mass += mn;
+        for (let c = 0; c < 3; c++) m[n * 3 + c] = fixed[n * 3 + c] ? 0 : mn;
+      }
+  const p = Math.min(N - 3 * fixedNodes, want + 2);
+  if (p < want) throw new Error('too-small');
+  // start vectors: rigid motions along x, y, z, then pseudo-random ones
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) - 0.5;
+  let X: Float64Array[] = Array.from({ length: p }, (_, c) => {
+    const v = new Float64Array(N);
+    for (let d = 0; d < N; d++) v[d] = fixed[d] ? 0 : c < 3 ? (d % 3 === c ? 1 : 0) : rnd();
+    return v;
+  });
+  const Y: Float64Array[] = Array.from({ length: p }, () => new Float64Array(N));
+  const KX = new Float64Array(N);
+  let lam: number[] = [];
+  let iterations = 0;
+  let converged = false;
+  const maxOuter = 40;
+  for (let outer = 0; outer < maxOuter; outer++) {
+    // Y = K⁻¹ M X (warm start from the last solution)
+    for (let c = 0; c < p; c++) {
+      const rhs = new Float64Array(N);
+      for (let d = 0; d < N; d++) rhs[d] = m[d] * X[c][d];
+      sys.pcg(rhs, Y[c], 1e-4, 20000);
+      inp.onProgress?.(Math.min(0.99, (outer * p + c + 1) / (p * 6)));
+    }
+    // Rayleigh–Ritz: Kr = Yᵀ K Y, Mr = Yᵀ M Y
+    const Kr = Array.from({ length: p }, () => new Array<number>(p).fill(0));
+    const Mr = Array.from({ length: p }, () => new Array<number>(p).fill(0));
+    for (let a = 0; a < p; a++) {
+      mul(Y[a], KX);
+      for (let d = 0; d < N; d++) if (fixed[d]) KX[d] = 0;
+      for (let b = a; b < p; b++) {
+        let kk = 0, mm = 0;
+        const yb = Y[b];
+        for (let d = 0; d < N; d++) {
+          kk += KX[d] * yb[d];
+          mm += m[d] * Y[a][d] * yb[d];
+        }
+        Kr[a][b] = Kr[b][a] = kk;
+        Mr[a][b] = Mr[b][a] = mm;
+      }
+    }
+    const { values, vectors } = generalizedEigen(Kr, Mr);
+    const next: Float64Array[] = vectors.map((q) => {
+      const v = new Float64Array(N);
+      for (let a = 0; a < p; a++) {
+        const w = q[a];
+        if (w) for (let d = 0; d < N; d++) v[d] += w * Y[a][d];
+      }
+      return v;
+    });
+    iterations = outer + 1;
+    const done = lam.length && values.slice(0, want).every((v, i) => Math.abs(v - lam[i]) <= 2e-4 * Math.abs(v));
+    lam = values;
+    X = next;
+    // the next solves start from the scaled Ritz vectors (K⁻¹ M φ = φ / λ)
+    for (let c = 0; c < p; c++) for (let d = 0; d < N; d++) Y[c][d] = X[c][d] / Math.max(lam[c], 1e-30);
+    if (done) {
+      converged = true;
+      break;
+    }
+  }
+  const shapes = X.slice(0, want).map((v) => {
+    let mx = 0;
+    for (let n = 0; n < nn; n++) mx = Math.max(mx, Math.hypot(v[n * 3], v[n * 3 + 1], v[n * 3 + 2]));
+    const out = new Float64Array(N);
+    for (let d = 0; d < N; d++) out[d] = mx > 0 ? v[d] / mx : 0;
+    return out;
+  });
+  return {
+    freqs: lam.slice(0, want).map((l) => Math.sqrt(Math.max(l, 0)) / (2 * Math.PI)),
+    shapes,
+    nodes,
+    nodeAt,
+    mass,
+    iterations,
+    converged,
+    cellCount: sys.ne,
+    fixedNodes,
+  };
+}
+
+/** Small dense generalized eigenproblem A·x = λ·B·x (A symmetric, B symmetric positive definite), ascending. */
+export function generalizedEigen(A: number[][], B: number[][]): { values: number[]; vectors: number[][] } {
+  const n = A.length;
+  // B = L Lᵀ
+  const L = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j <= i; j++) {
+      let s = B[i][j];
+      for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+      L[i][j] = i === j ? Math.sqrt(Math.max(s, 1e-300)) : s / L[j][j];
+    }
+  // C = L⁻¹ A L⁻ᵀ
+  const solveL = (b: number[]) => {
+    const x = new Array<number>(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      let s = b[i];
+      for (let k = 0; k < i; k++) s -= L[i][k] * x[k];
+      x[i] = s / L[i][i];
+    }
+    return x;
+  };
+  const solveLT = (b: number[]) => {
+    const x = new Array<number>(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = b[i];
+      for (let k = i + 1; k < n; k++) s -= L[k][i] * x[k];
+      x[i] = s / L[i][i];
+    }
+    return x;
+  };
+  const T = A.map((row) => solveL(row)); // T = A L⁻ᵀ (rows), since A symmetric: (L⁻¹ A)ᵀ
+  const C = Array.from({ length: n }, (_, j) => solveL(T.map((r) => r[j])));
+  for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) C[i][j] = C[j][i] = 0.5 * (C[i][j] + C[j][i]);
+  const { values, vectors } = jacobiEigen(C);
+  const order = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
+  return { values: order.map((i) => values[i]), vectors: order.map((i) => solveLT(vectors.map((r) => r[i]))) };
+}
+
+/** Eigenvalues and eigenvectors (columns) of a small symmetric matrix by cyclic Jacobi rotations. */
+function jacobiEigen(S: number[][]): { values: number[]; vectors: number[][] } {
+  const n = S.length;
+  const a = S.map((r) => r.slice());
+  const v: number[][] = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let off = 0, diag = 0;
+    for (let i = 0; i < n; i++) {
+      diag += a[i][i] * a[i][i];
+      for (let j = i + 1; j < n; j++) off += a[i][j] * a[i][j];
+    }
+    if (off <= 1e-30 * diag) break;
+    for (let p = 0; p < n; p++)
+      for (let q = p + 1; q < n; q++) {
+        if (Math.abs(a[p][q]) < 1e-300) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < n; k++) {
+          const akp = a[k][p], akq = a[k][q];
+          a[k][p] = c * akp - s * akq;
+          a[k][q] = s * akp + c * akq;
+        }
+        for (let k = 0; k < n; k++) {
+          const apk = a[p][k], aqk = a[q][k];
+          a[p][k] = c * apk - s * aqk;
+          a[q][k] = s * apk + c * aqk;
+        }
+        for (let k = 0; k < n; k++) {
+          const vkp = v[k][p], vkq = v[k][q];
+          v[k][p] = c * vkp - s * vkq;
+          v[k][q] = s * vkp + c * vkq;
+        }
+      }
+  }
+  return { values: a.map((r, i) => r[i]), vectors: v };
 }
 
 function dotv(a: Float64Array, b: Float64Array): number {

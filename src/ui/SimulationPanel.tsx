@@ -4,7 +4,7 @@ import { femColor, femView } from '../core/femState';
 import type { LoadDir } from '../core/model';
 import { rebuild } from '../core/rebuild';
 import { addFixture, addLoad, closeStudy, removeStudyItem, setState, updateStudy, useStore } from '../core/store';
-import { cancelStudy, runStudy } from '../app/simulation';
+import { cancelStudy, runStudy, selectMode } from '../app/simulation';
 import type { MessageKey } from '../i18n';
 import { useT } from './useT';
 
@@ -31,7 +31,9 @@ export function SimulationPanel() {
   const num = (v: number, dp: number) => (lang === 'de' ? v.toFixed(dp).replace('.', ',') : v.toFixed(dp));
   const cm2 = (a: number) => num(a * 1e4, a * 1e4 < 10 ? 2 : 1);
   const sum = fem.summary;
-  const fresh = fem.status === 'done' && sum && !!femView(doc);
+  const fresh = fem.status === 'done' && fem.kind !== 'modes' && sum && !!femView(doc);
+  const modes = fem.status === 'done' && fem.kind === 'modes' && femView(doc) ? fem.modes : undefined;
+  const hz = (f: number) => (f >= 100 ? num(f, 0) : num(f, f >= 10 ? 1 : 2));
   const verdict = sum ? (sum.safety >= 2 ? 'ok' : sum.safety >= 1 ? 'tight' : 'fail') : null;
   const forceN = Number(force.replace(',', '.'));
   return (
@@ -114,7 +116,10 @@ export function SimulationPanel() {
             <button className="btn small" onClick={() => cancelStudy()}>{t('fem.cancel')}</button>
           </div>
         ) : (
-          <button className="btn primary" data-testid="fem-run" disabled={!study?.fixtures.length || !study?.loads.length} onClick={() => void runStudy()}>{t('fem.compute')}</button>
+          <div className="fem-actions">
+            <button className="btn primary" data-testid="fem-run" disabled={!study?.fixtures.length || !study?.loads.length} onClick={() => void runStudy()}>{t('fem.compute')}</button>
+            <button className="btn" data-testid="fem-modes" disabled={!study?.fixtures.length} title={t('fem.modesTip')} onClick={() => void runStudy('modes')}>{t('fem.modes')}</button>
+          </div>
         )}
         {fem.status === 'error' && <p className="field-error" data-testid="fem-error">{t('fem.failed')}</p>}
 
@@ -141,6 +146,28 @@ export function SimulationPanel() {
               {t('fem.deform')}
             </label>
             <p className="field-note">{t('fem.note', { cells: sum.cells, mm: num(sum.h * 1000, 2) })}</p>
+          </div>
+        )}
+
+        {modes && (
+          <div className="fem-results" data-testid="fem-mode-results">
+            <div className="fem-verdict ok">{t('fem.modesTitle')}</div>
+            <ul className="fem-modes" role="radiogroup" aria-label={t('fem.modesTitle')}>
+              {modes.freqs.map((f, i) => (
+                <li key={i}>
+                  <label className="check">
+                    <input type="radio" name="fem-mode" data-testid={`fem-mode-${i}`} checked={(fem.mode ?? 0) === i} onChange={() => selectMode(i)} />
+                    {t('fem.modeItem', { n: i + 1 })}
+                    <strong data-testid={`fem-freq-${i}`}>{hz(f)} Hz</strong>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <label className="check">
+              <input type="checkbox" data-testid="fem-deform" checked={fem.deform} onChange={(e) => setState({ fem: { ...fem, deform: e.target.checked } })} />
+              {t('fem.swing')}
+            </label>
+            <p className="field-note" data-testid="fem-mass">{t('fem.modesNote', { kg: num(modes.mass, modes.mass < 1 ? 3 : 2), cells: modes.cells })}</p>
           </div>
         )}
       </div>

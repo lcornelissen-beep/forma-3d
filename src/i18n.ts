@@ -1223,7 +1223,14 @@ const de = {
   'fem.mat.black': "Kunststoff (ABS)",
   'fem.mat.brick': "Mauerwerk",
   'help.fem': "Festigkeit prüfen (FEM)",
-  'help.femText': "Wähle einen Körper und „Festigkeit prüfen“. Klicke Flächen an und lege sie als Lager fest (dort ist das Teil eingespannt oder angeschraubt), dann setze Kräfte auf andere Flächen (10 N ≈ 1 kg). „Berechnen“ zeigt die Spannung als Farben von Blau (wenig) bis Rot (viel), die größte Verschiebung und den Sicherheitsfaktor gegen die Streckgrenze des Werkstoffs. Der Biegebalken trifft die Lehrbuchformel auf unter 1 %.",
+  'help.femText': "Wähle einen Körper und „Festigkeit prüfen“. Klicke Flächen an und lege sie als Lager fest (dort ist das Teil eingespannt oder angeschraubt), dann setze Kräfte auf andere Flächen (10 N ≈ 1 kg). „Berechnen“ zeigt die Spannung als Farben von Blau (wenig) bis Rot (viel), die größte Verschiebung und den Sicherheitsfaktor gegen die Streckgrenze des Werkstoffs. Der Biegebalken trifft die Lehrbuchformel auf unter 1 %. „Eigenfrequenzen“ braucht nur Lager: es zeigt, bei welchen Frequenzen das Teil von selbst schwingt, und lässt jede Eigenform hin und her schwingen.",
+  'fem.modes': "Eigenfrequenzen",
+  'fem.modesTip': "Bei welchen Frequenzen das gehaltene Teil von selbst schwingt (Resonanz). Braucht nur Halterungen.",
+  'fem.modesTitle': "Eigenfrequenzen",
+  'fem.modeItem': "{n}. Eigenform",
+  'fem.swing': "Schwingung zeigen",
+  'fem.modesNote': "Masse {kg} kg · {cells} Würfel. Liegt eine Anregung (Motor, Unwucht) nahe an einer dieser Frequenzen, schwingt das Teil stark: dann Form oder Halterung ändern.",
+  'fem.needFixture': "Zuerst eine Halterung festlegen.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2451,7 +2458,14 @@ const en: Record<MessageKey, string> = {
   'fem.mat.black': "Plastic (ABS)",
   'fem.mat.brick': "Masonry",
   'help.fem': "Strength check (FEM)",
-  'help.femText': "Select a body and \"Check strength\". Click faces and hold them as supports (where the part is clamped or bolted), then put forces on other faces (10 N ≈ 1 kg). \"Compute\" shows the stress as colours from blue (low) to red (high), the largest displacement and the safety factor against the material yield strength. The bending beam matches the textbook formula within 1 %.",
+  'help.femText': "Select a body and \"Check strength\". Click faces and hold them as supports (where the part is clamped or bolted), then put forces on other faces (10 N ≈ 1 kg). \"Compute\" shows the stress as colours from blue (low) to red (high), the largest displacement and the safety factor against the material yield strength. The bending beam matches the textbook formula within 1 %. \"Natural frequencies\" needs supports only: it shows the frequencies at which the part vibrates on its own and swings each mode shape back and forth.",
+  'fem.modes': "Natural frequencies",
+  'fem.modesTip': "The frequencies at which the held part vibrates on its own (resonance). Needs supports only.",
+  'fem.modesTitle': "Natural frequencies",
+  'fem.modeItem': "Mode {n}",
+  'fem.swing': "Show vibration",
+  'fem.modesNote': "Mass {kg} kg · {cells} cubes. If an excitation (motor, imbalance) is close to one of these frequencies the part vibrates strongly: change its shape or supports.",
+  'fem.needFixture': "Set a support first.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

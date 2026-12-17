@@ -15,6 +15,9 @@ export interface FemView {
   maxDisp: number;
   /** size of the body (bounding-box diagonal) for the exaggeration */
   size: number;
+  /** natural frequencies: the mode shapes per vertex (largest displacement 1); vertDisp is the shown one */
+  kind?: 'static' | 'modes';
+  shapes?: Float32Array[];
 }
 
 let view: FemView | null = null;
@@ -43,7 +46,21 @@ export function femColor(t: number): [number, number, number] {
   return [0, 1, 2].map((k) => stops[i][k] + (stops[i + 1][k] - stops[i][k]) * u) as [number, number, number];
 }
 
-/** Exaggeration so the largest displacement shows as 6 % of the body size. */
+/** Exaggeration so the largest displacement shows as 6 % of the body size (a mode shape: 10 %). */
 export function deformScale(v: FemView): number {
-  return v.maxDisp > 0 ? (v.size * 0.06) / v.maxDisp : 0;
+  return v.maxDisp > 0 ? (v.size * (v.kind === 'modes' ? 0.1 : 0.06)) / v.maxDisp : 0;
+}
+
+/** Shows mode i of a natural-frequency result: its shape as displacement, its amplitude as colour. */
+export function showMode(v: FemView, i: number) {
+  const sh = v.shapes?.[i];
+  if (!sh) return;
+  const n = sh.length / 3;
+  const amp = new Float32Array(n);
+  let mx = 0;
+  for (let k = 0; k < n; k++) mx = Math.max(mx, (amp[k] = Math.hypot(sh[k * 3], sh[k * 3 + 1], sh[k * 3 + 2])));
+  v.vertDisp = sh;
+  v.vertVm = amp;
+  v.maxVm = Math.max(mx, 1e-9);
+  v.maxDisp = Math.max(mx, 1e-9);
 }

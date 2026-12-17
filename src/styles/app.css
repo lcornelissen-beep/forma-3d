@@ -473,6 +473,11 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .fem-dot.load { background: var(--warning); }
 .fem-load-form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .fem-load-form .field { grid-template-columns: 1fr; gap: 2px; }
+.fem-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.fem-actions .btn { flex: 1; }
+.fem-modes { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: 2px; font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.fem-modes .check { display: flex; align-items: center; gap: var(--space-2); }
+.fem-modes strong { margin-left: auto; }
 .fem-progress { display: flex; align-items: center; gap: var(--space-2); }
 .fem-bar { flex: 1; height: 6px; border-radius: var(--radius-s); background: var(--surface-hover); overflow: hidden; }
 .fem-bar span { display: block; height: 100%; background: var(--accent); transition: width var(--motion-base) var(--ease); }

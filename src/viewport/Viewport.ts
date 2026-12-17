@@ -850,6 +850,8 @@ export class Viewport {
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 }));
     mesh.userData = { kind: 'solid', id: fv.body, profileId: fv.body, fillable: false, world: true, fem: true };
+    // a mode shape swings back and forth
+    this.femAnim = fv.kind === 'modes' && k > 0 ? { mesh, base: fv.positions, disp: fv.vertDisp, k } : null;
     return mesh;
   }
 
@@ -2320,9 +2322,22 @@ export class Viewport {
     });
   }
 
+  private femAnim: { mesh: THREE.Mesh; base: Float32Array; disp: Float32Array; k: number } | null = null;
+
   private loop = () => {
     if (this.disposed) return;
     requestAnimationFrame(this.loop);
+    if (this.femAnim) {
+      const { mesh, base, disp, k } = this.femAnim;
+      if (!mesh.parent) this.femAnim = null;
+      else {
+        const a = k * Math.sin((performance.now() / 1000) * Math.PI * 1.2);
+        const attr = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const arr = attr.array as Float32Array;
+        for (let i = 0; i < arr.length; i++) arr[i] = base[i] + disp[i] * a;
+        attr.needsUpdate = true;
+      }
+    }
     if (this.anim) {
       const k = Math.min(1, (performance.now() - this.anim.start) / 350);
       const e = 1 - Math.pow(1 - k, 3);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brickStiffness, refineMesh, sampleField, solveStatic, voxelize, type FemFace } from './fem';
+import { brickStiffness, generalizedEigen, refineMesh, sampleField, solveModes, solveStatic, voxelize, type FemFace } from './fem';
 
 /** Triangles of an axis-aligned box (outward winding). */
 function boxTris(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number[] {
@@ -61,6 +61,33 @@ describe('voxel FEM', () => {
     expect(res.maxVm / sigma).toBeLessThan(1.3);
     expect(res.safety).toBeCloseTo(235e6 / res.maxVm, 6);
   });
+});
+
+describe('natural frequencies', () => {
+  it('small generalized eigenproblem', () => {
+    const { values, vectors } = generalizedEigen([[2, 1], [1, 3]], [[1, 0], [0, 2]]);
+    // det(A − λB) = (2 − λ)(3 − 2λ) − 1 = 2λ² − 7λ + 5 → λ = 1, 2.5
+    expect(values[0]).toBeCloseTo(1, 8);
+    expect(values[1]).toBeCloseTo(2.5, 8);
+    const [x0, x1] = vectors[0];
+    expect(2 * x0 + x1).toBeCloseTo(values[0] * x0, 8);
+  });
+
+  it('cantilever 100 × 10 × 10 mm steel: first bending frequency within 5 % of beam theory', () => {
+    const L = 0.1, b = 0.01;
+    const grid = voxelize(boxTris(0, 0, 0, L, b, b), 1200);
+    const res = solveModes({ grid, material: { E: 210e9, nu: 0.3, yield: 235e6, density: 7850 }, fixtures: [faceX(0, 0, b, 0, b)], count: 3 });
+    const I = b ** 4 / 12, A = b * b;
+    const f1 = ((1.875104 ** 2) / (2 * Math.PI)) * Math.sqrt((210e9 * I) / (7850 * A * L ** 4));
+    expect(res.converged).toBe(true);
+    expect(res.mass).toBeCloseTo(7850 * L * b * b, 6);
+    // square section: the first two modes are the two bending directions (same frequency)
+    expect(res.freqs[0] / f1).toBeGreaterThan(0.95);
+    expect(res.freqs[0] / f1).toBeLessThan(1.05);
+    expect(res.freqs[1] / res.freqs[0]).toBeLessThan(1.02);
+    expect(res.freqs[2]).toBeGreaterThan(res.freqs[1] * 1.5);
+    expect(res.shapes[0].length).toBe(res.nodes.length);
+  }, 30000);
 });
 
 describe('display mesh refinement', () => {

@@ -67,6 +67,21 @@ test('strength check: hold one end, load the top, the deflection matches the tex
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/93-fem.png' });
 
+  // natural frequencies of the clamped bar: f1 = 1,875² / 2π · √(EI / ρAL⁴) = 418 Hz (both bending directions)
+  await page.getByTestId('fem-modes').click();
+  await expect(page.getByTestId('fem-mode-results')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('fem-results')).toBeHidden();
+  const hz = async (i: number) => Number((await page.getByTestId(`fem-freq-${i}`).textContent())!.replace(' Hz', '').replace(',', '.'));
+  const f1 = await hz(0);
+  expect(Math.abs(f1 / 418 - 1)).toBeLessThan(0.06);
+  expect((await hz(1)) / f1).toBeLessThan(1.03);
+  expect(await hz(2)).toBeGreaterThan(f1 * 1.5);
+  await expect(page.getByTestId('fem-mass')).toContainText('0,628 kg');
+  await page.getByTestId('fem-mode-2').check();
+  await expect(page.getByTestId('fem-mode-2')).toBeChecked();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/94-fem-modes.png' });
+
   // the study is saved with the model; undo removes the load
   const study = await page.evaluate(() => JSON.parse(localStorage.getItem('forma.autosave.v1') ?? '{}').study);
   expect(study.fixtures).toHaveLength(1);
