@@ -49,6 +49,8 @@ function recognitionCtor(): (new () => Recognition) | null {
 export function AssistantPanel() {
   const t = useT();
   const open = useStore((s) => s.assistantOpen);
+  // the strength check panel sits at the right edge too: the chat moves next to it
+  const beside = useStore((s) => s.femOpen);
   const [key, setKey] = useState(readKey);
   const [keyDraft, setKeyDraft] = useState('');
   const [editingKey, setEditingKey] = useState(false);
@@ -150,7 +152,7 @@ export function AssistantPanel() {
 
   const showKeyForm = !key || editingKey;
   return (
-    <aside className="assistant floating" role="complementary" aria-label={t('ai.title')} data-testid="assistant">
+    <aside className={`assistant floating${beside ? ' beside' : ''}`} role="complementary" aria-label={t('ai.title')} data-testid="assistant">
       <header className="assistant-head">
         <Icon.sparkle />
         <h2>{t('ai.title')}</h2>
