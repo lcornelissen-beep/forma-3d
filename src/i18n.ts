@@ -1460,6 +1460,10 @@ const de = {
   'error.loft-guide': "Die Führungskurve passt nicht: Sie muss eine offene Linie auf einer senkrechten Ebene sein und von der unteren bis zur oberen Skizze reichen. Eckige Skizzen brauchen gleich viele Ecken.",
   'fix.guide': "Ohne Führungskurve",
   'props.makeLoftGuided': "Loft mit Führungskurve",
+  'mate.flush': "{a} liegt an {b}",
+  'mate.side': "Seite {n}",
+  'mate.plane': "Fläche",
+  'parts.mate.lastingFlush': "{name} liegt jetzt an der Fläche und bleibt dort, auch wenn sie sich neigt oder verschiebt.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2924,6 +2928,10 @@ const en: Record<MessageKey, string> = {
   'error.loft-guide': "The guide curve does not fit: it must be an open line on a vertical plane reaching from the lower to the upper sketch. Sketches with corners need the same number of corners.",
   'fix.guide': "Without guide curve",
   'props.makeLoftGuided': "Loft with guide curve",
+  'mate.flush': "{a} flush with {b}",
+  'mate.side': "side {n}",
+  'mate.plane': "face",
+  'parts.mate.lastingFlush': "{name} now lies against the face and stays there when it tilts or moves.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

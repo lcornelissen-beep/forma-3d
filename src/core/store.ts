@@ -1985,26 +1985,27 @@ export function pickMateFace(bodyId: string, point: [number, number, number], no
   const doc = state.doc;
   const ra = refAt(doc, m.a.body, m.a.point, m.a.normal);
   const rb = refAt(doc, bodyId, point, normal);
-  const kind = ra && rb ? mateKindFor(ra, rb) : null;
+  const level = Math.abs(m.a.normal[1]) > 0.999 && Math.abs(normal[1]) > 0.999;
+  const kind = ra && rb ? mateKindFor(ra, rb, level) : null;
   const placed = rebuild(doc).solids.find((s) => part.bodies.includes(s.id));
   const center = placed?.place?.center ?? partCenter(part.bodies);
   // flat faces: first turn the part so the faces look at each other; round faces keep the turn
   const r: { move?: [number, number, number]; turn?: [number, number, number] } = kind === 'concentric' ? {} : mateFlush({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center }, m.a.point, m.a.normal, point, normal);
-  // level faces: also slide the part sideways so the clicked spot lands where the second click was
-  if (kind === 'stack' && r.move && r.turn) {
+  // flat faces: also slide the part along the face so the clicked spot lands where the second click was
+  if ((kind === 'stack' || kind === 'flush') && r.move && r.turn) {
     const before = placementMatrix({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center });
     const after = placementMatrix({ move: r.move, turn: r.turn, center });
     const p = m.a.point;
     const d = [p[0] - before[12], p[1] - before[13], p[2] - before[14]];
     const local: [number, number, number] = [0, 1, 2].map((i) => before[i * 4] * d[0] + before[i * 4 + 1] * d[1] + before[i * 4 + 2] * d[2]) as [number, number, number];
     const now = applyToPoint(after, ...local);
-    r.move = [r.move[0] + point[0] - now[0], r.move[1], r.move[2] + point[2] - now[2]];
+    r.move = kind === 'stack' ? [r.move[0] + point[0] - now[0], r.move[1], r.move[2] + point[2] - now[2]] : [0, 1, 2].map((i) => r.move![i] + point[i] - now[i]) as [number, number, number];
   }
   const parts = (doc.parts ?? []).map((p) => (p.id === part.id ? { ...p, ...r } : p));
   if (ra && rb && kind) {
     const mate: Mate = { id: newId('mate'), kind, part: part.id, a: ra, b: rb };
     commit({ ...doc, parts, mates: [...(doc.mates ?? []), mate] }, { mate: null, hint: null });
-    toast(t(kind === 'stack' ? 'parts.mate.lastingStack' : 'parts.mate.lastingAxis', { name: part.name }));
+    toast(t(kind === 'stack' ? 'parts.mate.lastingStack' : kind === 'flush' ? 'parts.mate.lastingFlush' : 'parts.mate.lastingAxis', { name: part.name }));
     return;
   }
   commit({ ...doc, parts }, { mate: null, hint: null });

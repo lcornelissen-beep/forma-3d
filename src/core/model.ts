@@ -625,17 +625,25 @@ export interface MateRef {
   feature: string;
   /** plane: which end; missing = axis */
   end?: 'y0' | 'y1';
+  /** flat side face: segment of the outline (prisms) or of the side profile (roofs, ribs …);
+   *  the profile's two sweep ends follow as `points.length` and `points.length + 1` */
+  side?: number;
+  /** the face is looked at from the other side (pocket walls, floors) */
+  flip?: boolean;
+  /** any other flat face: kept as a fixed plane in the body's own coordinates */
+  plane?: { p: [number, number, number]; n: [number, number, number] };
 }
 
 /** Lasting assembly mate: `part` is moved so that its reference lies on the other one. */
 export interface Mate {
   id: string;
-  kind: 'stack' | 'concentric';
+  /** stack: level faces on each other; concentric: axes in line; flush: any two flat faces against each other (turns the part) */
+  kind: 'stack' | 'concentric' | 'flush';
   /** the part that moves */
   part: string;
   a: MateRef;
   b: MateRef;
-  /** stack: gap between the two planes (m) */
+  /** stack and flush: gap between the two planes (m) */
   offset?: number;
 }
 

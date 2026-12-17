@@ -162,11 +162,15 @@ export function deserialize(text: string): FormaDocument {
   const mates = o.mates;
   if (Array.isArray(mates)) {
     const ref = (r: unknown) => {
-      const x = r as { body?: unknown; feature?: unknown; end?: unknown };
-      return !!x && typeof x.body === 'string' && typeof x.feature === 'string' && (x.end === undefined || x.end === 'y0' || x.end === 'y1');
+      const x = r as { body?: unknown; feature?: unknown; end?: unknown; side?: unknown; flip?: unknown; plane?: { p?: unknown; n?: unknown } };
+      return (
+        !!x && typeof x.body === 'string' && typeof x.feature === 'string' && (x.end === undefined || x.end === 'y0' || x.end === 'y1') &&
+        (x.side === undefined || (Number.isInteger(x.side) && (x.side as number) >= 0)) && (x.flip === undefined || typeof x.flip === 'boolean') &&
+        (x.plane === undefined || (!!x.plane && v3(x.plane.p) && v3(x.plane.n)))
+      );
     };
     const ok = mates.filter(
-      (m) => !!m && typeof m.id === 'string' && (m.kind === 'stack' || m.kind === 'concentric') && typeof m.part === 'string' && ref(m.a) && ref(m.b) && (m.offset === undefined || isNum(m.offset)),
+      (m) => !!m && typeof m.id === 'string' && (m.kind === 'stack' || m.kind === 'concentric' || m.kind === 'flush') && typeof m.part === 'string' && ref(m.a) && ref(m.b) && (m.offset === undefined || isNum(m.offset)),
     );
     if (ok.length) doc.mates = ok;
   }

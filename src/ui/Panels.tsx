@@ -1991,15 +1991,17 @@ function MateList({ part }: { part: Part }) {
   if (!mates.length) return null;
   const refName = (r: MateRef) => {
     const n = findFeature(doc, r.feature)?.name ?? '?';
-    return r.end ? `${n} (${t(r.end === 'y1' ? 'mate.top' : 'mate.bottom')})` : n;
+    if (r.end) return `${n} (${t(r.end === 'y1' ? 'mate.top' : 'mate.bottom')})`;
+    if (r.side !== undefined) return `${n} (${t('mate.side', { n: r.side + 1 })})`;
+    return r.plane ? `${n} (${t('mate.plane')})` : n;
   };
   return (
     <div className="mate-list" data-testid="mate-list">
       <div className="section-label">{t('mate.title')}</div>
       {mates.map((m, i) => (
         <div key={m.id} className={`mate-row ${broken.has(m.id) ? 'broken' : ''}`} data-testid={`mate-${i}`}>
-          <span>{t(m.kind === 'stack' ? 'mate.stack' : 'mate.concentric', { a: refName(m.a), b: refName(m.b) })}{broken.has(m.id) ? ` – ${t('mate.broken')}` : ''}</span>
-          {m.kind === 'stack' && <LengthField testId={`mate-offset-${i}`} label={t('mate.offset')} value={m.offset ?? 0} onCommit={(v) => updateMate(m.id, { offset: v || undefined })} />}
+          <span>{t(m.kind === 'stack' ? 'mate.stack' : m.kind === 'flush' ? 'mate.flush' : 'mate.concentric', { a: refName(m.a), b: refName(m.b) })}{broken.has(m.id) ? ` – ${t('mate.broken')}` : ''}</span>
+          {m.kind !== 'concentric' && <LengthField testId={`mate-offset-${i}`} label={t('mate.offset')} value={m.offset ?? 0} onCommit={(v) => updateMate(m.id, { offset: v || undefined })} />}
           <button className="icon-btn ghost small" onClick={() => removeMate(m.id)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`mate-remove-${i}`}><Icon.trash /></button>
         </div>
       ))}

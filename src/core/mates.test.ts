@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { refAt, solveMates } from './mates';
+import { mateKindFor, partCentre, refAt, resolveRef, solveMates } from './mates';
+import { applyToPoint, placementMatrix, type V3 } from './placement';
 import { emptyDocument, type FormaDocument } from './model';
 import { rebuild } from './rebuild';
 
@@ -59,3 +60,84 @@ describe('lasting mates', () => {
     expect(r.doc.parts!.find((p) => p.id === 'P2')!.move).toBeUndefined();
   });
 });
+
+describe('flush mates on inclined faces', () => {
+  const house = (pitch: number): FormaDocument =>
+    ({
+      ...emptyDocument(),
+      features: [
+        { id: 'w', type: 'wall', name: 'Wand', points: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 6 }, { x: 0, y: 6 }], closed: true, thickness: 0.2, height: 2.5, justify: 'center' },
+        { id: 'r', type: 'roof', name: 'Dach', target: 'w', kind: 'gable', pitch, overhang: 0.3, thickness: 0.2, ridge: 'x' },
+        { id: 'br', type: 'rect', name: 'Kollektor', x: 20, y: 20, w: 1, h: 0.6 },
+        { id: 'box', type: 'pushpull', name: 'Kollektor', target: 'br', distance: 0.05 },
+      ],
+      parts: [{ id: 'P', name: 'Kollektor', bodies: ['box'] }],
+    }) as FormaDocument;
+  const solids = (d: FormaDocument) => rebuild({ ...d, parts: d.parts!.map((p) => ({ ...p, move: undefined, turn: undefined })) }).solids;
+  /** the roof's upper face on the front (south, plan y small) slope */
+  const frontSlope = (d: FormaDocument) => {
+    const roof = solids(d).find((s) => s.id === 'r')!;
+    for (let i = 0; i < 20; i++) {
+      const r = resolveRef(solids(d), { body: 'r', feature: 'r', side: i });
+      if (r?.plane && r.plane.n[1] > 0.5 && r.plane.n[2] < -0.3) return { i, plane: r.plane, roof };
+    }
+    throw new Error('no slope');
+  };
+  const check = (d: FormaDocument, pitch: number) => {
+    const { plane } = frontSlope(d);
+    const rad = (pitch * Math.PI) / 180;
+    expect(plane.n[1]).toBeCloseTo(Math.cos(rad), 6);
+    expect(plane.n[2]).toBeCloseTo(-Math.sin(rad), 6);
+    const part = d.parts![0];
+    const m = placementMatrix({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center: partCentre(solids(d), part) });
+    // the box's bottom, as placed, lies in the roof plane and looks into it
+    for (const [x, z] of [[20, 20], [21, 20], [20.5, 20.6]]) {
+      const p = applyToPoint(m, x, 0, z);
+      expect(Math.abs((p[0] - plane.p[0]) * plane.n[0] + (p[1] - plane.p[1]) * plane.n[1] + (p[2] - plane.p[2]) * plane.n[2])).toBeLessThan(1e-6);
+    }
+    const up = applyToPoint(m, 20, 1, 20);
+    const o = applyToPoint(m, 20, 0, 20);
+    const dir = [up[0] - o[0], up[1] - o[1], up[2] - o[2]];
+    expect(dir[1]).toBeCloseTo(plane.n[1], 6);
+    expect(dir[2]).toBeCloseTo(plane.n[2], 6);
+  };
+
+  it('picks the roof slope as a side face and the box bottom as a plane, and makes a flush mate', () => {
+    const d = house(30);
+    const { i, plane } = frontSlope(d);
+    const rb = refAt(d, 'r', plane.p, plane.n);
+    expect(rb).toEqual({ body: 'r', feature: 'r', side: i });
+    const ra = refAt(d, 'box', [20.5, 0, 20.3], [0, -1, 0]);
+    expect(ra).toEqual({ body: 'box', feature: 'box', end: 'y0' });
+    expect(mateKindFor(ra!, rb!, false)).toBe('flush');
+    // a vertical side of the box is a side face too
+    expect(refAt(d, 'box', [21, 0.02, 20.3], [1, 0, 0])).toMatchObject({ body: 'box', feature: 'box', side: expect.any(Number) });
+  });
+
+  it('lays the box on the slope and follows when the roof gets steeper', () => {
+    const mates = [{ id: 'm', kind: 'flush' as const, part: 'P', a: { body: 'box', feature: 'box', end: 'y0' as const }, b: { body: 'r', feature: 'r', side: frontSlope(house(30)).i } }];
+    let d: FormaDocument = { ...house(30), mates };
+    let r = solveMates(d);
+    expect(r.broken).toEqual([]);
+    check(r.doc, 30);
+    expect(Math.abs(r.doc.parts![0].turn![0])).toBeCloseTo(30, 4);
+    d = { ...house(45), mates, parts: r.doc.parts };
+    r = solveMates(d);
+    check(r.doc, 45);
+    // a gap lifts it off the face along the normal
+    d = { ...house(45), mates: [{ ...mates[0], offset: 0.1 }], parts: r.doc.parts };
+    r = solveMates(d);
+    const { plane } = frontSlope(r.doc);
+    const part = r.doc.parts![0];
+    const p = applyToPoint(placementMatrix({ move: part.move!, turn: part.turn!, center: partCentre(solids(r.doc), part) }), 20.5, 0, 20.3);
+    expect((p[0] - plane.p[0]) * plane.n[0] + (p[1] - plane.p[1]) * plane.n[1] + (p[2] - plane.p[2]) * plane.n[2]).toBeCloseTo(0.1, 6);
+  });
+
+  it('keeps a fixed plane for faces that are no side face', () => {
+    const d = house(30);
+    const r = refAt(d, 'box', [20.5, 0.03, 20.3], [0, 0.6, 0.8] as V3);
+    expect(r).toMatchObject({ body: 'box', feature: 'box', plane: { n: [0, 0.6, 0.8] } });
+    expect(resolveRef(solids(d), r!)?.plane?.n).toEqual([0, 0.6, 0.8]);
+  });
+});
+
