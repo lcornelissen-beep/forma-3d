@@ -167,6 +167,19 @@ export const TUTORIALS: TutorialDef[] = [
     ],
   },
   {
+    id: 'sketchFace',
+    title: 'tutorials.sketchFace.title',
+    intro: 'tutorials.sketchFace.intro',
+    steps: ['tutorials.sketchFace.1', 'tutorials.sketchFace.2', 'tutorials.sketchFace.3', 'tutorials.sketchFace.4', 'tutorials.sketchFace.5', 'tutorials.sketchFace.6'],
+    done: [
+      (s) => has(s, (f) => f.type === 'rect'),
+      (s) => has(s, (f) => f.type === 'pushpull' && f.distance > 0),
+      (s) => !!(s.sketchOn?.face || s.sketchOn?.y !== undefined),
+      (s) => has(s, (f) => f.type === 'circle' && (!!f.face || (f.elevation ?? 0) > 0)),
+      (s) => has(s, (f) => f.type === 'pushpull' && f.distance < 0 && s.doc.features.some((c) => c.id === f.target && c.type === 'circle' && (!!c.face || (c.elevation ?? 0) > 0))),
+    ],
+  },
+  {
     id: 'organic',
     title: 'tutorials.organic.title',
     intro: 'tutorials.organic.intro',

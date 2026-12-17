@@ -1529,6 +1529,14 @@ const de = {
   'frame.weldTip': "Kehlnaht mit a = {a} mm an jedem Stumpfstoß (schaltet auf Stumpfstoß um)",
   'frame.weldLength': "Nahtlänge {m} m, a = {a} mm",
   'frame.weldNone': "Keine Fläche für eine Kehlnaht: die Stäbe schließen bündig ab",
+  'tutorials.sketchFace.title': "Erstes Bauteil mit Skizze auf Fläche",
+  'tutorials.sketchFace.intro': "Wie in SolidWorks: auf einer Ebene skizzieren, austragen, dann auf einer Fläche des Körpers weiterskizzieren.",
+  'tutorials.sketchFace.1': "Klicke im Bild auf die Ebene „Oben“: FORMA dreht die Ansicht und du skizzierst darauf. Zeichne ein Rechteck (R).",
+  'tutorials.sketchFace.2': "Push/Pull (P): klicke auf das Rechteck und ziehe es nach oben, oder tippe eine Höhe wie 40 und Enter.",
+  'tutorials.sketchFace.3': "Auswählen (V) und eine Seitenfläche des Klotzes anklicken. In der Leiste darüber „Skizze erstellen“ wählen.",
+  'tutorials.sketchFace.4': "Die Ansicht schaut jetzt gerade auf die Fläche. Zeichne einen Kreis (C) darauf.",
+  'tutorials.sketchFace.5': "Push/Pull (P) auf den Kreis und in den Klotz hinein ziehen (oder −20 tippen): Das gibt ein Loch quer durch die Seite.",
+  'tutorials.sketchFace.6': "Geschafft! So geht es immer weiter: Fläche anklicken, „Skizze erstellen“, zeichnen, Push/Pull. Den Ansichtswürfel unten links kannst du an Seiten, Kanten und Ecken anklicken.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -3062,6 +3070,14 @@ const en: Record<MessageKey, string> = {
   'frame.weldTip': "Fillet weld with throat a = {a} mm at every butt joint (switches to butt joints)",
   'frame.weldLength': "Seam length {m} m, a = {a} mm",
   'frame.weldNone': "No face for a fillet weld: the members end flush",
+  'tutorials.sketchFace.title': "First part with a sketch on a face",
+  'tutorials.sketchFace.intro': "Like in SolidWorks: sketch on a plane, extrude, then keep sketching on a face of the body.",
+  'tutorials.sketchFace.1': "Click the “Top” plane in the view: FORMA turns the view and you sketch on it. Draw a rectangle (R).",
+  'tutorials.sketchFace.2': "Push/Pull (P): click the rectangle and pull it up, or type a height such as 40 and Enter.",
+  'tutorials.sketchFace.3': "Select (V) and click a side face of the block. In the bar above it choose “Create sketch”.",
+  'tutorials.sketchFace.4': "The view now looks straight at the face. Draw a circle (C) on it.",
+  'tutorials.sketchFace.5': "Push/Pull (P) on the circle and pull it into the block (or type −20): that makes a hole through the side.",
+  'tutorials.sketchFace.6': "Done! That is how you keep going: click a face, “Create sketch”, draw, Push/Pull. You can click the view cube at the bottom left on faces, edges and corners.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
