@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { brickStiffness, sampleField, solveStatic, voxelize, type FemFace } from './fem';
+
+/** Triangles of an axis-aligned box (outward winding). */
+function boxTris(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number[] {
+  const P = (i: number) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0];
+  const quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+  const out: number[] = [];
+  for (const [a, b, c, d] of quads) out.push(...P(a), ...P(b), ...P(c), ...P(a), ...P(c), ...P(d));
+  return out;
+}
+
+/** One face of the box as two triangles. */
+function faceX(x: number, y0: number, y1: number, z0: number, z1: number): FemFace {
+  return { tris: [x, y0, z0, x, y1, z0, x, y1, z1, x, y0, z0, x, y1, z1, x, y0, z1] };
+}
+
+describe('voxel FEM', () => {
+  it('brick stiffness is symmetric and moves freely as a rigid body', () => {
+    const K = brickStiffness(0.3);
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) expect(K[i * 24 + j]).toBeCloseTo(K[j * 24 + i], 10);
+    // a translation along x produces no forces
+    for (let i = 0; i < 24; i++) {
+      let s = 0;
+      for (let n = 0; n < 8; n++) s += K[i * 24 + n * 3];
+      expect(Math.abs(s)).toBeLessThan(1e-12);
+    }
+  });
+
+  it('fills a box with the right number of cubes', () => {
+    const g = voxelize(boxTris(0, 0, 0, 0.1, 0.02, 0.01), 2000);
+    const filled = g.cells.reduce((a, c) => a + c, 0);
+    const vol = filled * g.h[0] * g.h[1] * g.h[2];
+    expect(vol / (0.1 * 0.02 * 0.01)).toBeGreaterThan(0.75);
+    expect(vol / (0.1 * 0.02 * 0.01)).toBeLessThan(1.25);
+  });
+
+  it('cantilever 100 × 10 × 10 mm steel, 100 N at the tip: deflection within 5 % of F·L³ / 3EI', () => {
+    const L = 0.1, b = 0.01;
+    const grid = voxelize(boxTris(0, 0, 0, L, b, b), 4000);
+    const E = 210e9;
+    const F = 100;
+    const res = solveStatic({
+      grid,
+      material: { E, nu: 0.3, yield: 235e6, density: 7850 },
+      fixtures: [faceX(0, 0, b, 0, b)],
+      loads: [{ ...faceX(L, 0, b, 0, b), force: [0, -F, 0] }],
+    });
+    expect(res.converged).toBe(true);
+    const I = b ** 4 / 12;
+    const theory = (F * L ** 3) / (3 * E * I);
+    const tip = sampleField(grid, res, L, b / 2, b / 2).d[1];
+    expect(Math.abs(-tip - theory) / theory).toBeLessThan(0.05);
+    // the reactions carry the load
+    expect(res.reaction[1]).toBeCloseTo(F, 0);
+    // bending stress M·c/I: at mid-span on the top face 30 MPa (within 5 %); the clamp adds a little
+    const sigma = (F * L * (b / 2)) / I;
+    const mid = sampleField(grid, res, L / 2, b, b / 2).vm;
+    expect(Math.abs(mid / (sigma / 2) - 1)).toBeLessThan(0.05);
+    expect(res.maxVm / sigma).toBeGreaterThan(0.95);
+    expect(res.maxVm / sigma).toBeLessThan(1.3);
+    expect(res.safety).toBeCloseTo(235e6 / res.maxVm, 6);
+  });
+});
