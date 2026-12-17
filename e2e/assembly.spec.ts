@@ -144,4 +144,9 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   expect(svg).toContain('class="bom"');
   expect(svg).toContain('Werkstoff');
   expect(svg).toContain('Sockel');
+  // item balloons in the isometric view, one per parts-list row
+  expect(svg.match(/class="balloon"/g)?.length).toBe(svg.match(/data-item="/g)?.length);
+  expect(svg).toContain('data-item="1"');
+  expect(svg).toContain('data-item="2"');
+  await page.screenshot({ path: 'test-results/83-drawing-balloons.png' });
 });

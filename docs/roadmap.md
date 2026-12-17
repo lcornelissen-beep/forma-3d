@@ -297,3 +297,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 ## Technik Phase 13c (Zeichnung als DXF)
 
 - `io/sheetDxf.ts`: liest das von FORMA erzeugte Blatt-SVG (Pfade M/L/H/V/A/C/Q/Z absolut und relativ, rect, circle, text; translate/scale/rotate) und schreibt DXF R12 in Papier-mm, y nach oben. Ebenen VISIBLE, HIDDEN (DASHED), CENTER, CUT, DIM, TEXT, FRAME mit Linientypen; Bögen als Polylinien, Schraffur und weißes Blatt ausgelassen. Text in ANSI_1252 mit %%c/%%d/%%p für Ø/°/±. Gilt für Werkstatt- und Architekturblatt (Knopf „Als DXF speichern“), geprüft mit ezdxf (0 Fehler).
+
+## Technik Phase 13d (Positionsnummern)
+
+- `projectBodies()` liefert für die Isometrie `anchors`: Mitte des Hüllquaders jedes Körpers, mit derselben Kamera wie die HLR-Projektion abgebildet (X = (1,1,0)/√2, Y = (1,−1,−2)/√6 in OCC-Koordinaten, um die Modellmitte zentriert). `itemBalloons()` zeichnet je Stücklistenzeile einen Kreis mit Nummer (ISO 6433) in einer Spalte links oder rechts der Isometrie, nach Höhe sortiert, mindestens 8 mm Abstand, Hinweislinie mit Punkt auf das Teil. Gilt auch für das DXF.

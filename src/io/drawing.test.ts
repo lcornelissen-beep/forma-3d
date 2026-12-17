@@ -153,6 +153,46 @@ describe('technical drawing', () => {
     writeFileSync('test-results/drawing-titleblock.svg', sheet.svg);
   });
 
+  it('item balloons point at the parts in the isometric view', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 0.1, h: 0.1 },
+      { id: 'a', type: 'pushpull', name: 'Platte', target: 'r', distance: 0.01 },
+      { id: 'c', type: 'circle', name: 'C', cx: 0.05, cy: 0.05, r: 0.01, elevation: 0.01 },
+      { id: 'b', type: 'pushpull', name: 'Stift', target: 'c', distance: 0.08 },
+      { id: 'r2', type: 'rect', name: 'R', x: 0.3, y: 0, w: 0.1, h: 0.1 },
+      { id: 'k', type: 'pushpull', name: 'Klotz', target: 'r2', distance: 0.01 },
+    ];
+    d.parts = [
+      { id: 'P1', name: 'Platte', bodies: ['a'] },
+      { id: 'P2', name: 'Stift', bodies: ['b'] },
+      { id: 'P3', name: 'Klotz', bodies: ['k'] },
+    ];
+    const views = projectBodies(replicad as never, allBodySpecs(d));
+    const iso = views.find((v) => v.view === 'iso')!;
+    // the pin stands on the plate: same place across, higher up (smaller SVG y); the block lies further along +x: right
+    expect(iso.anchors!.b[0]).toBeCloseTo(iso.anchors!.a[0], 0);
+    expect(iso.anchors!.b[1]).toBeLessThan(iso.anchors!.a[1] - 20);
+    expect(iso.anchors!.k[0]).toBeGreaterThan(iso.anchors!.a[0] + 100);
+    // anchors lie inside the view box
+    for (const [u, w] of Object.values(iso.anchors!)) {
+      expect(u).toBeGreaterThan(iso.box[0]);
+      expect(u).toBeLessThan(iso.box[2]);
+      expect(w).toBeGreaterThan(iso.box[1]);
+      expect(w).toBeLessThan(iso.box[3]);
+    }
+    const bom = [
+      { pos: 1, name: 'Platte', qty: 1, materials: [], volume: null, mass: null, bodies: ['a'] },
+      { pos: 2, name: 'Stift', qty: 1, materials: [], volume: null, mass: null, bodies: ['b'] },
+      { pos: 3, name: 'Klotz', qty: 1, materials: [], volume: null, mass: null, bodies: ['k'] },
+    ];
+    const sheet = buildSheet(views, { title: 'Baugruppe', date: '', lang: 'de', bom });
+    expect(sheet.svg.match(/class="balloon"/g)).toHaveLength(3);
+    const cx = (n: number) => Number(new RegExp(`data-item="${n}">.*?<circle cx="([\\d.]+)"[^>]*r="3.5"`).exec(sheet.svg)![1]);
+    expect(cx(3)).toBeGreaterThan(cx(1));
+    writeFileSync('test-results/drawing-balloons.svg', sheet.svg);
+  });
+
   it('writes hole callouts', () => {
     expect(noteText({ d: 6.8, thread: 'M8', depth: 12 }, 'de')).toBe('M8 × 12 tief');
     expect(noteText({ d: 9, head: { kind: 'counterbore', d: 15, depth: 9 } }, 'en')).toBe("Ø9, C'bore Ø15 × 9 deep");

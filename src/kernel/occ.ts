@@ -596,6 +596,8 @@ export interface ProjectedView {
   box: [number, number, number, number];
   /** section only: outlines of the cut faces (drawn as thick lines) */
   cut?: string[];
+  /** iso only: where each body (spec id) sits in the view, SVG mm (middle of its bounding box) */
+  anchors?: Record<string, [number, number]>;
 }
 
 /**
@@ -609,6 +611,20 @@ const PROJECTION: Record<Exclude<DrawingViewName, 'iso' | 'section'>, string> = 
 export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] = ['front', 'top', 'left', 'iso'], cut?: SectionCut): ProjectedView[] {
   const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);
   if (!shapes.length) return [];
+  // middles of the bodies, read before the compound takes the shapes over
+  const mid = (sh: Shape) => {
+    const [lo, hi] = sh.boundingBox.bounds;
+    return [0, 1, 2].map((i) => (lo[i] + hi[i]) / 2);
+  };
+  const mids = views.includes('iso')
+    ? shapes.map((sh) => {
+        try {
+          return mid(sh);
+        } catch {
+          return null;
+        }
+      })
+    : [];
   const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
   const flat = (p: string[] | string[][]) => (p as (string | string[])[]).flat();
   return views.map((view) => {
@@ -645,7 +661,25 @@ export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] 
       /* empty drawing */
     }
     const vis = flat(visible.toSVGPaths());
-    return { view, visible: vis, hidden: view === 'iso' || view === 'section' ? [] : hiddenOnly(flat(hidden.toSVGPaths()), vis), box, ...(cutLines ? { cut: cutLines } : {}) };
+    let anchors: Record<string, [number, number]> | undefined;
+    if (view === 'iso') {
+      // same camera as above: x axis (1, 1, 0), looking along (−1, 1, −1), centred on the whole model
+      const k = 1 / Math.sqrt(2);
+      const X = [k, k, 0];
+      const Y = [1 / Math.sqrt(6), -1 / Math.sqrt(6), -2 / Math.sqrt(6)];
+      try {
+        const c = mid(compound);
+        anchors = {};
+        mids.forEach((m, i) => {
+          if (!m) return;
+          const d = m.map((v, j) => v - c[j]);
+          anchors![specs[i].id] = [d[0] * X[0] + d[1] * X[1] + d[2] * X[2], d[0] * Y[0] + d[1] * Y[1] + d[2] * Y[2]];
+        });
+      } catch {
+        anchors = undefined;
+      }
+    }
+    return { view, visible: vis, ...(anchors ? { anchors } : {}), hidden: view === 'iso' || view === 'section' ? [] : hiddenOnly(flat(hidden.toSVGPaths()), vis), box, ...(cutLines ? { cut: cutLines } : {}) };
   });
 }
 

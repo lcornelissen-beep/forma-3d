@@ -315,6 +315,51 @@ export function holeAnnotations(v: ProjectedView, axes: DrawingAxis[], s: number
   return `<g class="hole-notes">${out.join('')}</g>`;
 }
 
+/**
+ * Item balloons (ISO 6433) in the isometric view: a numbered circle per parts-list row, with a leader
+ * to the middle of the part. Balloons stand in a column left or right of the view (the side the part
+ * is on), sorted by height and at least 8 mm apart, so leaders do not cross.
+ */
+export function itemBalloons(v: ProjectedView, s: number, ox: number, oy: number, rows: BomRow[]): string {
+  const R = 3.5;
+  const paper = ([u, w]: [number, number]): [number, number] => [ox + (u - v.box[0]) * s, oy + (w - v.box[1]) * s];
+  const w = (v.box[2] - v.box[0]) * s;
+  const h = (v.box[3] - v.box[1]) * s;
+  const midX = ox + w / 2;
+  const items = rows.flatMap((r) => {
+    const a = r.bodies.map((b) => v.anchors?.[b]).find((x): x is [number, number] => !!x);
+    return a ? [{ pos: r.pos, at: paper(a) }] : [];
+  });
+  const out: string[] = [];
+  for (const side of ['left', 'right'] as const) {
+    const list = items.filter((it) => (side === 'left' ? it.at[0] < midX : it.at[0] >= midX)).sort((a, b) => a.at[1] - b.at[1]);
+    if (!list.length) continue;
+    const x = side === 'left' ? ox - 10 : ox + w + 10;
+    // spread the heights: at least 2·R + 1 apart, kept inside the view's height where possible
+    const ys = list.map((it) => it.at[1]);
+    for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + 2 * R + 1);
+    const over = ys[ys.length - 1] - (oy + h);
+    if (over > 0) for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.max(oy, ys[i] - over);
+    for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + 2 * R + 1);
+    list.forEach((it, i) => {
+      const [px, py] = it.at;
+      const y = ys[i];
+      const dx = px - x;
+      const dy = py - y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ex = x + (dx / len) * R;
+      const ey = y + (dy / len) * R;
+      out.push(
+        `<g class="balloon" data-item="${it.pos}"><path d="M ${f(ex)} ${f(ey)} L ${f(px)} ${f(py)}" fill="none" stroke="#000" stroke-width="0.25"/>` +
+          `<circle cx="${f(px)}" cy="${f(py)}" r="0.6" fill="#000"/>` +
+          `<circle cx="${f(x)}" cy="${f(y)}" r="${R}" fill="#fff" stroke="#000" stroke-width="0.35"/>` +
+          `<text x="${f(x)}" y="${f(y + 1.25)}" text-anchor="middle" class="mid">${it.pos}</text></g>`,
+      );
+    });
+  }
+  return out.join('');
+}
+
 /** ISO 1302 general surface texture symbol (material removal required) with the Ra value, followed by "(√)". */
 function surfaceSymbol(x: number, y: number, text: string): string {
   const tick = (x0: number, y0: number, k: number) => `M ${f(x0)} ${f(y0 - 3 * k)} L ${f(x0 + 1.7 * k)} ${f(y0)} L ${f(x0 + 5 * k)} ${f(y0 - 7 * k)}`;
@@ -461,8 +506,14 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     const ay1 = FRAME.y1 - TITLE.h - tableH - 14;
     const room = { w: ax1 - ax0, h: ay1 - ay0 };
     if (room.w > 30 && room.h > 30) {
-      const s = Math.min(room.w / is.w, room.h / is.h, scale * 1.5);
-      parts.push(viewGroup(iso, s, ax0 + (room.w - is.w * s) / 2, ay0 + (room.h - is.h * s) / 2, t.iso));
+      // balloons need room on both sides of the view
+      const balloons = bomRows.length > 0 && !!iso.anchors;
+      const padX = balloons ? 26 : 0;
+      const s = Math.min((room.w - padX) / is.w, room.h / is.h, scale * 1.5);
+      const ix = ax0 + (room.w - is.w * s) / 2;
+      const iy = ay0 + (room.h - is.h * s) / 2;
+      parts.push(viewGroup(iso, s, ix, iy, t.iso));
+      if (balloons) parts.push(itemBalloons(iso, s, ix, iy, bomRows));
     }
   }
   // frame, folding marks and title block (DIN EN ISO 7200)
