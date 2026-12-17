@@ -637,14 +637,17 @@ export interface MateRef {
 /** Lasting assembly mate: `part` is moved so that its reference lies on the other one. */
 export interface Mate {
   id: string;
-  /** stack: level faces on each other; concentric: axes in line; flush: any two flat faces against each other (turns the part) */
-  kind: 'stack' | 'concentric' | 'flush';
+  /** stack: level faces on each other; concentric: axes in line; flush: any two flat faces against each other (turns the part);
+   *  angle: two flat faces at a set angle (turns the part only) */
+  kind: 'stack' | 'concentric' | 'flush' | 'angle';
   /** the part that moves */
   part: string;
   a: MateRef;
   b: MateRef;
   /** stack and flush: gap between the two planes (m) */
   offset?: number;
+  /** angle: degrees between the faces, 0 = face to face, 90 = square */
+  angle?: number;
 }
 
 export interface FormaDocument {

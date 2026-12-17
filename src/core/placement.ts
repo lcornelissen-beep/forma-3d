@@ -127,3 +127,47 @@ export function mateFlush(p: Placement, pA: V3, nA: V3, pB: V3, nB: V3): { move:
   const move = p.move.map((m, i) => Math.round((m + d * b[i]) * 1e9) / 1e9) as V3;
   return { move, turn };
 }
+
+/** Rotation matrix (row-major) about unit axis k by `ang` radians (Rodrigues). */
+function axisRotation(k: V3, ang: number): M3 {
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  const t = 1 - c;
+  const [x, y, z] = k;
+  return [
+    [t * x * x + c, t * x * y - s * z, t * x * z + s * y],
+    [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
+    [t * x * z - s * y, t * y * z + s * x, t * z * z + c],
+  ];
+}
+
+/** Angle in degrees between two faces with outward normals nA and nB: 0° = lying against each other, 90° = square, 180° = side by side. */
+export function faceAngle(nA: V3, nB: V3): number {
+  const c = Math.max(-1, Math.min(1, dot(unit(nA), unit(nB))));
+  return Math.round((180 - (Math.acos(c) * 180) / Math.PI) * 1e6) / 1e6;
+}
+
+/**
+ * Angle mate (like SolidWorks' "angle" on two planar faces): turns the part about the axis across
+ * both face normals until the faces stand at `deg` degrees (0° = face to face, see faceAngle). The
+ * picked point pA of the moving face stays where it is, so a hinge or a contact is kept.
+ */
+export function mateAngle(p: Placement, pA: V3, nA: V3, nB: V3, deg: number): { move: V3; turn: V3 } {
+  const a = unit(nA);
+  const b = unit(nB);
+  let k: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  if (Math.hypot(...k) < 1e-9) {
+    // parallel faces: turn about an axis across them (vertical if they are upright)
+    const g: V3 = Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    k = [g[0] - dot(g, a) * a[0], g[1] - dot(g, a) * a[1], g[2] - dot(g, a) * a[2]];
+  }
+  k = unit(k);
+  const now = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+  const want = Math.PI - (deg * Math.PI) / 180;
+  const q = axisRotation(k, now - want);
+  const turn = matrixEuler(mul(q, eulerMatrix(p.turn)));
+  const pivot: V3 = [p.center[0] + p.move[0], p.center[1] + p.move[1], p.center[2] + p.move[2]];
+  const r = apply3(q, [pA[0] - pivot[0], pA[1] - pivot[1], pA[2] - pivot[2]]);
+  const move = p.move.map((m, i) => Math.round((m + pA[i] - (pivot[i] + r[i])) * 1e9) / 1e9) as V3;
+  return { move, turn };
+}

@@ -170,7 +170,7 @@ export function deserialize(text: string): FormaDocument {
       );
     };
     const ok = mates.filter(
-      (m) => !!m && typeof m.id === 'string' && (m.kind === 'stack' || m.kind === 'concentric' || m.kind === 'flush') && typeof m.part === 'string' && ref(m.a) && ref(m.b) && (m.offset === undefined || isNum(m.offset)),
+      (m) => !!m && typeof m.id === 'string' && (m.kind === 'stack' || m.kind === 'concentric' || m.kind === 'flush' || m.kind === 'angle') && typeof m.part === 'string' && ref(m.a) && ref(m.b) && (m.offset === undefined || isNum(m.offset)) && (m.angle === undefined || isNum(m.angle)),
     );
     if (ok.length) doc.mates = ok;
   }

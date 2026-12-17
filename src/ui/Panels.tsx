@@ -15,7 +15,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -2037,8 +2037,22 @@ function MateList({ part }: { part: Part }) {
       <div className="section-label">{t('mate.title')}</div>
       {mates.map((m, i) => (
         <div key={m.id} className={`mate-row ${broken.has(m.id) ? 'broken' : ''}`} data-testid={`mate-${i}`}>
-          <span>{t(m.kind === 'stack' ? 'mate.stack' : m.kind === 'flush' ? 'mate.flush' : 'mate.concentric', { a: refName(m.a), b: refName(m.b) })}{broken.has(m.id) ? ` – ${t('mate.broken')}` : ''}</span>
-          {m.kind !== 'concentric' && <LengthField testId={`mate-offset-${i}`} label={t('mate.offset')} value={m.offset ?? 0} onCommit={(v) => updateMate(m.id, { offset: v || undefined })} />}
+          <span>{t(m.kind === 'stack' ? 'mate.stack' : m.kind === 'flush' ? 'mate.flush' : m.kind === 'angle' ? 'mate.angle' : 'mate.concentric', { a: refName(m.a), b: refName(m.b) })}{broken.has(m.id) ? ` – ${t('mate.broken')}` : ''}</span>
+          {(m.kind === 'stack' || m.kind === 'flush') && <LengthField testId={`mate-offset-${i}`} label={t('mate.offset')} value={m.offset ?? 0} onCommit={(v) => updateMate(m.id, { offset: v || undefined })} />}
+          {m.kind === 'angle' && (
+            <label className="mate-angle">
+              <span>{t('mate.angleField')}</span>
+              <VarInput testId={`mate-angle-${i}`} label={t('mate.angleField')} value={`${Math.round((m.angle ?? 0) * 100) / 100}°`} onCommit={(v) => {
+                const n = Number(v.replace(',', '.').replace('°', '').trim());
+                if (Number.isFinite(n)) updateMate(m.id, { angle: Math.max(0, Math.min(180, n)) });
+              }} />
+            </label>
+          )}
+          {m.kind !== 'concentric' && (
+            <button className="chip" onClick={() => toggleMateAngle(m.id)} data-tip-desc={m.kind === 'angle' ? undefined : t('mate.toAngleTip')} title={m.kind === 'angle' ? t('mate.toContact') : t('mate.toAngleTip')} data-testid={`mate-kind-${i}`}>
+              {m.kind === 'angle' ? t('mate.toContact') : t('mate.toAngle')}
+            </button>
+          )}
           <button className="icon-btn ghost small" onClick={() => removeMate(m.id)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`mate-remove-${i}`}><Icon.trash /></button>
         </div>
       ))}

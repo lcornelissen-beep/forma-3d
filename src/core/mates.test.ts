@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mateKindFor, partCentre, refAt, resolveRef, solveMates } from './mates';
+import { currentMateAngle, mateKindFor, partCentre, refAt, resolveRef, solveMates } from './mates';
 import { applyToPoint, placementMatrix, type V3 } from './placement';
 import { emptyDocument, type FormaDocument } from './model';
 import { rebuild } from './rebuild';
@@ -141,3 +141,49 @@ describe('flush mates on inclined faces', () => {
   });
 });
 
+
+describe('angle mates', () => {
+  const box = (): FormaDocument =>
+    ({
+      ...emptyDocument(),
+      features: [
+        { id: 'br', type: 'rect', name: 'Kasten', x: 0, y: 0, w: 0.2, h: 0.1 },
+        { id: 'base', type: 'pushpull', name: 'Kasten', target: 'br', distance: 0.05 },
+        { id: 'lr', type: 'rect', name: 'Deckel', x: 0, y: 0, w: 0.2, h: 0.1, elevation: 0.05 },
+        { id: 'lid', type: 'pushpull', name: 'Deckel', target: 'lr', distance: 0.01 },
+      ],
+      parts: [
+        { id: 'K', name: 'Kasten', bodies: ['base'] },
+        { id: 'D', name: 'Deckel', bodies: ['lid'] },
+      ],
+    }) as FormaDocument;
+  const mate = (angle: number) => ({ id: 'a', kind: 'angle' as const, part: 'D', a: { body: 'lid', feature: 'lid', side: 0 }, b: { body: 'base', feature: 'base', end: 'y1' as const }, angle });
+
+  it('opens the lid to the set angle and keeps the picked face where it was', () => {
+    const d0 = box();
+    const sol = rebuild({ ...d0 }).solids;
+    const side = resolveRef(sol, mate(0).a)!.plane!;
+    // a side face stands square on the top: 90°
+    expect(currentMateAngle(d0, mate(90))).toBeCloseTo(90, 6);
+    for (const deg of [30, 60, 120, 90]) {
+      const r = solveMates({ ...d0, mates: [mate(deg)] });
+      expect(r.broken).toEqual([]);
+      expect(currentMateAngle(r.doc, mate(deg))).toBeCloseTo(deg, 4);
+      const part = r.doc.parts!.find((p) => p.id === 'D')!;
+      const m = placementMatrix({ move: part.move ?? [0, 0, 0], turn: part.turn ?? [0, 0, 0], center: partCentre(sol, part) });
+      const p = applyToPoint(m, ...side.p);
+      side.p.forEach((v, i) => expect(p[i]).toBeCloseTo(v, 9));
+    }
+  });
+
+  it('two faces lying on each other give 0°, and the angle follows the document', () => {
+    const d0 = box();
+    const flat = { id: 'f', kind: 'angle' as const, part: 'D', a: { body: 'lid', feature: 'lid', end: 'y0' as const }, b: { body: 'base', feature: 'base', end: 'y1' as const }, angle: 0 };
+    expect(currentMateAngle(d0, flat)).toBeCloseTo(0, 6);
+    const r = solveMates({ ...d0, mates: [{ ...flat, angle: 45 }] });
+    expect(currentMateAngle(r.doc, flat)).toBeCloseTo(45, 4);
+    // the turn is stored, a second solve changes nothing
+    const again = solveMates(r.doc);
+    expect(again.doc.parts).toEqual(r.doc.parts);
+  });
+});

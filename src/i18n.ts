@@ -1519,6 +1519,11 @@ const de = {
   'gizmo.back': "Hinten",
   'gizmo.right': "Rechts",
   'gizmo.left': "Links",
+  'mate.angle': "{a} steht im Winkel zu {b}",
+  'mate.angleField': "Winkel",
+  'mate.toAngle': "Winkel einstellen",
+  'mate.toContact': "Wieder anlegen",
+  'mate.toAngleTip': "Statt anliegen: die beiden Flächen in einem festen Winkel halten (0° = aufeinander, 90° = rechtwinklig)",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -3042,6 +3047,11 @@ const en: Record<MessageKey, string> = {
   'gizmo.back': "Back",
   'gizmo.right': "Right",
   'gizmo.left': "Left",
+  'mate.angle': "{a} at an angle to {b}",
+  'mate.angleField': "Angle",
+  'mate.toAngle': "Set angle",
+  'mate.toContact': "Lay flat again",
+  'mate.toAngleTip': "Instead of touching: keep the two faces at a fixed angle (0° = face to face, 90° = square)",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -3,12 +3,13 @@
  * so after any change the planes and axes are found again and the moving part is shifted to match:
  * "stack" puts two horizontal planes together (plus a gap), "concentric" lines up two vertical axes,
  * "flush" lays any two flat faces against each other (sides, roof slopes, faces of turned parts) and
- * turns the moving part as needed. Stack and concentric only change `move`.
+ * turns the moving part as needed, "angle" sets two flat faces at an angle (a lid opened by 60°).
+ * Stack and concentric only change `move`.
  */
 import type { FormaDocument, Mate, MateRef, Part } from './model';
 import { rebuild, type SolidShape } from './rebuild';
 import { solidBox } from './bom';
-import { applyToPoint, mateFlush, placementMatrix, type V3 } from './placement';
+import { applyToPoint, faceAngle, mateAngle, mateFlush, placementMatrix, type V3 } from './placement';
 import { sideW, type SideProfile } from './arch';
 
 type Entity = { y0: number; y1: number; outline: { x: number; y: number }[]; axis?: { x: number; z: number }; side?: SideProfile };
@@ -198,6 +199,11 @@ export function solveMates(doc: FormaDocument): { doc: FormaDocument; broken: st
         const r = mateFlush({ move: [...mv], turn: turns.get(part.id)!, center: c }, pa, na, pb, nb);
         mv.splice(0, 3, ...r.move);
         turns.set(part.id, r.turn);
+      } else if (m.kind === 'angle' && a.plane && b.plane) {
+        const pa = toWorld(ma, ...a.plane.p);
+        const r = mateAngle({ move: [...mv], turn: turns.get(part.id)!, center: c }, pa, turnDir(ma, a.plane.n), turnDir(mb, b.plane.n), m.angle ?? 0);
+        mv.splice(0, 3, ...r.move);
+        turns.set(part.id, r.turn);
       } else broken.add(m.id);
     }
   }
@@ -292,4 +298,16 @@ export function mateKindFor(a: MateRef, b: MateRef, level = true): Mate['kind'] 
   if (planar(a) && planar(b)) return 'flush';
   if (!planar(a) && !planar(b)) return 'concentric';
   return null;
+}
+
+/** Current angle (degrees, 0 = face to face) between the two flat faces of a mate, as placed now; null if either is gone. */
+export function currentMateAngle(doc: FormaDocument, m: Mate): number | null {
+  const solids = rebuild({ ...doc, parts: (doc.parts ?? []).map((p) => ({ ...p, move: undefined, turn: undefined })) }).solids;
+  const a = resolveRef(solids, m.a)?.plane;
+  const b = resolveRef(solids, m.b)?.plane;
+  if (!a || !b) return null;
+  const moves = new Map<string, V3>();
+  const na = turnDir(matrixFor(doc, solids, m.a.body, moves), a.n);
+  const nb = turnDir(matrixFor(doc, solids, m.b.body, moves), b.n);
+  return Math.round(faceAngle(na, nb) * 100) / 100;
 }

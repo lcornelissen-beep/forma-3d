@@ -5,7 +5,7 @@ import { constraintValid, solveSketch, type SketchConstraint } from './constrain
 import { useSyncExternalStore } from 'react';
 import { translate, type Lang, type MessageKey } from '../i18n';
 import { fixFor } from './fixes';
-import { mateKindFor, refAt, solveMates } from './mates';
+import { currentMateAngle, mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
@@ -2122,8 +2122,22 @@ export function removePart(id: string) {
 }
 
 /** Lasting mates: change the gap of a stack mate or remove a mate (the part stays where it is). */
-export function updateMate(id: string, patch: Partial<Pick<Mate, 'offset'>>) {
+export function updateMate(id: string, patch: Partial<Pick<Mate, 'offset' | 'angle'>>) {
   commit({ ...state.doc, mates: (state.doc.mates ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)) });
+}
+
+/** Switches a mate between face contact and a set angle; the angle starts at the current one, so nothing jumps. */
+export function toggleMateAngle(id: string) {
+  const m = state.doc.mates?.find((x) => x.id === id);
+  if (!m || m.kind === 'concentric') return;
+  // back to contact: a tilted part has to be turned back too, which only "flush" does
+  const tilted = (state.doc.parts?.find((p) => p.id === m.part)?.turn ?? []).some((v) => Math.abs(v) > 1e-9);
+  const back = mateKindFor(m.a, m.b, true) ?? 'flush';
+  const next: Mate =
+    m.kind === 'angle'
+      ? { id: m.id, part: m.part, a: m.a, b: m.b, kind: back === 'stack' && tilted ? 'flush' : back }
+      : { id: m.id, part: m.part, a: m.a, b: m.b, kind: 'angle', angle: currentMateAngle(state.doc, m) ?? 0 };
+  commit({ ...state.doc, mates: (state.doc.mates ?? []).map((x) => (x.id === id ? next : x)) });
 }
 
 export function removeMate(id: string) {
