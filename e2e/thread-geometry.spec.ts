@@ -36,5 +36,10 @@ test('a thread hole can be cut as real helical geometry', async ({ page }) => {
   await page.getByRole('button', { name: 'Iso', exact: true }).click();
   await page.keyboard.press('f');
   await page.waitForTimeout(800);
+  // closer: the thread in the hole
+  const q = await page.evaluate(() => (window as any).__forma.project(0.015, 0.012, 0.015) as { x: number; y: number });
+  await page.mouse.move(q.x, q.y);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -200);
+  await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/114-thread-geometry.png' });
 });
