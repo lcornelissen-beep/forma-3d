@@ -13,8 +13,9 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
+import { dinK } from '../core/sheetmetal';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
@@ -654,6 +655,37 @@ function SubdField({ pp, kernel }: { pp: PushPullFeature; kernel: boolean }) {
           )}
         </>
       )}
+    </>
+  );
+}
+
+/** Sheet metal: thickness, inner bend radius, K-factor (DIN 6935 or own), side of the line, flat pattern. */
+function SheetOptions({ pp }: { pp: PushPullFeature }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const sh = pp.sheet!;
+  const set = (patch: Partial<typeof sh>) => editFeature(pp.id, { sheet: { ...sh, ...patch } });
+  const solid = rebuild(doc).solids.find((x) => x.id === pp.id);
+  return (
+    <>
+      <LengthField testId="sheet-thickness" label={t('sheet.thickness')} value={sh.thickness} onCommit={(v) => v > 0 && set({ thickness: v })} />
+      <LengthField testId="sheet-radius" label={t('sheet.radius')} value={sh.radius} onCommit={(v) => v >= 0 && set({ radius: v })} />
+      <label className="check">
+        <input type="checkbox" data-testid="sheet-din" checked={sh.k === undefined} onChange={(e) => set({ k: e.target.checked ? undefined : Math.round(dinK(sh.radius, sh.thickness) * 100) / 100 })} />
+        {t('sheet.din')}
+      </label>
+      {sh.k !== undefined && (
+        <CountField label={t('sheet.k')} testId="sheet-k" value={sh.k} onCommit={(k) => (k > 0 && k <= 1 ? set({ k }) : toast(t('sheet.kRange'), 'error'))} />
+      )}
+      <button className="btn small" data-testid="sheet-flip" onClick={() => set({ flip: !sh.flip || undefined })}>{t('sheet.flip')}</button>
+      {solid?.sheet && (
+        <p className="field-note" data-testid="sheet-flat">
+          {t('sheet.flatInfo', { l: formatLength(solid.sheet.flatLength, unit, lang), h: formatLength(solid.y1 - solid.y0, unit, lang), n: solid.sheet.bends.length })}
+        </p>
+      )}
+      <button className="btn small" data-testid="sheet-dxf" onClick={() => runCommand('flatPattern')}>{t('sheet.dxf')}</button>
     </>
   );
 }
@@ -1402,11 +1434,12 @@ export function PropertiesPanel() {
         </>
       )}
       {pp && (
-        <LengthField testId="prop-distance" label={t(isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
+        <LengthField testId="prop-distance" label={t(pp.sheet ? 'sheet.width' : isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
       )}
-      {isBody && !fillet && pp && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
+      {isBody && !fillet && pp?.sheet && <SheetOptions pp={pp} />}
+      {isBody && !fillet && pp && !pp.sheet && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
       {isBody && !fillet && <MaterialPicker featureId={pp.id} value={pp.material} />}
-      {isBody && !fillet && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
+      {isBody && !fillet && !pp.sheet && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
       {isBody && !fillet && (
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
@@ -1421,6 +1454,9 @@ export function PropertiesPanel() {
       {isSketch(sketch) && !sketch.face && !pp && sketch.id === f.id && (
         <div className="chips">
           <button className="chip" data-testid="make-revolve" onClick={() => addRevolve()}><Icon.revolve /> {t('props.makeRevolve')}</button>
+          {sketch.type === 'polyline' && !sketch.closed && !sketch.smooth && !(sketch.bulges ?? []).some((b) => Math.abs(b) > 1e-9) && (
+            <button className="chip" data-testid="make-sheet" title={t('props.makeSheetTip')} onClick={() => addSheetMetal()}>{t('props.makeSheet')}</button>
+          )}
         </div>
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}

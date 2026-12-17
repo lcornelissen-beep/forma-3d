@@ -1458,6 +1458,26 @@ export function addRevolve(): boolean {
   return true;
 }
 
+/** Sheet metal from the selected open line: a bent sheet (thickness, bend radius) pulled up to a width. */
+export function addSheetMetal(): boolean {
+  const sk = state.doc.features.find((f) => state.selection.includes(f.id) && f.type === 'polyline');
+  if (!sk || sk.type !== 'polyline' || sk.closed || sk.face || sk.smooth || (sk.bulges ?? []).some((b) => Math.abs(b) > 1e-9) || pushPullFor(state.doc, sk.id)) {
+    toast(t('toast.sheet.noLine'), 'error');
+    return false;
+  }
+  let len = 0;
+  for (let i = 1; i < sk.points.length; i++) len += dist(sk.points[i - 1], sk.points[i]);
+  const thickness = Math.min(0.002, niceRound(len * 0.02)) || 0.0001;
+  const f: Feature = { id: newId('pp'), type: 'pushpull', name: nextName(state.doc, 'pushpull', t('feature.sheet')), target: sk.id, distance: niceRound(len * 0.4) || 1, sheet: { thickness, radius: thickness } };
+  const next = { ...state.doc, features: [...state.doc.features, f] };
+  if (rebuild(next).errors.some((e) => e.featureId === f.id)) {
+    toast(t('toast.sheet.tooShort'), 'error');
+    return false;
+  }
+  commit(next, { selection: [f.id], tool: 'select', draft: null });
+  return true;
+}
+
 /** Loft between the two selected closed sketches (at different heights). */
 export function addLoft(): boolean {
   const res = rebuild(state.doc);

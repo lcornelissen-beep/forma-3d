@@ -1,7 +1,8 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
 import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
-import { isSimplePolygon, outlineOf, signedArea } from './sketch';
+import { expandPolyline, isSimplePolygon, outlineOf, signedArea } from './sketch';
+import { sheetSection } from './sheetmetal';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
 import { roofInfills, roofPieces, roofProfile, sideFootprint, sideHeights, stairParts, type SideProfile } from './arch';
@@ -63,8 +64,10 @@ export interface SolidShape {
   patterns: PatternFeature[];
   /** standard holes (hole wizard) */
   holes?: HoleFeature[];
-  /** exact profile when the body does not come from a sketch (walls) */
+  /** exact profile when the body does not come from a sketch (walls, sheet metal) */
   profile?: Chain;
+  /** sheet metal: thickness, radius, flat length and bends (for the flat pattern) */
+  sheet?: import('./model').SheetSpec & { flatLength: number; bends: import('./sheetmetal').SheetBend[] };
   /** set for walls: id of the wall feature */
   wall?: boolean;
   /** material id */
@@ -120,6 +123,7 @@ export type RebuildErrorCode =
   | 'degenerate-rect'
   | 'degenerate-circle'
   | 'open-profile'
+  | 'sheet-geometry'
   | 'self-intersecting'
   | 'fillet-target'
   | 'fillet-radius'
@@ -552,6 +556,36 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     const target = sketches.get(f.target);
     if (!target) {
       res.errors.push({ featureId: f.id, code: 'missing-target' });
+      continue;
+    }
+    if (f.sheet) {
+      // sheet metal: the open line is one face of a bent sheet, pulled up by the distance
+      const sk = target.f;
+      const sec = sk.type === 'polyline' && !sk.closed && !sk.face && !sk.smooth && !(sk.bulges ?? []).some((b) => Math.abs(b) > 1e-9) && !consumed.has(f.target) && Math.abs(f.distance) > 1e-6 ? sheetSection(sk.points, f.sheet) : null;
+      if (!sec) {
+        res.errors.push({ featureId: f.id, code: 'sheet-geometry' });
+        continue;
+      }
+      consumed.add(f.target);
+      const e = elevationOf(sk);
+      const solid: SolidShape = {
+        cuts: [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+        id: f.id,
+        profileId: sk.id,
+        profileType: sk.type,
+        material: f.material,
+        outline: expandPolyline(sec.points, true, sec.bulges),
+        profile: { points: sec.points, bulges: sec.bulges },
+        y0: e + Math.min(0, f.distance),
+        y1: e + Math.max(0, f.distance),
+        sheet: { ...f.sheet, flatLength: sec.flatLength, bends: sec.bends },
+      };
+      res.solids.push(solid);
+      bodies.set(solid.id, solid);
       continue;
     }
     if (!target.shape.closed) {

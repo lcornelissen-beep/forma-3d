@@ -45,3 +45,11 @@ describe('drawing sheet as DXF', () => {
     expect([...dxfBytes('ä×')]).toEqual([0xe4, 0xd7]);
   });
 });
+
+describe('Windows-1252 text', () => {
+  it('keeps dashes, quotes and € as single bytes', () => {
+    expect(dxfText('Halter – Blech „A“ 5 €')).toBe('Halter – Blech „A“ 5 €');
+    expect([...dxfBytes('– € „')]).toEqual([0x96, 0x20, 0x80, 0x20, 0x84]);
+    expect(dxfText('→')).toBe('\\U+2192');
+  });
+});

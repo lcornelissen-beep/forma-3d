@@ -51,6 +51,17 @@ export interface PushPullFeature {
   thin?: number;
   /** "up to body": grow from the sketch to the nearest flat side (bottom or top) of this body instead of `distance` */
   upTo?: string;
+  /** sheet metal from an open line: bent sheet of this thickness, inner bend radius and K-factor (missing = DIN 6935) */
+  sheet?: SheetSpec;
+}
+
+export interface SheetSpec {
+  thickness: number;
+  radius: number;
+  /** K-factor (neutral fibre at radius + K·thickness); missing = from DIN 6935 per bend */
+  k?: number;
+  /** material on the other side of the line */
+  flip?: boolean;
 }
 
 /**

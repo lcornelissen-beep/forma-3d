@@ -37,6 +37,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'cad', cat: 'cad', title: 'help.cad', text: 'help.cadText' },
   { id: 'boolean', cat: 'cad', title: 'help.boolean', text: 'help.booleanText' },
   { id: 'pattern', cat: 'cad', title: 'help.pattern', text: 'help.patternText' },
+  { id: 'sheet', cat: 'cad', title: 'help.sheet', text: 'help.sheetText', command: 'sheetMetal' },
   { id: 'parts', cat: 'cad', title: 'help.parts', text: 'help.partsText', command: 'bom' },
   { id: 'arch', cat: 'arch', title: 'help.arch', text: 'help.archText' },
   { id: 'storeys', cat: 'arch', title: 'help.storeys', text: 'help.storeysText' },

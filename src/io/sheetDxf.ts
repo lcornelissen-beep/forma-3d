@@ -184,6 +184,7 @@ const LAYERS: Record<string, { color: number; ltype: string }> = {
   VISIBLE: { color: 7, ltype: 'CONTINUOUS' },
   HIDDEN: { color: 8, ltype: 'DASHED' },
   CENTER: { color: 1, ltype: 'CENTER' },
+  BEND: { color: 4, ltype: 'CENTER' },
   CUT: { color: 7, ltype: 'CONTINUOUS' },
   DIM: { color: 3, ltype: 'CONTINUOUS' },
   TEXT: { color: 7, ltype: 'CONTINUOUS' },
@@ -191,6 +192,7 @@ const LAYERS: Record<string, { color: number; ltype: string }> = {
 };
 
 function layerOf(classes: string[]): string {
+  if (classes.includes('bend')) return 'BEND';
   if (classes.includes('hidden')) return 'HIDDEN';
   if (classes.includes('centerlines') || classes.includes('section-line')) return 'CENTER';
   if (classes.includes('cut')) return 'CUT';
@@ -199,9 +201,12 @@ function layerOf(classes: string[]): string {
   return 'FRAME';
 }
 
+/** The characters Windows-1252 keeps in 0x80…0x9F (dashes, quotes, €, …) with their byte. */
+const CP1252 = new Map([...'€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ'].map((c, i) => [c, 0x80 + i] as const).filter(([c]) => c.charCodeAt(0) > 0xff));
+
 /**
  * R12 text is 8-bit (code page ANSI_1252): Ø ° ± as the AutoCAD control codes %%c %%d %%p, the minus
- * sign as "-", other Latin-1 letters (ä ö ü ß × µ) stay, anything else as \U+XXXX.
+ * sign as "-", other Latin-1 / Windows-1252 letters (ä ö ü ß × µ – „ €) stay, anything else as \U+XXXX.
  */
 export const dxfText = (s: string) =>
   s
@@ -209,14 +214,14 @@ export const dxfText = (s: string) =>
     .replace(/°/g, '%%d')
     .replace(/±/g, '%%p')
     .replace(/−/g, '-')
-    .replace(/[^\x20-\x7e\xa0-\xff]/g, (c) => `\\U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`);
+    .replace(/[^\x20-\x7e\xa0-\xff]/g, (c) => (CP1252.has(c) ? c : `\\U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`));
 
 /** The DXF text as ANSI_1252 bytes for the file (all characters are below 256 after dxfText). */
 export function dxfBytes(text: string): Uint8Array {
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    out[i] = c < 256 ? c : 63;
+    out[i] = c < 256 ? c : (CP1252.get(text[i]) ?? 63);
   }
   return out;
 }
@@ -278,7 +283,7 @@ export function sheetToDxf(svg: string): string {
           const y = Number(text.a.y ?? 0);
           const [px, py] = P(text.m, x, y);
           const cls = (text.a.class ?? '').split(/\s+/);
-          const size = Math.max(...cls.map((c) => FONT[c] ?? 0), 2.5) * Math.hypot(text.m[0], text.m[1]);
+          const size = (Number(text.a['font-size']) || Math.max(...cls.map((c) => FONT[c] ?? 0), 2.5)) * Math.hypot(text.m[0], text.m[1]);
           const rot = (Math.atan2(-text.m[1], text.m[0]) * 180) / Math.PI;
           const anchor = text.a['text-anchor'];
           e(0, 'TEXT');
