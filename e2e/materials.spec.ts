@@ -60,7 +60,7 @@ test('materials, glass windows, sun position and image export', async ({ page })
   await expect(page.getByTestId('sun-panel')).toContainText('16:00');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(300);
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await page.waitForTimeout(800);

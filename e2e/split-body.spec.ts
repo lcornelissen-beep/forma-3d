@@ -33,7 +33,7 @@ test('split a body, keep one side, and give a fillet a variable radius', async (
   // both halves, the upper one lifted by a quarter of the height (10 mm)
   await expect.poll(async () => (await size())[1], { timeout: 60_000 }).toBeCloseTo(0.05, 4);
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/71-split-both.png' });
 

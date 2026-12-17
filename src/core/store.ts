@@ -233,6 +233,8 @@ export interface AppState {
   panelsHidden: boolean;
   /** list of undo steps (Ctrl+Alt+Z) */
   undoListOpen: boolean;
+  /** the shortcut settings wait for a key press: no shortcut runs */
+  keyCapture: boolean;
   /** help topic to show when the help opens (from the command palette) */
   helpTopic: string | null;
   /** bumped when a model is loaded: the viewport fits the camera to it */
@@ -337,6 +339,7 @@ export function createInitialState(): AppState {
     fem: { status: 'idle', progress: 0, deform: true },
     panelsHidden: false,
     undoListOpen: false,
+    keyCapture: false,
     helpTopic: null,
     fitRequest: 0,
     mate: null,
@@ -2191,12 +2194,17 @@ export function addCamOp(kind: import('./cam').CamKind): boolean {
   const ops = state.doc.cam ?? [];
   const n = ops.filter((c) => c.kind === kind).length + 1;
   const last = ops[ops.length - 1];
+  if (kind === 'drill' && f.type !== 'circle') {
+    toast(t('cam.error.not-circle'), 'error');
+    return false;
+  }
   const op: import('./cam').CamOp = {
     id: newId('cam'),
     name: `${t(`cam.kind.${kind}` as MessageKey)} ${n}`,
     kind,
     target: f.id,
-    tool: last?.tool ?? 0.006,
+    // drilling: a drill as big as the circle
+    tool: kind === 'drill' && f.type === 'circle' ? Math.round(f.r * 2 * 1e5) / 1e5 : last?.tool ?? 0.006,
     depth: 0.005,
     stepdown: last?.stepdown ?? 0.002,
     stepover: 0.4,

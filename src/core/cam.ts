@@ -4,10 +4,21 @@ import type { Vec2 } from './model';
  * 2,5D milling (CAM): pocket, outside and inside contour of a closed plan sketch, in depth steps.
  * Pockets are cleared in a zigzag whose lines keep exactly the tool radius from every edge (each edge's
  * "capsule" is cut out of the scan line), then finished along the boundary offset by the tool radius.
+ * Contours can keep holding tabs so a cut-out part stays in the sheet; drilling runs as a canned cycle
+ * (G81, G83 with pecks) or as plain moves for controllers without cycles (GRBL).
  * Units: metres in the model, millimetres and mm/min in the G-code.
  */
 
-export type CamKind = 'pocket' | 'outside' | 'inside';
+export type CamKind = 'pocket' | 'outside' | 'inside' | 'drill';
+
+/** Holding tabs on a contour: material left standing at the bottom so the part does not come loose. */
+export interface CamTabs {
+  count: number;
+  /** width of the bridge that stays (m), measured on the part's edge */
+  width: number;
+  /** height of the bridge above the bottom of the cut (m) */
+  height: number;
+}
 
 export interface CamOp {
   id: string;
@@ -27,18 +38,30 @@ export interface CamOp {
   feed: number;
   plunge: number;
   rpm: number;
+  /** outside and inside contours: holding tabs */
+  tabs?: CamTabs;
+  /** drilling: depth per peck (m); none = in one go */
+  peck?: number;
+  /** drilling: also every other circle of the same size at the same height (default on) */
+  allSame?: boolean;
+  /** drilling: canned cycles G81/G83 (default on); off writes plain moves (GRBL) */
+  cycles?: boolean;
 }
 
 export interface CamPath {
-  /** depth below the top (m, positive) */
+  /** depth below the top (m, positive); the deepest point if `zs` is set */
   z: number;
   pts: Vec2[];
   closed: boolean;
+  /** depth of each point (holding tabs lift the tool) */
+  zs?: number[];
+  /** a drilled hole at pts[0] */
+  drill?: boolean;
 }
 
 export interface CamResult {
   paths: CamPath[];
-  error?: 'tool-too-big' | 'open-sketch' | 'empty';
+  error?: 'tool-too-big' | 'open-sketch' | 'empty' | 'not-circle';
   /** mm of cutting moves, mm of plunges */
   cutLength: number;
   plungeLength: number;
@@ -252,25 +275,99 @@ export function camPaths(op: CamOp, outline: Vec2[], closed = true): CamResult {
   // climb milling with a clockwise spindle: outside clockwise, inside and pockets counter-clockwise
   const ring = op.kind === 'outside' ? [...contour].reverse() : contour;
   const paths: CamPath[] = [];
+  const tabs = op.kind !== 'pocket' && op.tabs && op.tabs.count > 0 && op.tabs.height > 0 ? op.tabs : undefined;
+  const tabZ = tabs ? Math.max(0, op.depth - tabs.height) : Infinity;
   for (const z of passDepths(op.depth, op.stepdown)) {
     if (op.kind === 'pocket') for (const l of zigzag(ccw, r, Math.max(0.05, Math.min(0.95, op.stepover)) * op.tool)) paths.push({ z, pts: l, closed: false });
-    paths.push({ z, pts: ring, closed: true });
+    if (tabs && z > tabZ + 1e-9) {
+      const t = tabbedRing(ring, z, tabZ, tabs.count, tabs.width + op.tool);
+      paths.push({ z, pts: t.pts, zs: t.zs, closed: false });
+    } else paths.push({ z, pts: ring, closed: true });
   }
   return { paths, ...camStats(op, paths) };
 }
 
+/**
+ * A closed ring as an open path (back to its start) whose depth rises to `tabZ` over `count` evenly
+ * spread stretches of length `span` (tab width plus the tool diameter, so the bridge keeps its width).
+ */
+export function tabbedRing(ring: Vec2[], z: number, tabZ: number, count: number, span: number): { pts: Vec2[]; zs: number[] } {
+  const pts = [...ring, ring[0]];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const L = cum[cum.length - 1];
+  const n = Math.max(1, Math.round(count));
+  const w = Math.min(span, (L / n) * 0.8);
+  const tabs = Array.from({ length: n }, (_, i) => [((i + 0.5) * L) / n - w / 2, ((i + 0.5) * L) / n + w / 2] as const);
+  const inTab = (s: number) => tabs.some(([a, b]) => s > a && s < b);
+  const at = (s: number): Vec2 => {
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < s) i++;
+    const f = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+    return { x: pts[i - 1].x + f * (pts[i].x - pts[i - 1].x), y: pts[i - 1].y + f * (pts[i].y - pts[i - 1].y) };
+  };
+  const ev: { s: number; brk: boolean }[] = [...cum.map((s) => ({ s, brk: false })), ...tabs.flatMap(([a, b]) => [{ s: a, brk: true }, { s: b, brk: true }])].sort((a, b) => a.s - b.s);
+  const out: Vec2[] = [];
+  const zs: number[] = [];
+  const eps = 1e-9;
+  for (const e of ev) {
+    const p = e.brk ? at(e.s) : pts[cum.indexOf(e.s)];
+    const z0 = inTab(e.s - eps) ? tabZ : z;
+    const z1 = inTab(e.s + eps) ? tabZ : z;
+    const last = out.length - 1;
+    if (last >= 0 && Math.hypot(out[last].x - p.x, out[last].y - p.y) < 1e-9) {
+      if (zs[last] !== z1) {
+        out.push(p);
+        zs.push(z1);
+      }
+      continue;
+    }
+    out.push(p);
+    zs.push(z0);
+    if (z1 !== z0 && e.s < L) {
+      out.push(p);
+      zs.push(z1);
+    }
+  }
+  return { pts: out, zs };
+}
+
+/** Drilled holes at the given centres (nearest-neighbour order, starting at the front left). */
+export function drillPaths(op: CamOp, centres: Vec2[]): CamResult {
+  const none = { paths: [], cutLength: 0, plungeLength: 0, minutes: 0 };
+  if (!centres.length) return { ...none, error: 'empty' };
+  const left = [...centres];
+  left.sort((a, b) => a.x - b.x || b.y - a.y);
+  const order: Vec2[] = [left.shift()!];
+  while (left.length) {
+    const c = order[order.length - 1];
+    let k = 0;
+    for (let i = 1; i < left.length; i++) if (Math.hypot(left[i].x - c.x, left[i].y - c.y) < Math.hypot(left[k].x - c.x, left[k].y - c.y)) k = i;
+    order.push(left.splice(k, 1)[0]);
+  }
+  const paths: CamPath[] = order.map((c) => ({ z: op.depth, pts: [c], closed: false, drill: true }));
+  return { paths, ...camStats(op, paths) };
+}
+
+/** Peck depths of one hole: every `peck` down to the full depth. */
+export function peckDepths(depth: number, peck?: number): number[] {
+  return peck && peck > 0 && peck < depth ? passDepths(depth, peck) : [depth];
+}
+
 function camStats(op: CamOp, paths: CamPath[]): { cutLength: number; plungeLength: number; minutes: number } {
-  let cut = 0, rapid = 0;
+  let cut = 0, rapid = 0, extra = 0;
   for (const p of paths) {
     for (let i = 1; i < p.pts.length; i++) cut += Math.hypot(p.pts[i].x - p.pts[i - 1].x, p.pts[i].y - p.pts[i - 1].y);
     if (p.closed) cut += Math.hypot(p.pts[0].x - p.pts[p.pts.length - 1].x, p.pts[0].y - p.pts[p.pts.length - 1].y);
+    // pecks: back out and in again for every peck but the last
+    if (p.drill) extra += peckDepths(p.z, op.peck).slice(0, -1).reduce((a, d) => a + 2 * (d + CLEAR), 0);
   }
   for (let i = 1; i < paths.length; i++) {
     const a = paths[i - 1], b = paths[i];
     const end = a.closed ? a.pts[0] : a.pts[a.pts.length - 1];
     rapid += Math.hypot(b.pts[0].x - end.x, b.pts[0].y - end.y);
   }
-  const plunge = paths.reduce((s, p) => s + p.z + CLEAR, 0);
+  const plunge = paths.reduce((s, p) => s + p.z + CLEAR, 0) + extra;
   const cutMm = cut * 1000, plungeMm = plunge * 1000;
   const minutes = cutMm / op.feed + plungeMm / op.plunge + (rapid * 1000 + paths.length * 2 * (SAFE + CLEAR) * 1000) / 5000;
   return { cutLength: cutMm, plungeLength: plungeMm, minutes };
@@ -308,13 +405,28 @@ export function camGcode(ops: { op: CamOp; res: CamResult }[], title = 'FORMA'):
       L.push(`S${Math.round(op.rpm)} M3`);
       rpm = op.rpm;
     }
+    if (op.kind === 'drill') {
+      drillGcode(L, op, res.paths, X, Y);
+      continue;
+    }
     for (const p of res.paths) {
+      const zAt = (i: number) => -(p.zs?.[i] ?? p.z) * 1000;
       L.push(`G0 Z${f3(CLEAR * 1000)}`);
       L.push(`G0 X${X(p.pts[0])} Y${Y(p.pts[0])}`);
-      L.push(`G1 Z${f3(-p.z * 1000)} F${Math.round(op.plunge)}`);
-      L.push(`G1 X${X(p.pts[1] ?? p.pts[0])} Y${Y(p.pts[1] ?? p.pts[0])} F${Math.round(op.feed)}`);
-      for (let i = 2; i < p.pts.length; i++) L.push(`G1 X${X(p.pts[i])} Y${Y(p.pts[i])}`);
-      if (p.closed) L.push(`G1 X${X(p.pts[0])} Y${Y(p.pts[0])}`);
+      L.push(`G1 Z${f3(zAt(0))} F${Math.round(op.plunge)}`);
+      let feed = ` F${Math.round(op.feed)}`;
+      for (let i = 1; i < p.pts.length; i++) {
+        const sameXY = X(p.pts[i]) === X(p.pts[i - 1]) && Y(p.pts[i]) === Y(p.pts[i - 1]);
+        const dz = f3(zAt(i)) !== f3(zAt(i - 1));
+        if (sameXY && !dz) continue;
+        // up onto a tab and down again at the plunge feed
+        if (sameXY) L.push(`G1 Z${f3(zAt(i))} F${Math.round(op.plunge)}`), (feed = ` F${Math.round(op.feed)}`);
+        else {
+          L.push(`G1 X${X(p.pts[i])} Y${Y(p.pts[i])}${dz ? ` Z${f3(zAt(i))}` : ''}${feed}`);
+          feed = '';
+        }
+      }
+      if (p.closed) L.push(`G1 X${X(p.pts[0])} Y${Y(p.pts[0])}${feed}`);
     }
   }
   L.push(`G0 Z${f3(SAFE * 1000)}`);
@@ -323,3 +435,31 @@ export function camGcode(ops: { op: CamOp; res: CamResult }[], title = 'FORMA'):
   L.push('M30');
   return L.join('\n') + '\n';
 }
+
+/** Holes: canned cycle (G81 straight, G83 with pecks; R plane 1 mm above the top) or plain moves. */
+function drillGcode(L: string[], op: CamOp, paths: CamPath[], X: (q: Vec2) => string, Y: (q: Vec2) => string) {
+  const r = f3(CLEAR * 1000);
+  const pecked = !!op.peck && op.peck > 0 && op.peck < op.depth;
+  if (op.cycles !== false) {
+    L.push(`G0 Z${f3(SAFE * 1000)}`);
+    paths.forEach((p, i) => {
+      const xy = `X${X(p.pts[0])} Y${Y(p.pts[0])}`;
+      if (i === 0) L.push(pecked ? `G99 G83 ${xy} Z${f3(-p.z * 1000)} R${r} Q${f3(op.peck! * 1000)} F${Math.round(op.plunge)}` : `G99 G81 ${xy} Z${f3(-p.z * 1000)} R${r} F${Math.round(op.plunge)}`);
+      else L.push(xy);
+    });
+    L.push('G80');
+    return;
+  }
+  for (const p of paths) {
+    L.push(`G0 Z${r}`);
+    L.push(`G0 X${X(p.pts[0])} Y${Y(p.pts[0])}`);
+    const steps = peckDepths(p.z, op.peck);
+    steps.forEach((d, k) => {
+      // after a peck: rapid back down to just above the last depth
+      if (k > 0) L.push(`G0 Z${f3(-steps[k - 1] * 1000 + CLEAR * 1000)}`);
+      L.push(`G1 Z${f3(-d * 1000)} F${Math.round(op.plunge)}`);
+      L.push(`G0 Z${r}`);
+    });
+  }
+}
+

@@ -43,7 +43,7 @@ test('surface between two open lines, thickened into a curved shell', async ({ p
   await page.getByTestId('prop-surface-thickness').press('Enter');
   await expect(history.locator('.has-error')).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole('button', { name: 'Iso', exact: true }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(1000);
   await page.screenshot({ path: 'test-results/105-surface.png' });
 });

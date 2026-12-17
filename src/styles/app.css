@@ -547,3 +547,25 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 
 .flange-row { display: grid; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-s); margin-bottom: var(--space-2); }
 .flange-row .flange-title { font-weight: 600; font-size: var(--text-s); }
+
+/* own tooltips (Tooltips.tsx) */
+.tooltip { position: fixed; z-index: 60; pointer-events: none; max-width: 200px; padding: var(--space-1) var(--space-2); background: var(--surface-solid); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: var(--shadow); font-size: var(--text-xs); line-height: 1.35; animation: tip-in var(--motion-base) var(--ease); }
+.tooltip.wide { max-width: 280px; }
+.tooltip.above { transform: translate(-50%, -100%); }
+.tooltip.below { transform: translate(-50%, 0); }
+.tooltip-head { display: flex; align-items: center; gap: var(--space-2); justify-content: space-between; }
+.tooltip-head strong { font-weight: 600; }
+.tooltip p { margin: 2px 0 0; color: var(--text-muted); }
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tooltip { animation: none; } }
+.keys-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.keys-search { width: 100%; margin: var(--space-1) 0 var(--space-2); }
+.shortcut-list li.custom > span:first-child::after { content: ' •'; color: var(--accent); }
+.key-cell { display: inline-flex; align-items: center; gap: 2px; }
+.key-btn { background: none; border: 1px solid transparent; border-radius: var(--radius-s); padding: 0 4px; cursor: pointer; color: inherit; font: inherit; min-width: 32px; }
+.key-btn:hover { border-color: var(--border); background: var(--surface-hover); }
+.key-btn.capturing { border-color: var(--accent); color: var(--accent); font-size: var(--text-xs); }
+.key-clear { width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-muted); cursor: pointer; font-size: var(--text-s); line-height: 1; opacity: 0; }
+.shortcut-list li:hover .key-clear, .key-clear:focus-visible { opacity: 1; }
+.key-clear:hover { background: var(--surface-hover); color: var(--text); }
+.key-clear-space { display: inline-block; width: 18px; }

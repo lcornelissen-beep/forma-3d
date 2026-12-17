@@ -209,7 +209,9 @@ export function deserialize(text: string): FormaDocument {
   }
   if (Array.isArray(o.cam)) {
     const ops = (o.cam as unknown as Record<string, unknown>[]).filter(
-      (c) => !!c && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.target === 'string' && (c.kind === 'pocket' || c.kind === 'outside' || c.kind === 'inside') && ['tool', 'depth', 'stepdown', 'stepover', 'feed', 'plunge', 'rpm'].every((k) => isNum(c[k]) && (c[k] as number) > 0),
+      (c) => !!c && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.target === 'string' && (c.kind === 'pocket' || c.kind === 'outside' || c.kind === 'inside' || c.kind === 'drill') && ['tool', 'depth', 'stepdown', 'stepover', 'feed', 'plunge', 'rpm'].every((k) => isNum(c[k]) && (c[k] as number) > 0) &&
+        (c.tabs === undefined || (!!c.tabs && ['count', 'width', 'height'].every((k) => isNum((c.tabs as Record<string, unknown>)[k]) && ((c.tabs as Record<string, number>)[k]) >= 0))) &&
+        (c.peck === undefined || (isNum(c.peck) && (c.peck as number) >= 0)) && (c.allSame === undefined || typeof c.allSame === 'boolean') && (c.cycles === undefined || typeof c.cycles === 'boolean'),
     );
     if (ops.length) doc.cam = ops as unknown as NonNullable<FormaDocument['cam']>;
   }

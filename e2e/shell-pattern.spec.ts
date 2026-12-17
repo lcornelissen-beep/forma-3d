@@ -61,7 +61,7 @@ test('hollow a body, then copy it in a circle and mirror it', async ({ page }) =
   await expect(history).toContainText('5×');
   await idle();
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/60-shell-circular.png' });
 
@@ -72,7 +72,7 @@ test('hollow a body, then copy it in a circle and mirror it', async ({ page }) =
   await page.getByTestId('pattern-linear').click();
   await expect(history).toContainText('Reihe 1');
   await idle();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/61-shell-linear.png' });
 

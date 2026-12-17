@@ -60,7 +60,7 @@ test('draw a room with walls, place a door and a window', async ({ page }) => {
   await expect(history.locator('.has-error')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/80-room.png' });
 });

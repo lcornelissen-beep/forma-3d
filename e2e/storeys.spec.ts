@@ -73,7 +73,7 @@ test('two storeys with rooms, floor slab and ceiling', async ({ page }) => {
   await expect(page.getByTestId('prop-elevation')).toHaveValue('2,75 m');
   await idle();
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/90-storeys.png' });
 

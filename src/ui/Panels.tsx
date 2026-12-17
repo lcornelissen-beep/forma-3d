@@ -5,6 +5,7 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
+import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
 import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
 import { dist, ellipseOf, ellipsePoints, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
@@ -25,23 +26,23 @@ import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import type { MessageKey } from '../i18n';
 
-const TOOLS: { id: Tool; icon: () => React.JSX.Element; key: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; room?: boolean; only?: Workspace }[] = [
-  { id: 'select', icon: Icon.select, key: 'V', label: 'tool.select' },
-  { id: 'line', icon: Icon.line, key: 'L', label: 'tool.line' },
-  { id: 'line', icon: Icon.arc, key: 'A', label: 'tool.arc', arc: true },
-  { id: 'line', icon: Icon.spline, key: 'S', label: 'tool.spline', spline: true, only: 'model' },
-  { id: 'rect', icon: Icon.rect, key: 'R', label: 'tool.rect' },
-  { id: 'circle', icon: Icon.circle, key: 'C', label: 'tool.circle' },
-  { id: 'pushpull', icon: Icon.pushpull, key: 'P', label: 'tool.pushpull' },
-  { id: 'offset', icon: Icon.offset, key: 'O', label: 'tool.offset' },
-  { id: 'trim', icon: Icon.trim, key: 'X', label: 'tool.trim' },
-  { id: 'hole', icon: Icon.hole, key: 'H', label: 'tool.hole', only: 'model' },
-  { id: 'line', icon: Icon.wall, key: 'W', label: 'tool.wall', wall: true, only: 'arch' },
-  { id: 'rect', icon: Icon.room, key: 'G', label: 'tool.room', room: true, only: 'arch' },
-  { id: 'door', icon: Icon.door, key: 'D', label: 'tool.door', only: 'arch' },
-  { id: 'window', icon: Icon.window, key: 'N', label: 'tool.window', only: 'arch' },
-  { id: 'stair', icon: Icon.stair, key: 'T', label: 'tool.stair', only: 'arch' },
-  { id: 'measure', icon: Icon.measure, key: 'M', label: 'tool.measure' },
+const TOOLS: { id: Tool; icon: () => React.JSX.Element; cmd: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; room?: boolean; only?: Workspace }[] = [
+  { id: 'select', icon: Icon.select, cmd: 'tool.select', label: 'tool.select' },
+  { id: 'line', icon: Icon.line, cmd: 'tool.line', label: 'tool.line' },
+  { id: 'line', icon: Icon.arc, cmd: 'tool.arc', label: 'tool.arc', arc: true },
+  { id: 'line', icon: Icon.spline, cmd: 'tool.spline', label: 'tool.spline', spline: true, only: 'model' },
+  { id: 'rect', icon: Icon.rect, cmd: 'tool.rect', label: 'tool.rect' },
+  { id: 'circle', icon: Icon.circle, cmd: 'tool.circle', label: 'tool.circle' },
+  { id: 'pushpull', icon: Icon.pushpull, cmd: 'tool.pushpull', label: 'tool.pushpull' },
+  { id: 'offset', icon: Icon.offset, cmd: 'tool.offset', label: 'tool.offset' },
+  { id: 'trim', icon: Icon.trim, cmd: 'tool.trim', label: 'tool.trim' },
+  { id: 'hole', icon: Icon.hole, cmd: 'tool.hole', label: 'tool.hole', only: 'model' },
+  { id: 'line', icon: Icon.wall, cmd: 'tool.wall', label: 'tool.wall', wall: true, only: 'arch' },
+  { id: 'rect', icon: Icon.room, cmd: 'tool.room', label: 'tool.room', room: true, only: 'arch' },
+  { id: 'door', icon: Icon.door, cmd: 'tool.door', label: 'tool.door', only: 'arch' },
+  { id: 'window', icon: Icon.window, cmd: 'tool.window', label: 'tool.window', only: 'arch' },
+  { id: 'stair', icon: Icon.stair, cmd: 'tool.stair', label: 'tool.stair', only: 'arch' },
+  { id: 'measure', icon: Icon.measure, cmd: 'tool.measure', label: 'tool.measure' },
 ];
 
 /** Sketch plane like in SolidWorks: pick Oben/Vorne/Rechts before drawing, or let FORMA use the face under the mouse. */
@@ -218,8 +219,27 @@ function InlineNumber({ label, text, parse, onCommit, testId, ariaLabel }: { lab
   );
 }
 
+/** "Did you know?": the third time a tool is started with the mouse, its key is shown once. */
+const detourClicks = new Map<string, number>();
+function noteDetour(cmd: string, name: string, t: ReturnType<typeof useT>) {
+  const n = (detourClicks.get(cmd) ?? 0) + 1;
+  detourClicks.set(cmd, n);
+  const key = keyOf(cmd);
+  if (n !== 3 || !key) return;
+  let seen: string[] = [];
+  try {
+    seen = JSON.parse(localStorage.getItem('forma.tips.seen') ?? '[]');
+  } catch {
+    seen = [];
+  }
+  if (!Array.isArray(seen) || seen.includes(cmd)) return;
+  localStorage.setItem('forma.tips.seen', JSON.stringify([...seen, cmd]));
+  toast(t('tip.detour', { name, key }));
+}
+
 export function Toolbar() {
   const t = useT();
+  useKeys();
   const tool = useStore((s) => s.tool);
   const mode = useStore((s) => s.segmentMode);
   const wallMode = useStore((s) => s.wallMode);
@@ -242,18 +262,21 @@ export function Toolbar() {
         {newGroup && <span className="tool-sep" aria-hidden="true" />}
         <button
           className={`tool ${active ? 'active' : ''}`}
-          onClick={() =>
-            x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall && splineMode === !!x.spline && !x.spline
-              ? (mode === 'arc') !== !!x.arc && toggleSegmentMode()
-              : setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall, !!x.spline, !!x.room)
-          }
-          title={`${t(x.label)} (${x.key})`}
+          onClick={(e) => {
+            if (e.detail > 0) noteDetour(x.cmd, t(x.label), t);
+            if (x.id === 'line' && tool === 'line' && getState().draft && wallMode === !!x.wall && splineMode === !!x.spline && !x.spline) {
+              if ((mode === 'arc') !== !!x.arc) toggleSegmentMode();
+            } else setTool(x.id, x.arc ? 'arc' : 'line', !!x.wall, !!x.spline, !!x.room);
+          }}
+          title={t(x.label)}
+          data-tip-key={keyOf(x.cmd)}
+          data-tip-desc={t(`tip.${x.cmd}` as MessageKey)}
           aria-pressed={active}
           data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.spline ? 'spline' : x.room ? 'room' : x.id}`}
         >
           <x.icon />
           <span className="tool-label">{t(x.label)}</span>
-          <kbd>{x.key}</kbd>
+          {keyOf(x.cmd) && <kbd>{keyOf(x.cmd)}</kbd>}
         </button>
         </Fragment>
         );
@@ -2707,6 +2730,70 @@ export function Tutorial() {
 
 type HelpTab = 'topics' | 'tutorials' | 'keys';
 
+/** Shortcut list in the help: search, click a key to give the command a new one, × removes it. */
+function KeyList() {
+  const t = useT();
+  useKeys();
+  const [query, setQuery] = useState('');
+  const [capture, setCapture] = useState<string | null>(null);
+  useEffect(() => {
+    if (!capture) return;
+    setState({ keyCapture: true });
+    const onKey = (e: KeyboardEvent) => {
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setCapture(null);
+      if (combo === 'Escape') return;
+      if (combo === 'Ctrl+K') return toast(t('keys.reserved', { key: combo }), 'error');
+      const lost = setKey(capture, combo);
+      const name = (id: string) => t(commands.find((c) => c.id === id)!.title);
+      toast(lost ? t('keys.moved', { key: keyOf(capture) ?? combo, name: name(capture), other: name(lost) }) : t('keys.set', { key: keyOf(capture) ?? combo, name: name(capture) }));
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      setState({ keyCapture: false });
+    };
+  }, [capture, t]);
+  const q = query.trim().toLowerCase();
+  const list = groupedCommands()
+    .flatMap((g) => g.items)
+    .filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i)
+    .filter((c) => !q || t(c.title).toLowerCase().includes(q) || c.keywords.includes(q) || (c.shortcut ?? '').toLowerCase() === q)
+    .sort((a, b) => Number(!a.shortcut) - Number(!b.shortcut));
+  return (
+    <>
+      <div className="keys-head">
+        <h3>{t('help.shortcuts')}</h3>
+        <button className="btn ghost small" onClick={resetKeys} data-testid="keys-reset">{t('keys.reset')}</button>
+      </div>
+      <p className="muted small">{t('keys.howto')}</p>
+      <input className="help-search keys-search" type="search" value={query} placeholder={t('keys.search')} aria-label={t('keys.search')} onChange={(e) => setQuery(e.target.value)} data-testid="keys-search" />
+      <ul className="shortcut-list">
+        {!q && (
+          <li>
+            <span>{t('top.commands')}</span>
+            <kbd>Ctrl+K</kbd>
+          </li>
+        )}
+        {list.map((c) => (
+          <li key={c.id} className={isCustom(c.id) ? 'custom' : ''}>
+            <span>{t(c.title)}</span>
+            <span className="key-cell">
+              <button className={`key-btn ${capture === c.id ? 'capturing' : ''}`} onClick={() => setCapture(capture === c.id ? null : c.id)} title={t('keys.change')} data-testid={`key-${c.id}`}>
+                {capture === c.id ? t('keys.press') : c.shortcut ? <kbd>{c.shortcut}</kbd> : <span className="muted">–</span>}
+              </button>
+              {c.shortcut && capture !== c.id ? <button className="key-clear" onClick={() => setKey(c.id, null)} title={t('keys.clear')} aria-label={t('keys.clear')} data-testid={`key-clear-${c.id}`}>×</button> : <span className="key-clear-space" />}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function HelpDialog() {
   const t = useT();
   const open = useStore((s) => s.helpOpen);
@@ -2793,15 +2880,7 @@ export function HelpDialog() {
                 </button>
               ))}
             </div>
-            <h3>{t('help.shortcuts')}</h3>
-            <ul className="shortcut-list">
-              {[...commands.filter((c) => c.shortcut), { id: 'palette', title: 'top.commands' as MessageKey, shortcut: 'Ctrl+K' }].map((c) => (
-                <li key={c.id}>
-                  <span>{t(c.title)}</span>
-                  <kbd>{c.shortcut}</kbd>
-                </li>
-              ))}
-            </ul>
+            <KeyList />
           </div>
         )}
         <div className="dialog-actions">
@@ -2854,6 +2933,7 @@ const ACTION_ICONS: Record<string, () => React.JSX.Element> = {
 
 export function ActionBar() {
   const t = useT();
+  useKeys();
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
   const busy = useStore((s) => !!s.draft || s.tool !== 'select' || !!s.edgePick || !!s.quick || !!s.contextMenu || s.subSel.length > 0);
@@ -2873,7 +2953,7 @@ export function ActionBar() {
       {items.map((c) => {
         const I = ACTION_ICONS[c.id] ?? Icon.select;
         return (
-          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''}`} onClick={() => runCommand(c.id)} title={`${t(c.title)}${c.shortcut ? ` (${c.shortcut})` : ''}`} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
+          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''}`} onClick={() => runCommand(c.id)} title={t(c.title)} data-tip-key={c.shortcut} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
             <I />
           </button>
         );

@@ -40,7 +40,7 @@ test('twist a sweep and let it taper', async ({ page }) => {
   await expect.poll(async () => (await size())[0], { timeout: 60_000 }).toBeCloseTo(0.2, 3);
   expect((await size())[1]).toBeLessThan(0.043);
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/73-sweep-twist.png' });
 });

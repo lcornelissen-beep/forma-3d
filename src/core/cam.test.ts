@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camGcode, camPaths, offsetPolygon, passDepths, signedArea, zigzag, type CamOp } from './cam';
+import { camGcode, camPaths, drillPaths, offsetPolygon, passDepths, peckDepths, signedArea, tabbedRing, zigzag, type CamOp } from './cam';
 import type { Vec2 } from './model';
 
 const rect = (w: number, h: number): Vec2[] => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
@@ -60,3 +60,57 @@ describe('CAM 2,5D', () => {
     expect(pocket.paths.filter((p) => !p.closed).length).toBeGreaterThan(9);
   });
 });
+
+describe('holding tabs and drilling', () => {
+  it('a tabbed ring lifts the tool to the tab height over evenly spread stretches of tab width plus tool', () => {
+    const ring = rect(0.04, 0.04);
+    const t = tabbedRing(ring, 0.005, 0.0035, 4, 0.004 + 0.006);
+    expect(t.pts.length).toBe(t.zs.length);
+    // starts and ends at the same corner, at full depth
+    expect(t.pts[0]).toEqual(t.pts[t.pts.length - 1]);
+    expect(t.zs[0]).toBe(0.005);
+    expect(t.zs[t.zs.length - 1]).toBe(0.005);
+    // length along the path that stays at tab height: 4 × 10 mm
+    let up = 0;
+    for (let i = 1; i < t.pts.length; i++) if (t.zs[i] === 0.0035 && t.zs[i - 1] === 0.0035) up += Math.hypot(t.pts[i].x - t.pts[i - 1].x, t.pts[i].y - t.pts[i - 1].y);
+    expect(up).toBeCloseTo(0.04, 9);
+    // every rise and drop happens on the spot
+    let steps = 0;
+    for (let i = 1; i < t.pts.length; i++) if (t.zs[i] !== t.zs[i - 1]) {
+      steps++;
+      expect(t.pts[i]).toEqual(t.pts[i - 1]);
+    }
+    expect(steps).toBe(8);
+  });
+
+  it('outside contour with tabs: only the passes below the tab top get them, the G-code climbs onto them', () => {
+    const o = op('outside', { tabs: { count: 3, width: 0.003, height: 0.002 } });
+    const res = camPaths(o, rect(0.04, 0.02));
+    // passes at 1.67, 3.33 and 5 mm; the tab top is at 3 mm
+    expect(res.paths.map((p) => !!p.zs)).toEqual([false, true, true]);
+    expect(Math.min(...res.paths[2].zs!)).toBeCloseTo(0.003, 9);
+    const g = camGcode([{ op: o, res }]);
+    expect(g.match(/^G1 Z-3 F200$/gm)?.length).toBe(6);
+    expect(g).toContain('G1 Z-5 F200');
+  });
+
+  it('drills in nearest-neighbour order with G81, G83 for pecks, or plain moves', () => {
+    const centres = [{ x: 0.05, y: 0 }, { x: 0, y: 0 }, { x: 0.01, y: 0 }];
+    const d = op('drill', { tool: 0.005, depth: 0.012, plunge: 150 });
+    const res = drillPaths(d, centres);
+    expect(res.paths.map((p) => p.pts[0].x)).toEqual([0, 0.01, 0.05]);
+    let g = camGcode([{ op: d, res }]);
+    expect(g).toContain('G99 G81 X0 Y0 Z-12 R1 F150');
+    expect(g).toContain('\nX10 Y0\nX50 Y0\nG80');
+    g = camGcode([{ op: { ...d, peck: 0.004 }, res }]);
+    expect(g).toContain('G99 G83 X0 Y0 Z-12 R1 Q4 F150');
+    expect(peckDepths(0.012, 0.004).map((v) => Math.round(v * 1e9) / 1e9)).toEqual([0.004, 0.008, 0.012]);
+    g = camGcode([{ op: { ...d, peck: 0.004, cycles: false }, res }]);
+    expect(g).not.toContain('G8');
+    // three pecks per hole, back up to 1 mm above the top in between
+    expect(g.match(/^G1 Z-12 F150$/gm)?.length).toBe(3);
+    expect(g).toContain('G1 Z-4 F150\nG0 Z1\nG0 Z-3\nG1 Z-8 F150');
+    expect(drillPaths(d, []).error).toBe('empty');
+  });
+});
+

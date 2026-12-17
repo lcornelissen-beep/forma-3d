@@ -35,7 +35,7 @@ test('draft and curvature analysis, then a mould with core and cavity', async ({
   };
   await expect.poll(async () => (await size())[1], { timeout: 60_000 }).toBeCloseTo(0.04, 4);
   await page.getByRole('button', { name: 'Iso', exact: true }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
 
   // draft analysis: the walls have no draft (yellow), floor and rim release upwards (green)
   await palette('formschräge');
@@ -64,7 +64,7 @@ test('draft and curvature analysis, then a mould with core and cavity', async ({
   // core from −10 mm, cavity lifted by 2 × 50 mm up to 150 mm
   await expect.poll(async () => (await size())[1], { timeout: 60_000 }).toBeCloseTo(0.16, 3);
   expect((await size())[0]).toBeCloseTo(0.1, 3);
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/102-mould.png' });
 

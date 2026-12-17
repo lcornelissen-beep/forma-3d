@@ -35,7 +35,7 @@ test('copy a body at the points of a line and evenly along it', async ({ page })
   // copies run from the start of the line to its end: 0.1 + 0.02 wide, 0.06 + 0.02 deep
   await expect.poll(async () => (await size())[0], { timeout: 60_000 }).toBeCloseTo(0.12, 3);
   await expect.poll(async () => (await size())[2], { timeout: 60_000 }).toBeCloseTo(0.08, 3);
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/70-curve-pattern.png' });
 

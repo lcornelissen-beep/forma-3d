@@ -875,11 +875,20 @@ export class Viewport {
       const deep: THREE.Vector3[] = [];
       for (const p of e.res.paths) {
         const arr = p.z >= maxZ - 1e-9 ? deep : pts;
+        if (p.drill) {
+          // a hole: the drill's way down, with a small cross on top
+          const c = p.pts[0];
+          const k = Math.max(e.op.tool / 2, 0.0005);
+          arr.push(new THREE.Vector3(c.x, e.elevation + 0.001, c.y), new THREE.Vector3(c.x, e.elevation - p.z, c.y));
+          arr.push(new THREE.Vector3(c.x - k, e.elevation, c.y), new THREE.Vector3(c.x + k, e.elevation, c.y), new THREE.Vector3(c.x, e.elevation, c.y - k), new THREE.Vector3(c.x, e.elevation, c.y + k));
+          continue;
+        }
         const n = p.pts.length;
         const segs = p.closed ? n : n - 1;
+        const z = (i: number) => e.elevation - (p.zs?.[i % n] ?? p.z);
         for (let i = 0; i < segs; i++) {
           const a = p.pts[i], b = p.pts[(i + 1) % n];
-          arr.push(new THREE.Vector3(a.x, e.elevation - p.z, a.y), new THREE.Vector3(b.x, e.elevation - p.z, b.y));
+          arr.push(new THREE.Vector3(a.x, z(i), a.y), new THREE.Vector3(b.x, z(i + 1), b.y));
         }
       }
       for (const [list, color, opacity] of [[pts, 0x4f8cff, 0.35], [deep, 0xff7a1a, 1]] as const) {

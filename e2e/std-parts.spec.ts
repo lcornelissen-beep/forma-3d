@@ -36,7 +36,7 @@ test('insert standard parts: hex bolt M8 × 30 and a nut, listed in the bill of 
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await expect(history.locator('.has-error')).toHaveCount(0);
   await page.getByRole('button', { name: 'Iso', exact: true }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/77-std-parts.png' });
 

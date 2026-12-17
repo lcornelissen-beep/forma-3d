@@ -15,6 +15,8 @@ import { MacroPanel } from './MacroPanel';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
+import { Tooltips } from './Tooltips';
+import { commandForCombo, comboFromEvent, keyOf, loadKeys, useKeys } from '../app/keys';
 import { describeChange } from '../core/undoNames';
 import { STD_KINDS, STD_SIZES, defaultLength, stdLengths, type StdKind } from '../core/stdparts';
 import type { MessageKey } from '../i18n';
@@ -37,6 +39,7 @@ function ViewportHost() {
 
 function TopBar() {
   const t = useT();
+  useKeys();
   const theme = useStore((s) => s.theme);
   const name = useStore((s) => s.doc.name);
   const unit = useStore((s) => s.displayUnit);
@@ -70,13 +73,13 @@ function TopBar() {
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
         <div className="sep" />
-        <button className="icon-btn" onClick={() => runCommand('open')} title={`${t('cmd.open')} (Ctrl+O)`} aria-label={t('cmd.open')} data-testid="open-file"><Icon.open /></button>
-        <button className="icon-btn" onClick={() => runCommand('save')} title={`${t('cmd.save')} (Ctrl+S)`} aria-label={t('cmd.save')}><Icon.save /></button>
+        <button className="icon-btn" onClick={() => runCommand('open')} title={t('cmd.open')} data-tip-key={keyOf('open')} aria-label={t('cmd.open')} data-testid="open-file"><Icon.open /></button>
+        <button className="icon-btn" onClick={() => runCommand('save')} title={t('cmd.save')} data-tip-key={keyOf('save')} aria-label={t('cmd.save')}><Icon.save /></button>
         <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>
         <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
         <div className="sep" />
-        <button className="icon-btn" onClick={undo} disabled={!canUndo} title={`${t('cmd.undo')} (Ctrl+Z)`} aria-label={t('cmd.undo')} data-testid="undo"><Icon.undo /></button>
-        <button className="icon-btn" onClick={redo} disabled={!canRedo} title={`${t('cmd.redo')} (Ctrl+Shift+Z)`} aria-label={t('cmd.redo')}><Icon.redo /></button>
+        <button className="icon-btn" onClick={undo} disabled={!canUndo} title={t('cmd.undo')} data-tip-key={keyOf('undo')} aria-label={t('cmd.undo')} data-testid="undo"><Icon.undo /></button>
+        <button className="icon-btn" onClick={redo} disabled={!canRedo} title={t('cmd.redo')} data-tip-key={keyOf('redo')} aria-label={t('cmd.redo')}><Icon.redo /></button>
         <UndoList />
       </div>
       {/* find anything */}
@@ -95,7 +98,7 @@ function TopBar() {
             <button key={v.id} onClick={() => runCommand(v.cmd)} title={t(`cmd.view${v.id[0].toUpperCase()}${v.id.slice(1)}` as MessageKey)}>{v.label}</button>
           ))}
         </div>
-        <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={`${t('cmd.zoomFit')} (F)`} aria-label={t('cmd.zoomFit')} data-testid="zoom-fit"><Icon.fit /></button>
+        <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={t('cmd.zoomFit')} data-tip-key={keyOf('zoomFit')} aria-label={t('cmd.zoomFit')} data-testid="zoom-fit"><Icon.fit /></button>
         <SectionControl />
         <SunControl />
         <ZebraToggle />
@@ -103,9 +106,9 @@ function TopBar() {
         <div className="sep" />
         <button className="chip unit-chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
         <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
-        {!photo && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={`${t('cmd.togglePanels')} (Ctrl+.)`} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
-        <button className="icon-btn" onClick={() => runCommand('assistant')} title={`${t('cmd.assistant')} (Ctrl+J)`} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
-        <button className="icon-btn" onClick={() => runCommand('help')} title={`${t('cmd.help')} (?)`} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
+        {!photo && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={t('cmd.togglePanels')} data-tip-key={keyOf('togglePanels')} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
+        <button className="icon-btn" onClick={() => runCommand('assistant')} title={t('cmd.assistant')} data-tip-key={keyOf('assistant')} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
+        <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} data-tip-key={keyOf('help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
       </div>
     </header>
   );
@@ -114,6 +117,7 @@ function TopBar() {
 /** Every undo step with its name; a click jumps there (Ctrl+Alt+Z). */
 function UndoList() {
   const t = useT();
+  useKeys();
   const open = useStore((s) => s.undoListOpen);
   const past = useStore((s) => s.past);
   const future = useStore((s) => s.future);
@@ -128,7 +132,7 @@ function UndoList() {
   const rows = all.map((_, i) => ({ i, ...label(i) })).reverse().slice(0, 40);
   return (
     <div className="sun-control">
-      <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setState({ undoListOpen: !open })} disabled={all.length < 2} title={`${t('cmd.undoList')} (Ctrl+Alt+Z)`} aria-label={t('cmd.undoList')} aria-expanded={open} data-testid="undo-list-toggle">
+      <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setState({ undoListOpen: !open })} disabled={all.length < 2} title={t('cmd.undoList')} data-tip-key={keyOf('undoList')} aria-label={t('cmd.undoList')} aria-expanded={open} data-testid="undo-list-toggle">
         <Icon.clock />
       </button>
       {open && (
@@ -686,8 +690,10 @@ function SunControl() {
 
 function useShortcuts() {
   useEffect(() => {
+    loadKeys();
     const onKey = (e: KeyboardEvent) => {
       const s = getState();
+      if (s.keyCapture) return;
       // typing fields only: after ticking a checkbox or moving a slider, shortcuts and Esc still work
       const inField = (e.target as HTMLElement).closest('textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])');
       const mod = e.ctrlKey || e.metaKey;
@@ -697,13 +703,12 @@ function useShortcuts() {
         setState({ paletteOpen: !s.paletteOpen });
         return;
       }
-      if (mod && k === 'j') {
+      const combo = comboFromEvent(e);
+      const id = combo ? commandForCombo(combo) : undefined;
+      // panels and the assistant also open from a typing field
+      if (id && (id === 'assistant' || id === 'togglePanels') && /Ctrl|Alt/.test(combo!)) {
         e.preventDefault();
-        return runCommand('assistant');
-      }
-      if (mod && e.key === '.') {
-        e.preventDefault();
-        return runCommand('togglePanels');
+        return runCommand(id);
       }
       if (e.key === 'Escape') {
         if (s.paletteOpen || s.helpOpen) return setState({ paletteOpen: false, helpOpen: false });
@@ -724,50 +729,19 @@ function useShortcuts() {
         e.preventDefault();
         return toggleSegmentMode();
       }
-      if (mod && e.altKey && k === 'z') {
-        e.preventDefault();
-        return runCommand('undoList');
+      const withMod = mod || e.altKey;
+      if (id) {
+        // plain keys wait while a shape is being drawn (they may be typed sizes)
+        if (!withMod && s.draft) return;
+        if (withMod) e.preventDefault();
+        return runCommand(id);
       }
-      if (mod && k === 'z') {
-        e.preventDefault();
-        return e.shiftKey ? redo() : undo();
-      }
+      // second spellings that are not shown: Ctrl+Y redo, Backspace delete
       if (mod && k === 'y') {
         e.preventDefault();
         return redo();
       }
-      if (mod && k === 's') {
-        e.preventDefault();
-        return runCommand('save');
-      }
-      if (mod && k === 'o') {
-        e.preventDefault();
-        return runCommand('open');
-      }
-      if (mod && k === 'a') {
-        e.preventDefault();
-        return runCommand('selectAll');
-      }
-      if (mod || e.altKey || s.draft) return;
-      if (k === 'v') setTool('select');
-      else if (k === 'r') setTool('rect');
-      else if (k === 'l') setTool('line');
-      else if (k === 'a') setTool('line', 'arc');
-      else if (k === 'c') setTool('circle');
-      else if (k === 'p') setTool('pushpull');
-      else if (k === 'o') setTool('offset');
-      else if (k === 'x') setTool('trim');
-      else if (k === 'h') setTool('hole');
-      else if (k === 'm') setTool('measure');
-      else if (k === 'w') setTool('line', 'line', true);
-      else if (k === 'g') setTool('rect', 'line', false, false, true);
-      else if (k === 'd') setTool('door');
-      else if (k === 'n') setTool('window');
-      else if (k === 't') setTool('stair');
-      else if (k === 's') setTool('line', 'line', false, true);
-      else if (k === 'f') runCommand('zoomFit');
-      else if (e.key === '?') runCommand('help');
-      else if (e.key === 'Delete' || e.key === 'Backspace') runCommand('delete');
+      if (!withMod && !s.draft && e.key === 'Backspace') runCommand('delete');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -830,6 +804,7 @@ export function App() {
       <MacroPanel />
       <ContextMenu />
       <ToastView />
+      <Tooltips />
     </div>
   );
 }

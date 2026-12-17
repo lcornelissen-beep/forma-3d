@@ -53,7 +53,7 @@ test('milling: pocket and outside contour, toolpaths in the view, G-code', async
   await expect(page.getByTestId('cam-total')).toContainText('min');
 
   await page.getByRole('button', { name: 'Iso', exact: true }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/104-cam.png' });
 

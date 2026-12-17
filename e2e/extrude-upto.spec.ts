@@ -32,7 +32,7 @@ test('extrude a boss up to the underside of a plate', async ({ page }) => {
   await expect(history.locator('.has-error')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Iso' }).click();
-  await page.getByTitle('Alles zeigen (F)').click();
+  await page.getByTestId('zoom-fit').click();
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/75-extrude-upto.png' });
   const top = await page.evaluate(() => (window as any).__forma.modelSize() as number[]);
