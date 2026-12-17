@@ -193,6 +193,42 @@ describe('technical drawing', () => {
     writeFileSync('test-results/drawing-balloons.svg', sheet.svg);
   });
 
+  it('enlarges a hole that is tiny at the sheet scale in a detail view', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 0.5, h: 0.12 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.02 },
+      { id: 'c', type: 'circle', name: 'C', cx: 0.05, cy: 0.06, r: 0.0015, elevation: 0.02 },
+      { id: 'q', type: 'pushpull', name: 'Q', target: 'c', distance: -0.02 },
+      { id: 'c2', type: 'circle', name: 'C', cx: 0.25, cy: 0.06, r: 0.02, elevation: 0.02 },
+      { id: 'q2', type: 'pushpull', name: 'Q', target: 'c2', distance: -0.02 },
+    ];
+    const axes = drawingAxes(d, rebuild(d).solids);
+    const sheet = buildSheet(projectBodies(replicad as never, allBodySpecs(d)), { title: 'Leiste', date: '', lang: 'de', axes });
+    expect(sheet.scale).toBeLessThan(1);
+    expect(sheet.svg).toMatch(/data-detail="Z \(\d+:\d+\)"/);
+    expect(sheet.svg).toContain('clip-path="url(#detail-z)"');
+    expect(sheet.svg).toContain('>Ø3<');
+    writeFileSync('test-results/drawing-detail.svg', sheet.svg);
+    // DXF keeps only what lies inside the detail circle
+    const [cx, cy, R] = /data-clip="([\d.]+) ([\d.]+) ([\d.]+)"/.exec(sheet.svg)!.slice(1).map(Number);
+    const dxf = sheetToDxf(sheet.svg);
+    writeFileSync('test-results/drawing-detail.dxf', dxfBytes(dxf));
+    const vis = [...dxf.matchAll(/VERTEX\n8\nVISIBLE\n10\n(-?[\d.]+)\n20\n(-?[\d.]+)/g)].map((mm) => [Number(mm[1]), 297 - Number(mm[2])]);
+    const near = vis.filter(([x, y]) => Math.hypot(x - cx, y - cy) < R * 1.05);
+    expect(near.length).toBeGreaterThan(4);
+    for (const [x, y] of near) expect(Math.hypot(x - cx, y - cy)).toBeLessThan(R + 0.01);
+    // nothing of the enlarged view sticks out of the sheet
+    const coords = [...dxf.matchAll(/\n(10|20|11|21)\n(-?[\d.]+)/g)].map((mm) => [mm[1], Number(mm[2])] as const);
+    for (const [k, val] of coords) {
+      expect(val).toBeGreaterThanOrEqual(-0.01);
+      expect(val).toBeLessThanOrEqual(k === '10' || k === '11' ? 420.01 : 297.01);
+    }
+    // a big hole needs no detail
+    const big = buildSheet(projectBodies(replicad as never, allBodySpecs(part())), { title: 'x', date: '', lang: 'de', axes: drawingAxes(part(), rebuild(part()).solids) });
+    expect(big.svg).not.toContain('data-detail');
+  });
+
   it('writes hole callouts', () => {
     expect(noteText({ d: 6.8, thread: 'M8', depth: 12 }, 'de')).toBe('M8 × 12 tief');
     expect(noteText({ d: 9, head: { kind: 'counterbore', d: 15, depth: 9 } }, 'en')).toBe("Ø9, C'bore Ø15 × 9 deep");

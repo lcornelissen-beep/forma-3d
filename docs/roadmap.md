@@ -301,3 +301,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 ## Technik Phase 13d (Positionsnummern)
 
 - `projectBodies()` liefert für die Isometrie `anchors`: Mitte des Hüllquaders jedes Körpers, mit derselben Kamera wie die HLR-Projektion abgebildet (X = (1,1,0)/√2, Y = (1,−1,−2)/√6 in OCC-Koordinaten, um die Modellmitte zentriert). `itemBalloons()` zeichnet je Stücklistenzeile einen Kreis mit Nummer (ISO 6433) in einer Spalte links oder rechts der Isometrie, nach Höhe sortiert, mindestens 8 mm Abstand, Hinweislinie mit Punkt auf das Teil. Gilt auch für das DXF.
+
+## Technik Phase 13e (Einzelheit)
+
+- `detailView()`: ist die kleinste von vorn gesehene Bohrung der Draufsicht im Blattmaßstab kleiner als 4 mm, bekommt sie einen dünnen Kreis mit „Z“, und der Bereich (2,4 × Radius) erscheint vergrößert unter der Draufsicht (Normmaßstab bis 20:1, höchstens 90 mm), per `clipPath` auf den Kreis beschnitten, mit Mittellinien und Durchmesser.
+- DXF: Gruppen mit `data-clip` werden beim Export auf den Kreis geschnitten (`clipToCircle`), nichts ragt aus dem Blatt.
+- Hinweislinien weichen jetzt auch den steigenden Bemaßungen derselben Ansicht aus.

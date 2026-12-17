@@ -191,6 +191,74 @@ export function noteText(n: AxisNote, lang: 'de' | 'en'): string {
   return t;
 }
 
+/**
+ * Detail view (ISO 128-3 "Einzelheit"): the smallest hole seen end-on in the view, when it is drawn
+ * smaller than 4 mm, gets a thin circle and the letter Z in the view, and the region is repeated
+ * enlarged (standard scale) in the free room below, clipped to a circle, with its diameter.
+ */
+export function detailView(
+  v: ProjectedView,
+  axes: DrawingAxis[],
+  s: number,
+  ox: number,
+  oy: number,
+  room: { x0: number; x1: number; y0: number; y1: number },
+  lang: 'de' | 'en',
+): string {
+  const map: Record<string, { p: (x: number, y: number, z: number) => [number, number]; eye: 'x' | 'y' | 'z' }> = {
+    top: { p: (x, _y, z) => [x * 1000, z * 1000], eye: 'y' },
+    front: { p: (x, y) => [x * 1000, -y * 1000], eye: 'z' },
+  };
+  const m = map[v.view];
+  if (!m) return '';
+  const seen = axes.filter((a) => a.dir === m.eye && a.note).sort((a, b) => a.r - b.r);
+  const a = seen[0];
+  if (!a || 2 * a.r * 1000 * s >= 4) return '';
+  const [u, w] = m.p(...a.center);
+  const rModel = a.r * 1000 * 2.4;
+  const roomW = room.x1 - room.x0;
+  const roomH = room.y1 - room.y0 - 10;
+  if (roomW < 30 || roomH < 30) return '';
+  const ds = [50, 20, 10, 5, 2].map((k) => k * s).find((d) => d <= 20 && 2 * rModel * d <= Math.min(roomW, roomH, 90) && d >= 2 * s);
+  if (!ds) return '';
+  const R = rModel * ds;
+  const cx = (room.x0 + room.x1) / 2;
+  const cy = room.y0 + R + 2;
+  // marker in the view
+  const px = ox + (u - v.box[0]) * s;
+  const py = oy + (w - v.box[1]) * s;
+  const rp = rModel * s;
+  const label = `Z (${scaleLabel(ds)})`;
+  const hidden = v.hidden.map((d) => `<path d="${d}"/>`).join('');
+  const visible = v.visible.map((d) => `<path d="${d}"/>`).join('');
+  const sw = (mm: number) => f(mm / ds);
+  const tx = cx - u * ds;
+  const ty = cy - w * ds;
+  const cl = centerlines(v, [a], ds);
+  const d = a.r * 1000 * 2 * ds;
+  const dia = `Ø${dimText(a.r * 2000, lang)}`;
+  // diameter dimension just below the hole, text under its line, inside the detail circle
+  const dy = Math.min(cy + d / 2 + 2.5, cy + R - 6);
+  return (
+    `<g class="detail-mark" fill="none" stroke="#000" stroke-width="0.25"><circle cx="${f(px)}" cy="${f(py)}" r="${f(rp)}"/></g>` +
+    `<text x="${f(px - rp * 0.75 - 1)}" y="${f(py + rp * 0.75 + 3.5)}" text-anchor="end" class="mid">Z</text>` +
+    `<g class="detail" data-clip="${f(cx)} ${f(cy)} ${f(R)}">` +
+    `<defs><clipPath id="detail-z"><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R)}"/></clipPath></defs>` +
+    `<g clip-path="url(#detail-z)"><g transform="translate(${f(tx)} ${f(ty)}) scale(${ds})" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+    `<g stroke="#000" stroke-width="${sw(0.25)}" stroke-dasharray="${sw(3)} ${sw(1.5)}" class="hidden">${hidden}</g>` +
+    `<g stroke="#000" stroke-width="${sw(0.5)}" class="visible">${visible}</g>` +
+    `<g stroke="#000" stroke-width="${sw(0.25)}" stroke-dasharray="${sw(8)} ${sw(1.5)} ${sw(1)} ${sw(1.5)}" class="centerlines">${cl}</g>` +
+    `</g></g></g>` +
+    `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R)}" fill="none" stroke="#000" stroke-width="0.25" class="detail-frame"/>` +
+    `<g class="dimension" stroke="#000" stroke-width="0.25" fill="none"><path d="M ${f(cx - d / 2)} ${f(dy)} H ${f(cx + d / 2)}"/>` +
+    `<path d="M ${f(cx - d / 2)} ${f(cy + 1)} V ${f(dy + 1.5)} M ${f(cx + d / 2)} ${f(cy + 1)} V ${f(dy + 1.5)}"/>` +
+    arrowHead(cx - d / 2, dy, 1, 0) +
+    arrowHead(cx + d / 2, dy, -1, 0) +
+    `<text x="${f(cx)}" y="${f(dy + 4.2)}" text-anchor="middle" class="dim" stroke="none">${esc(dia)}</text></g>` +
+    `<text x="${f(cx)}" y="${f(cy + R + 7)}" text-anchor="middle" class="label" data-detail="${esc(label)}">${esc(label)}</text>`
+  );
+}
+
 /** Filled arrow head with its tip at (x, y), pointing against the unit direction (dx, dy). */
 function arrowHead(x: number, y: number, dx: number, dy: number): string {
   const l = 2.5;
@@ -246,6 +314,9 @@ export function holeAnnotations(v: ProjectedView, axes: DrawingAxis[], s: number
   });
   const view: Box = [ox, oy, ox + vw * s, oy + vh * s];
   const taken: Box[] = [...(layout.avoid ?? [])];
+  // the running dimensions of this view: a strip above it and one at its side
+  taken.push([ox - 3, oy + layout.above - 9, ox + vw * s, oy]);
+  taken.push(layout.side === 'left' ? [ox - 18, oy - 3, ox, oy + vh * s] : [ox + vw * s, oy - 3, ox + vw * s + 18, oy + vh * s]);
   for (const [text, list] of groups) {
     const label = (list.length > 1 ? `${list.length}× ` : '') + text;
     const tw = label.length * 1.85;
@@ -452,6 +523,10 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     parts.push(holeAnnotations(top, axes, scale, tx, ty, { above: -6, side: 'left', from: 'top', avoid: [boxes.front, boxes.left] }, meta.lang));
     parts.push(holeAnnotations(front, axes, scale, fx, fyAligned, { above: -16, side: 'right', from: 'bottom', avoid: [boxes.top, boxes.left] }, meta.lang));
     parts.push(holeAnnotations(left, axes, scale, lx, ly, { above: -16, side: 'right', from: 'bottom', avoid: [boxes.top, boxes.front] }, meta.lang));
+    // detail Z: the smallest hole of the top view enlarged below it, when it is tiny at the sheet scale
+    const room = { x0: FRAME.x0 + 8, x1: Math.min(tx + Math.max(tp.w * scale, 90), FRAME.x1 - TITLE.w - 8, lx - 6), y0: ty + tp.h * scale + 12, y1: FRAME.y1 - 8 };
+    const det = detailView(top, axes, scale, tx, ty, room, meta.lang);
+    if (det) parts.push(det);
   }
   // parts list (DIN EN ISO 7200 style) directly above the title block, item 1 at the bottom
   const bomRows = (meta.bom ?? []).slice(0, 14);

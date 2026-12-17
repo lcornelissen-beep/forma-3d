@@ -143,6 +143,43 @@ function arcPoints(x1: number, y1: number, rx: number, ry: number, phi: number, 
   return out;
 }
 
+/** Pieces of a polyline inside a circle [cx, cy, r] (segments split where they cross it). */
+export function clipToCircle(pts: [number, number][], [cx, cy, r]: [number, number, number]): [number, number][][] {
+  const inside = (p: [number, number]) => Math.hypot(p[0] - cx, p[1] - cy) <= r + 1e-9;
+  const out: [number, number][][] = [];
+  let run: [number, number][] = [];
+  const end = () => {
+    if (run.length > 1) out.push(run);
+    run = [];
+  };
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const dx = q[0] - p[0];
+    const dy = q[1] - p[1];
+    const fx = p[0] - cx;
+    const fy = p[1] - cy;
+    const A = dx * dx + dy * dy;
+    const B = 2 * (fx * dx + fy * dy);
+    const C = fx * fx + fy * fy - r * r;
+    const ts = [0, 1];
+    const disc = B * B - 4 * A * C;
+    if (A > 1e-18 && disc > 0) for (const t of [(-B - Math.sqrt(disc)) / (2 * A), (-B + Math.sqrt(disc)) / (2 * A)]) if (t > 0 && t < 1) ts.push(t);
+    ts.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < ts.length; k++) {
+      const at = (t: number): [number, number] => [p[0] + dx * t, p[1] + dy * t];
+      const a0 = at(ts[k]);
+      const a1 = at(ts[k + 1]);
+      if (inside(at((ts[k] + ts[k + 1]) / 2))) {
+        if (!run.length) run.push(a0);
+        run.push(a1);
+      } else end();
+    }
+  }
+  end();
+  return out;
+}
+
 const LAYERS: Record<string, { color: number; ltype: string }> = {
   VISIBLE: { color: 7, ltype: 'CONTINUOUS' },
   HIDDEN: { color: 8, ltype: 'DASHED' },
@@ -223,7 +260,7 @@ export function sheetToDxf(svg: string): string {
     e(8, layer);
   };
   // walk the tags with a stack of transforms and classes
-  const stack: { m: M; cls: string[]; skip: boolean }[] = [{ m: ID, cls: [], skip: false }];
+  const stack: { m: M; cls: string[]; skip: boolean; clip?: [number, number, number] }[] = [{ m: ID, cls: [], skip: false }];
   const re = /<(\/?)([\w:]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|([^<]+)/g;
   let text: { m: M; cls: string[]; a: Record<string, string>; s: string } | null = null;
   for (const t of svg.matchAll(re)) {
@@ -259,19 +296,29 @@ export function sheetToDxf(svg: string): string {
         }
         text = null;
       }
-      if (tag === 'g' || tag === 'defs' || tag === 'text' || tag === 'pattern' || tag === 'style') stack.pop();
+      if (tag === 'g' || tag === 'defs' || tag === 'text' || tag === 'pattern' || tag === 'style' || tag === 'clipPath') stack.pop();
       continue;
     }
     const a = attrs(attrStr ?? '');
     const m = mul(top.m, parseTransform(a.transform));
     const cls = [...top.cls, ...(a.class ?? '').split(/\s+/).filter(Boolean)];
-    const skip = top.skip || tag === 'defs' || tag === 'style' || tag === 'pattern' || cls.includes('hatch');
-    if (!self && (tag === 'g' || tag === 'defs' || tag === 'text' || tag === 'pattern' || tag === 'style')) stack.push({ m, cls, skip });
+    const skip = top.skip || tag === 'defs' || tag === 'style' || tag === 'pattern' || tag === 'clipPath' || cls.includes('hatch');
+    // a detail view: geometry is kept only inside its circle (sheet coordinates)
+    const clipAttr = a['data-clip']?.split(' ').map(Number) as [number, number, number] | undefined;
+    const clip = clipAttr && clipAttr.length === 3 && clipAttr.every(Number.isFinite) ? clipAttr : top.clip;
+    if (!self && (tag === 'g' || tag === 'defs' || tag === 'text' || tag === 'pattern' || tag === 'style' || tag === 'clipPath')) stack.push({ m, cls, skip, clip });
     if (skip) continue;
     if (tag === 'text') text = { m, cls, a, s: '' };
     else if (tag === 'path' && a.d) {
       const layer = layerOf(cls);
-      for (const pl of pathPolylines(a.d)) poly(layer, pl.pts.map(([x, y]) => P(m, x, y)), pl.closed);
+      for (const pl of pathPolylines(a.d)) {
+        if (!clip) {
+          poly(layer, pl.pts.map(([x, y]) => P(m, x, y)), pl.closed);
+          continue;
+        }
+        const sheetPts = pl.pts.map(([x, y]) => apply(m, x, y));
+        for (const run of clipToCircle(pl.closed ? [...sheetPts, sheetPts[0]] : sheetPts, clip)) poly(layer, run.map(([x, y]) => [x, H - y]), false);
+      }
     } else if (tag === 'rect' && a.fill !== '#fff') {
       const x = Number(a.x ?? 0);
       const y = Number(a.y ?? 0);
