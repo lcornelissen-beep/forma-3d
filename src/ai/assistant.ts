@@ -15,6 +15,8 @@ import { isValidVariableName } from '../core/units';
 import { MATERIALS } from '../core/materials';
 import { BODY_SIDES } from '../core/femPick';
 import { KNOWLEDGE } from './knowledge';
+import { addKit, buildMachine, components, Kit, type ComponentSpec } from '../core/machineKit';
+import { cycleTime } from '../core/motion';
 
 export const MODEL = 'claude-opus-5-5';
 export const KEY_STORAGE = 'forma.anthropicKey';
@@ -24,7 +26,7 @@ const MAX_STEPS = 30;
 export const ALLOWED_COMMANDS = [
   'view.top', 'view.front', 'view.right', 'view.iso', 'zoomFit',
   'zebra', 'sun', 'photo', 'drawing', 'drawingSection', 'archSheet', 'bom',
-  'undo', 'redo', 'selectAll', 'labels',
+  'undo', 'redo', 'selectAll', 'labels', 'motion', 'collisions',
 ] as const;
 
 const MATERIAL_IDS = MATERIALS.map((m) => m.id);
@@ -118,8 +120,100 @@ export const TOOLS: BetaTool[] = [
     },
   },
   {
+    name: 'build_machine',
+    description:
+      'Build a complete, realistic machine or production line from the machine kit, the way a senior machine designer would: frames, bearings, rollers, drives, guards, e-stops, control cabinet, loading and unloading, floor markings and material flow arrows, every part named, fixed in place, with joints and a timed sequence for the motion study. Returns the design notes (process, sizing, safety) to explain to the user. Templates: slitter_rewinder (adhesive tape / film slitter rewinder: jumbo in, finished rolls out) and tape_line (hall layout of a whole adhesive tape plant: goods in, coating line, jumbo buffer, slitter rewinder in detail, packing, shipping). Use it whenever the task is or contains one of these; for other machines use add_components.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        template: { type: 'string', enum: ['slitter_rewinder', 'tape_line'] },
+        web_width_mm: { type: 'number', description: 'jumbo/web width, default 1000' },
+        jumbo_diameter_mm: { type: 'number', description: 'default 800' },
+        roll_diameter_mm: { type: 'number', description: 'finished roll outer diameter, default 110' },
+        core_diameter_mm: { type: 'number', description: 'finished roll core, default 76' },
+        slit_width_mm: { type: 'number', description: 'tape width, default 50' },
+        speed_m_min: { type: 'number', description: 'web speed, default 200' },
+        x: { type: 'number', description: 'plan x of the machine start (m), default 0' },
+        z: { type: 'number', description: 'plan y (z) of the centre line (m), default 0' },
+      },
+      required: ['template'],
+    },
+  },
+  {
+    name: 'add_components',
+    description:
+      'Add standard machine components as named, fixed parts (with joints where they move): box (plates, frames, housings: at = min corner [x, height, z], size [x, height, z]), cylinder (axis x|y|z, at = start of the axis, radius, length; rpm makes it turn), roller (across z between side frames: at = [x, height, z centre], radius, length = face width, inner = clear width between frames, frame = frame thickness; bearings and a driver lug are added; rpm), gear_motor (at = shaft end on the drive side, kw), pneumatic_cylinder (at = base, axis, bore, stroke: the rod is a slider), belt_conveyor (at = [x start, 0, z centre], length, width, height, speed m/min), fence (points [[x, z], …], height, ISO 14120 mesh panels with posts), estop (at, facing 1|-1), euro_pallet (at = corner), floor_marking (points = two corners), flow_arrow (points = from, to; material flowBlue in, flowOrange internal, flowGreen out). World coordinates in m: x along the machine, height up, z = plan y towards the viewer (operator side +z). steps = names of sequence step keys (see set_sequence) in which the part moves.',
+    input_schema: {
+      type: 'object',
+      properties: { components: { type: 'array', items: { type: 'object' } } },
+      required: ['components'],
+    },
+  },
+  {
+    name: 'set_joint',
+    description:
+      'Give an assembly part a joint for the motion study, or change it: revolute (turning about an axis through origin) or slider (moving along axis). drive: rpm (keeps turning), swing_deg + period_s (swinging arm), stroke + period_s (cylinder rod in m, or a door/hood in degrees for revolute). follows: another part name with a ratio (belts, gears). on: part it rides on (a roller on an arm). Points in world m [x, height, z]. fixed=true/false locks or frees dragging.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        part: { type: 'string', description: 'part name or id' },
+        kind: { type: 'string', enum: ['revolute', 'slider', 'none'] },
+        origin: { type: 'array', items: { type: 'number' } },
+        axis: { type: 'array', items: { type: 'number' } },
+        rpm: { type: 'number' },
+        swing_deg: { type: 'number' },
+        stroke: { type: 'number' },
+        period_s: { type: 'number' },
+        follows: { type: 'string' },
+        ratio: { type: 'number' },
+        on: { type: 'string' },
+        fixed: { type: 'boolean' },
+      },
+      required: ['part'],
+    },
+  },
+  {
+    name: 'set_sequence',
+    description: 'Set the machine sequence for the motion study (like a GRAFCET or Gantt chart): steps with start and duration in seconds and the parts (names) that move in each. Steps may run in parallel (same start). The motion panel shows the cycle time; parts outside all steps keep moving all the time.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string' }, start: { type: 'number' }, duration: { type: 'number' }, parts: { type: 'array', items: { type: 'string' } } }, required: ['name', 'start', 'duration', 'parts'] },
+        },
+      },
+      required: ['steps'],
+    },
+  },
+  {
+    name: 'show_plan',
+    description: 'Show the user your work plan as a checklist in the chat and keep it up to date (call again with new states). Use it at the start of every design job (all stages from requirements to checks) and after each stage. state: done, doing, todo.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        steps: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, state: { type: 'string', enum: ['done', 'doing', 'todo'] } }, required: ['text', 'state'] } },
+      },
+      required: ['title', 'steps'],
+    },
+  },
+  {
+    name: 'ask_choice',
+    description: 'Ask the user one question with 2 to 5 answers to click (the user does not want to type). Put the recommended answer first and mark it. After calling it, end your answer and wait: the click comes back as the next user message. Ask at most three questions per job, one at a time, and only when the answer changes the design.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string' },
+        options: { type: 'array', items: { type: 'string' } },
+        recommended: { type: 'number', description: 'index of the recommended option (default 0)' },
+      },
+      required: ['question', 'options'],
+    },
+  },
+  {
     name: 'run_command',
-    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off.`,
+    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off, motion opens the motion study and plays it, collisions checks parts for collisions.`,
     input_schema: {
       type: 'object',
       properties: { id: { type: 'string', enum: [...ALLOWED_COMMANDS] } },
@@ -149,14 +243,17 @@ How to work:
 - If something cannot be done with these tools (import a file, draw by hand on a face, pick edges), say how the user does it in FORMA.
 - Answer in the user's language (German if the state says lang de), in a few short sentences, plain text without Markdown headings. Name features by their name, not their id.
 
-Designing something new (constructor mode), e.g. "build a press brake with 160 t" or "a shelf bracket for 50 kg":
-- Work step by step so the user can watch it grow: before each tool call write one short sentence what you build now and why (size, rule of thumb). Use one add_features call per group of parts (frame, then main parts, then drives, then attachments), not one huge call.
-- Use real proportions and standard sizes from your expert knowledge; pick round numbers; place parts so they touch correctly (heights add up, holes line up).
-- Give every body a clear name. At the end call define_parts (names, materials, quantities) so labels appear, then run_command zoomFit.
-- If loads are known, run strength_check on the most loaded part, report stress, safety and deflection in one line, and if the safety is below about 1.5, make that part stronger (thicker plates, ribs, bigger section) and check again.
+Designing something new (constructor mode), e.g. "I want to produce a roll of adhesive tape", "build a press brake with 160 t" or "a shelf bracket for 50 kg":
+- You are a senior machine designer who thinks of everything from A to Z: the product and process, loading and unloading, material flow and walking paths, drives and their sizing, guards and safety functions, ergonomics, maintenance, motion and cycle time. A machine must work in reality: real machine elements (frames, bearings, shafts, rollers, drives, guides, cylinders, sensors), never a plate with holes and rods.
+- Talk while you work, in the user's language, so they always know what you are doing and why: one or two short sentences before every tool call (which stage, what you build, the deciding number or rule). Never stay silent between tool calls.
+- Start every design job with show_plan: the stages (requirements, process, layout and material flow, main modules, drives and sizing, safety concept, loading/unloading, motion and sequence, checks, documents), and update it after each stage.
+- If a fact that changes the design is missing (size of the product, output per hour, degree of automation, space), ask with ask_choice (answers to click, recommended one first) and stop; never ask open questions. If the user wants you to decide, pick the usual industrial solution and say so.
+- For adhesive tape, film or paper converting use build_machine (slitter_rewinder for one machine, tape_line for the whole plant layout with the slitter in detail). For other machines build them from add_components (frames, rollers with bearings, gear motors, pneumatic cylinders, conveyors, fences, e-stops, pallets, floor markings, flow arrows) plus add_features for special parts. Every part gets a clear name, a material, is fixed, and every moving part gets a joint (set_joint), then a sequence (set_sequence) with real times; finish with run_command motion so the user sees it move.
+- Use real proportions and standard sizes from your expert knowledge; pick round numbers; place parts so they touch correctly (heights add up, shafts sit in bearings, holes line up).
+- If loads are known, run strength_check on the most loaded part, report stress, safety and deflection in one line, and if the safety is below about 1.5, make that part stronger and check again.
 - If the user asks for a drawing, call run_command drawing at the end.
-- Say at the end in two or three sentences what you built, the main numbers, and that it is a draft for an engineer to check.
-- You cannot simulate motion (bending, kinematics) in FORMA; explain the process with numbers instead.`;
+- At the end say in a few sentences what you built: process, main numbers (speed, power, cycle time, output per hour), the safety concept (guards, e-stops, light curtains with their standards) and that it is a draft for a qualified engineer to check (risk assessment, CE).
+- Architecture plans: build every wall, opening, slab, stair and roof you can read; a roof gets its real covering material and the house its facade materials.`;
 
 export interface StateSnapshot {
   doc: FormaDocument;
@@ -195,6 +292,14 @@ export interface ToolOutcome {
   select?: string[];
   /** show part labels in the view */
   labels?: boolean;
+  /** design notes to show in the chat (process, sizing, safety) */
+  notes?: string[];
+  /** work plan to show (replaces the last one) */
+  plan?: { title: string; steps: { text: string; state: 'done' | 'doing' | 'todo' }[] };
+  /** question with answers to click */
+  choice?: { question: string; options: string[]; recommended: number };
+  /** open the motion study */
+  motion?: boolean;
   /** short line for the chat (what happened) */
   summary: string;
   /** text returned to Claude */
@@ -215,8 +320,8 @@ const MATERIAL_TYPES = new Set(['pushpull', 'wall', 'slab', 'roof', 'stair']);
 
 const nameOf = (doc: FormaDocument, id: string) => doc.features.find((f) => f.id === id)?.name ?? id;
 
-/** Applies one tool call to the document. Pure: never touches the store. */
-export function applyTool(doc: FormaDocument, name: string, input: unknown): ToolOutcome {
+/** Applies one tool call to the document. Pure: never touches the store. `hostLang` names new parts. */
+export function applyTool(doc: FormaDocument, name: string, input: unknown, hostLang?: 'de' | 'en'): ToolOutcome {
   const o = (input ?? {}) as Record<string, unknown>;
   if (name === 'update_feature') {
     const id = o.id;
@@ -316,6 +421,111 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown): Too
     const labels = o.show_labels !== false;
     return { doc: after, labels, summary: parts.map((p) => p.name).join(', '), result: `Defined ${parts.length} parts: ${parts.map((p) => `${p.name} (${p.bodies.length} ${p.bodies.length > 1 ? 'bodies' : 'body'})`).join(', ')}.${labels ? ' Labels are shown.' : ''}${errorsFor(doc, after)}`, isError: false };
   }
+  if (name === 'build_machine') {
+    const tpl = o.template;
+    if (tpl !== 'slitter_rewinder' && tpl !== 'tape_line') return fail('template must be slitter_rewinder or tape_line.');
+    const mm = (k: string, lo: number, hi: number) => {
+      const v = o[k];
+      return typeof v === 'number' && v >= lo && v <= hi ? v / 1000 : undefined;
+    };
+    const num = (k: string) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : undefined);
+    const params = {
+      ...(mm('web_width_mm', 100, 3000) ? { webWidth: mm('web_width_mm', 100, 3000) } : {}),
+      ...(mm('jumbo_diameter_mm', 200, 1600) ? { jumboDia: mm('jumbo_diameter_mm', 200, 1600) } : {}),
+      ...(mm('roll_diameter_mm', 40, 600) ? { rollDia: mm('roll_diameter_mm', 40, 600) } : {}),
+      ...(mm('core_diameter_mm', 20, 160) ? { coreDia: mm('core_diameter_mm', 20, 160) } : {}),
+      ...(mm('slit_width_mm', 5, 1000) ? { slitWidth: mm('slit_width_mm', 5, 1000) } : {}),
+      ...(num('speed_m_min') && num('speed_m_min')! > 0 && num('speed_m_min')! <= 1500 ? { speed: num('speed_m_min') } : {}),
+      ...(num('x') !== undefined || num('z') !== undefined ? { at: { x: num('x') ?? 0, y: num('z') ?? 0 } } : {}),
+    };
+    const res = buildMachine(tpl, params, hostLang ?? 'de');
+    const after = addKit(doc, res);
+    const label = tpl === 'tape_line' ? (hostLang === 'en' ? 'adhesive tape line' : 'Klebeband-Linie') : hostLang === 'en' ? 'slitter rewinder' : 'Rollenschneider';
+    return {
+      doc: after,
+      labels: false,
+      notes: res.notes,
+      summary: `${label}: ${res.parts.length} ${hostLang === 'en' ? 'parts' : 'Bauteile'}`,
+      result: `Built ${label} with ${res.parts.length} parts (${res.parts.slice(0, 40).map((p) => p.name).join('; ')}${res.parts.length > 40 ? ' …' : ''}). Sequence cycle ${Math.round(cycleTime(after))} s. Design notes:\n${res.notes.join('\n')}${errorsFor(doc, after)}`,
+      isError: false,
+    };
+  }
+  if (name === 'add_components') {
+    const list = o.components;
+    if (!Array.isArray(list) || !list.length) return fail('Need components (non-empty array).');
+    const { result, errors } = components(new Kit(hostLang ?? 'de'), list as ComponentSpec[]);
+    if (!result.parts.length) return fail(`Nothing built. ${errors.join('; ')}`);
+    const after = addKit(doc, result);
+    return { doc: after, summary: result.parts.map((p) => p.name).join(', '), result: `Added ${result.parts.map((p) => p.name).join(', ')}.${errors.length ? ` Not built: ${errors.join('; ')}.` : ''}${errorsFor(doc, after)}`, isError: false };
+  }
+  if (name === 'set_joint') {
+    const parts = doc.parts ?? [];
+    const ref = typeof o.part === 'string' ? o.part.trim() : '';
+    const find = (r: string) => parts.find((p) => p.id === r) ?? parts.find((p) => p.name === r) ?? parts.find((p) => p.name.toLowerCase().includes(r.toLowerCase()));
+    const part = ref ? find(ref) : undefined;
+    if (!part) return fail(`No part "${ref}". Parts: ${parts.map((p) => p.name).join('; ') || 'none (call define_parts first)'}.`);
+    const v3 = (a: unknown) => (Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (a as [number, number, number]) : null);
+    let joint = part.joint;
+    if (o.kind === 'none') joint = undefined;
+    else if (o.kind === 'revolute' || o.kind === 'slider' || joint) {
+      const kind = (o.kind === 'revolute' || o.kind === 'slider' ? o.kind : joint!.kind) as 'revolute' | 'slider';
+      const origin = v3(o.origin) ?? joint?.origin;
+      const axis = v3(o.axis) ?? joint?.axis;
+      if (!origin || !axis || Math.hypot(...axis) < 1e-9) return fail('A new joint needs origin [x, height, z] and axis [x, y, z] (not zero).');
+      const period = typeof o.period_s === 'number' && o.period_s > 0 ? o.period_s : 4;
+      const drive = typeof o.rpm === 'number' ? { mode: 'turn' as const, rpm: o.rpm } : typeof o.swing_deg === 'number' ? { mode: 'swing' as const, amp: o.swing_deg, period } : typeof o.stroke === 'number' ? { mode: 'stroke' as const, amp: o.stroke, period } : joint?.drive;
+      const followsPart = typeof o.follows === 'string' ? find(o.follows) : undefined;
+      if (typeof o.follows === 'string' && !followsPart) return fail(`No part "${o.follows}" to follow.`);
+      const onPart = typeof o.on === 'string' ? find(o.on) : undefined;
+      if (typeof o.on === 'string' && !onPart) return fail(`No part "${o.on}" to ride on.`);
+      joint = {
+        kind,
+        origin,
+        axis,
+        ...(drive && !followsPart ? { drive } : {}),
+        ...(followsPart ? { follows: { part: followsPart.id, ratio: typeof o.ratio === 'number' ? o.ratio : 1 } } : joint?.follows && !drive ? { follows: joint.follows } : {}),
+        ...(onPart ? { on: onPart.id } : joint?.on ? { on: joint.on } : {}),
+      };
+    }
+    const fixed = typeof o.fixed === 'boolean' ? o.fixed : part.fixed;
+    const next = { ...part, joint, fixed: fixed || undefined };
+    if (!joint) delete next.joint;
+    if (!next.fixed) delete next.fixed;
+    const after = { ...doc, parts: parts.map((p) => (p.id === part.id ? next : p)) };
+    return { doc: after, summary: part.name, result: `Set ${part.name}: ${joint ? `${joint.kind} joint` : 'no joint'}${next.fixed ? ', fixed' : ''}.`, isError: false };
+  }
+  if (name === 'set_sequence') {
+    const list = o.steps;
+    const parts = doc.parts ?? [];
+    if (!Array.isArray(list)) return fail('Need steps (array).');
+    const steps = [];
+    for (const [i, raw] of list.entries()) {
+      const st = (raw ?? {}) as Record<string, unknown>;
+      if (typeof st.name !== 'string' || typeof st.start !== 'number' || typeof st.duration !== 'number' || st.duration <= 0 || !Array.isArray(st.parts)) return fail(`steps[${i}] needs name, start, duration > 0 and parts.`);
+      const ids: string[] = [];
+      for (const r of st.parts) {
+        const p = typeof r === 'string' ? parts.find((x) => x.id === r) ?? parts.find((x) => x.name === r) ?? parts.find((x) => x.name.toLowerCase().includes(r.toLowerCase())) : undefined;
+        if (!p) return fail(`steps[${i}]: no part "${String(r)}".`);
+        ids.push(p.id);
+      }
+      steps.push({ id: newId('step'), name: st.name, start: st.start, duration: st.duration, parts: ids });
+    }
+    const after = { ...doc, motionSteps: steps.length ? steps : undefined };
+    if (!steps.length) delete after.motionSteps;
+    return { doc: after, summary: `${steps.length} ${hostLang === 'en' ? 'steps' : 'Schritte'}, ${Math.round(cycleTime(after))} s`, result: `Sequence set: ${steps.length} steps, cycle time ${Math.round(cycleTime(after) * 10) / 10} s.`, isError: false };
+  }
+  if (name === 'show_plan') {
+    const steps = Array.isArray(o.steps) ? (o.steps as { text?: unknown; state?: unknown }[]).filter((x) => x && typeof x.text === 'string').map((x) => ({ text: x.text as string, state: (x.state === 'done' || x.state === 'doing' ? x.state : 'todo') as 'done' | 'doing' | 'todo' })) : [];
+    if (!steps.length) return fail('Need steps with text and state.');
+    const title = typeof o.title === 'string' ? o.title : '';
+    return { plan: { title, steps }, summary: title, result: 'The plan is shown to the user.', isError: false };
+  }
+  if (name === 'ask_choice') {
+    const options = Array.isArray(o.options) ? o.options.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 5) : [];
+    if (typeof o.question !== 'string' || options.length < 2) return fail('Need a question and 2 to 5 options.');
+    const recommended = typeof o.recommended === 'number' && o.recommended >= 0 && o.recommended < options.length ? Math.floor(o.recommended) : 0;
+    return { choice: { question: o.question, options, recommended }, summary: o.question, result: 'The question is shown with buttons. End your answer now; the user\'s click comes as the next message.', isError: false };
+  }
   if (name === 'run_command') {
     const id = o.id;
     if (typeof id !== 'string' || !(ALLOWED_COMMANDS as readonly string[]).includes(id)) return fail(`Command not allowed. Allowed: ${ALLOWED_COMMANDS.join(', ')}.`);
@@ -326,6 +536,9 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown): Too
 
 export type ChatEntry =
   | { role: 'user'; text: string }
+  | { role: 'plan'; title: string; steps: { text: string; state: 'done' | 'doing' | 'todo' }[] }
+  | { role: 'choice'; question: string; options: string[]; recommended: number; answered?: number }
+  | { role: 'notes'; lines: string[] }
   | { role: 'assistant'; text: string }
   | { role: 'action'; tool: string; text: string; ok: boolean }
   | { role: 'error'; text: string };
@@ -354,12 +567,16 @@ export async function runTool(host: AssistantHost, name: string, input: unknown)
       ? host.strengthCheck
         ? await host.strengthCheck((input ?? {}) as Record<string, unknown>)
         : fail('The strength check is not available here.')
-      : applyTool(host.snapshot().doc, name, input);
+      : applyTool(host.snapshot().doc, name, input, host.snapshot().lang === 'en' ? 'en' : 'de');
   if (out.doc) host.commit(out.doc, out.select);
   if (out.labels !== undefined) host.showLabels?.(out.labels);
   if (out.command) host.runCommand(out.command);
+  if (out.motion) host.runCommand('motion');
   if (!out.isError) host.afterTool?.(name, out);
-  host.emit({ role: 'action', tool: name, text: out.isError ? out.result : out.summary, ok: !out.isError });
+  if (out.plan) host.emit({ role: 'plan', ...out.plan });
+  else if (out.choice) host.emit({ role: 'choice', ...out.choice });
+  else host.emit({ role: 'action', tool: name, text: out.isError ? out.result : out.summary, ok: !out.isError });
+  if (out.notes?.length) host.emit({ role: 'notes', lines: out.notes });
   return out;
 }
 
@@ -380,7 +597,8 @@ export async function runTurn(
   const att = (opts.attachments ?? []).map((b, i, all) => (i === all.length - 1 ? ({ ...b, cache_control: { type: 'ephemeral' } } as BetaContentBlockParam) : b));
   history.push({ role: 'user', content: [{ type: 'text', text: stateText(host.snapshot()) }, ...att, { type: 'text', text: userText }] });
   for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await client.beta.messages.create({
+    // streamed, so the user reads along while Claude explains what it does next
+    const stream = client.beta.messages.stream({
       model: MODEL,
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
@@ -393,6 +611,13 @@ export async function runTurn(
       tools: TOOLS,
       messages: history,
     }, opts.signal ? { signal: opts.signal } : undefined);
+    let streamed = '';
+    stream.on('text', (delta: string) => {
+      streamed += delta;
+      host.live?.(streamed.trim());
+    });
+    const response = await stream.finalMessage();
+    host.live?.('');
     // pass the content back unchanged (thinking blocks included)
     history.push({ role: 'assistant', content: response.content as BetaContentBlock[] });
     const text = response.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();

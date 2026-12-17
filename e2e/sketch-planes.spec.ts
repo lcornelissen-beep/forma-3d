@@ -16,14 +16,18 @@ const P = (page: Page, x: number, y: number, z: number) => page.evaluate(([x, y,
 const features = (page: Page) => page.evaluate(() => (window as any).__forma.features() as any[]);
 const canvas = (page: Page) => page.getByTestId('viewport-canvas');
 
-test('an empty model shows the main planes; a click on one starts a sketch on it', async ({ page }) => {
+test('an empty model shows the main planes; a click on one offers a sketch on it', async ({ page }) => {
   await open(page, []);
   await expect(canvas(page)).toHaveAttribute('data-ref-planes', '');
   let q = await P(page, 0.03, 0.06, 0);
   await page.mouse.move(q.x, q.y);
   await expect(canvas(page)).toHaveAttribute('data-ref-hover', 'front');
   await page.screenshot({ path: 'test-results/sketch-planes-0.png' });
+  // a click only offers the plane (no accidental sketch); the first choice starts the sketch on it
   await page.mouse.click(q.x, q.y);
+  const offer = page.getByTestId('context-menu').getByRole('menuitem').first();
+  await expect(offer).toHaveText('Skizze auf Ebene Vorne');
+  await offer.click();
   await expect(page.getByTestId('sketch-on')).toHaveText('Vorne');
   await expect(page.getByTestId('tool-rect')).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(900);

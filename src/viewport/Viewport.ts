@@ -1,4 +1,7 @@
 import { buildHoleDecor } from './holeDecor';
+import { motionMatrix } from '../core/motion';
+import { motionClock } from '../app/motionClock';
+import type { Part } from '../core/model';
 import { saveFile } from '../app/files';
 import { labelTargets, PartLabels } from './partLabels';
 import * as THREE from 'three';
@@ -69,7 +72,6 @@ import {
   subscribe,
   trimSketchAt,
   workPlaneFace,
-  runContextItem,
   t as translateUi,
 } from '../core/store';
 import type { MessageKey } from '../i18n';
@@ -536,7 +538,7 @@ export class Viewport {
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
-    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.analysis !== this.last.analysis || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem || s.camOpen !== this.last.camOpen) {
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.analysis !== this.last.analysis || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem || s.camOpen !== this.last.camOpen || s.motion.open !== this.last.motion?.open || s.foil !== this.last.foil) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -1169,7 +1171,9 @@ export class Viewport {
     const bedY = res.solids.length ? Math.min(...res.solids.map((x) => x.y0)) : 0;
     // large assemblies: copies of a part body are drawn as one instanced mesh (see drawInstanced)
     const copied = new Set(res.solids.flatMap((x) => (x.copyOf ? [x.copyOf] : [])));
-    const batchable = copied.size > 0 && !s.zebra && !s.analysis && !s.section && !s.femOpen && !exploded.size;
+    const batchable = copied.size > 0 && !s.zebra && !s.analysis && !s.section && !s.femOpen && !exploded.size && !s.motion.open;
+    this.moving = [];
+    const movingByPart = new Map<string, { part: Part; items: { o: THREE.Object3D; base: THREE.Matrix4 }[] }>();
     const batches = new Map<string, THREE.Mesh[]>();
     for (const solid of res.solids) {
       if (layers.hidden.has(solid.profileId)) continue;
@@ -1210,7 +1214,20 @@ export class Viewport {
           }
       }
       this.model.add(...objs);
+      if (s.motion.open) {
+        const part = partOfInstance(doc, solid.id)?.part;
+        if (part?.joint) {
+          const entry = movingByPart.get(part.id) ?? { part, items: [] };
+          for (const o of objs) {
+            o.updateMatrix();
+            entry.items.push({ o, base: o.matrix.clone() });
+          }
+          movingByPart.set(part.id, entry);
+        }
+      }
     }
+    this.moving = [...movingByPart.values()];
+    if (s.foil) this.drawFoil(doc);
     for (const list of batches.values()) if (list.length >= INSTANCE_MIN) this.drawInstanced(list);
 
     if (s.camOpen && s.doc.cam?.length) this.model.add(...this.camLines(s));
@@ -2129,7 +2146,8 @@ export class Viewport {
         const h = this.raycaster.intersectObjects(this.model.children, false).find((x) => x.object.userData.kind === 'solid');
         const ud = h?.object.userData as { id: string; instance?: string } | undefined;
         const info = ud ? partOfInstance(s.doc, ud.instance ?? ud.id) : null;
-        if (h && ud && info && s.selection.includes(ud.id)) {
+        // fixed parts and parts on a joint never move by dragging (only mates and the motion study move them)
+        if (h && ud && info && s.selection.includes(ud.id) && !info.part.fixed && !info.part.joint) {
           this.partPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), h.point);
           this.partGrab.copy(h.point);
           this.controls.enabled = false;
@@ -2359,7 +2377,8 @@ export class Viewport {
     const hit = this.pick();
     if (!hit && this.refPlanes.visible) {
       const p = this.pickRefPlane();
-      if (p) return runContextItem(`sketch.${p}`);
+      // like SolidWorks: a click picks the plane and offers "Sketch"; nothing starts by accident
+      if (p) return openContextMenu(e.clientX, e.clientY, p as 'top' | 'front' | 'right');
     }
     // remember where the body was clicked: "Sketch" then goes on that face
     setState({ lastFace: hit?.kind === 'solid' ? { body: hit.id, point: hit.point.toArray() as [number, number, number], normal: hit.normal.clone().normalize().toArray() as [number, number, number] } : null });
@@ -2714,6 +2733,82 @@ export class Viewport {
   }
 
   private femAnim: { mesh: THREE.Mesh; base: Float32Array; disp: Float32Array; k: number } | null = null;
+  /** parts with a joint and their objects as built (motion study) */
+  private moving: { part: Part; items: { o: THREE.Object3D; base: THREE.Matrix4 }[] }[] = [];
+  private motionLast = 0;
+
+  /**
+   * Roof membrane (Roiguard): every upward face of the roofs gets a turquoise layer 1 cm above it, so it is
+   * plain which surface the membrane covers (gable infills and soffits stay free).
+   */
+  private drawFoil(doc: FormaDocument) {
+    const roofs = new Set(doc.features.filter((f) => f.type === 'roof').map((f) => f.id));
+    if (!roofs.size) return;
+    const pos: number[] = [];
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    const meshes: THREE.Mesh[] = [];
+    this.model.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.userData.kind !== 'solid') return;
+      const id = String(o.userData.id ?? '');
+      if (id.includes(':fill') || !roofs.has(id.split(':')[0])) return;
+      meshes.push(o);
+    });
+    for (const o of meshes) {
+      o.updateMatrixWorld();
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      const p = g.getAttribute('position');
+      // the slab's upper side: of the faces looking up and those looking down (winding decides), the higher set
+      const up: number[][] = [];
+      const down: number[][] = [];
+      for (let i = 0; i + 2 < p.count; i += 3) {
+        a.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        b.fromBufferAttribute(p, i + 1).applyMatrix4(o.matrixWorld);
+        c.fromBufferAttribute(p, i + 2).applyMatrix4(o.matrixWorld);
+        n.subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
+        const tri = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z];
+        if (n.y > 0.35) up.push(tri);
+        else if (n.y < -0.35) down.push(tri);
+      }
+      const meanY = (l: number[][]) => (l.length ? l.reduce((sum, q) => sum + q[1] + q[4] + q[7], 0) / (3 * l.length) : -Infinity);
+      const top = meanY(up) >= meanY(down) ? up : down;
+      for (const q of top) for (let v = 0; v < 9; v += 3) pos.push(q[v], q[v + 1] + 0.015, q[v + 2]);
+    }
+    if (!pos.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x19c3c3, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.raycast = () => {};
+    mesh.userData = { kind: 'foil' };
+    this.model.add(mesh);
+  }
+
+  /** Motion study: moves the parts with joints to the pose at the current time. */
+  private stepMotion() {
+    const now = performance.now();
+    const dt = this.motionLast ? Math.min(0.1, (now - this.motionLast) / 1000) : 0;
+    this.motionLast = now;
+    const st = getState();
+    if (!st.motion.open || !this.moving.length) {
+      if (!st.motion.open) motionClock.t = 0;
+      return;
+    }
+    if (motionClock.reset) {
+      motionClock.t = 0;
+      motionClock.reset = false;
+    }
+    if (st.motion.playing) motionClock.t += dt * st.motion.speed;
+    const m = new THREE.Matrix4();
+    for (const { part, items } of this.moving) {
+      m.fromArray(motionMatrix(st.doc, part, motionClock.t, { sequence: st.motion.sequence, maxRpm: 30 }));
+      for (const { o, base } of items) {
+        const w = m.clone().multiply(base);
+        w.decompose(o.position, o.quaternion, o.scale);
+      }
+    }
+  }
 
   private loop = () => {
     if (this.disposed) return;
@@ -2729,6 +2824,7 @@ export class Viewport {
         attr.needsUpdate = true;
       }
     }
+    this.stepMotion();
     if (this.anim) {
       const k = Math.min(1, (performance.now() - this.anim.start) / 350);
       const e = 1 - Math.pow(1 - k, 3);

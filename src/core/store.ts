@@ -141,7 +141,8 @@ export interface AppState {
   /** line tool: next segment straight or tangent arc (Tab toggles) */
   segmentMode: SegmentMode;
   navPreset: NavPreset;
-  contextMenu: { x: number; y: number } | null;
+  /** round menu; `plane`: a main plane was clicked (offers a sketch on it) */
+  contextMenu: { x: number; y: number; plane?: 'top' | 'front' | 'right' } | null;
   /** errors reported by the CAD kernel for the committed model (feature id → code) */
   kernelErrors: Record<string, string>;
   /** layer new sketches are drawn on */
@@ -221,6 +222,14 @@ export interface AppState {
   mate: { partId: string; a: { body: string; point: [number, number, number]; normal: [number, number, number] } | null } | null;
   /** AI assistant side panel */
   assistantOpen: boolean;
+  /** drawing tools stay active after a shape (off: back to Select after every shape, like a click-to-act CAD) */
+  stickyTool: boolean;
+  /** motion study: panel, playing, speed factor, run the sequence (steps one after another) */
+  motion: { open: boolean; playing: boolean; speed: number; sequence: boolean };
+  /** machine templates dialog */
+  machineOpen: boolean;
+  /** roof membrane (Roiguard) shown on the roof faces */
+  foil: boolean;
   /** strength check (FEM) panel and the state of its run */
   femOpen: boolean;
   /** milling panel (2,5D CAM): operations on plan sketches, toolpaths shown in the view */
@@ -273,7 +282,28 @@ function initialPrefs() {
   const tutorialDone = ls?.getItem('forma.tutorialDone') === '1';
   const nav = (ls?.getItem('forma.nav') as NavPreset | null) ?? 'forma';
   const workspace = (ls?.getItem('forma.workspace') as Workspace | null) === 'arch' ? 'arch' : 'model';
-  return { theme, lang, unit, tutorialDone, nav, workspace };
+  const stickyTool = ls?.getItem('forma.stickyTool') === '1';
+  return { theme, lang, unit, tutorialDone, nav, workspace, stickyTool };
+}
+
+/** Opens the motion study and plays it (needs parts with joints). */
+export function openMotion() {
+  const moving = (state.doc.parts ?? []).some((p) => p.joint);
+  if (!moving) {
+    toast(t('toast.motion.none'));
+    setState({ motion: { ...state.motion, open: true, playing: false } });
+    return;
+  }
+  setState({ motion: { ...state.motion, open: true, playing: true }, femOpen: false, camOpen: false });
+}
+
+export function setStickyTool(on: boolean) {
+  try {
+    localStorage.setItem('forma.stickyTool', on ? '1' : '0');
+  } catch {
+    /* ignore */
+  }
+  setState({ stickyTool: on });
 }
 
 export function createInitialState(): AppState {
@@ -340,6 +370,10 @@ export function createInitialState(): AppState {
     collisions: null,
     stdParts: false,
     assistantOpen: false,
+    stickyTool: p.stickyTool,
+    motion: { open: false, playing: false, speed: 1, sequence: true },
+    machineOpen: false,
+    foil: false,
     femOpen: false,
     printOpen: false,
     camOpen: false,
@@ -695,8 +729,10 @@ export function finishDraft(typed?: string): boolean {
   }
   if (added?.type === 'wall' && added.closed && (state.roomMode || state.roomAuto)) result.features.push(...roomSlabs(state.doc, added));
   const handle = draft.kind === 'grip' || draft.kind === 'cage' || draft.kind === 'partMove';
-  const keepTool: Tool = draft.kind === 'polyline' ? 'line' : handle ? 'select' : (draft.kind as Tool);
-  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null, ...(handle ? { hint: null } : {}) });
+  // like SolidWorks' click-to-act: after a shape the app is back on Select, so a stray click draws nothing
+  // (the line tool keeps going while a line is open; "keep tool" in the settings restores the old way)
+  const keepTool: Tool = handle ? 'select' : state.stickyTool ? (draft.kind === 'polyline' ? 'line' : (draft.kind as Tool)) : 'select';
+  commit(result, { draft: null, snap: null, tool: keepTool, selection: added ? [added.id] : state.selection, quick: null, ...(handle ? { hint: null } : {}), ...(keepTool === 'select' && !handle ? { roomMode: false, wallMode: false, splineMode: false, hint: null } : {}) });
   // a new closed shape: ask right away how high it should become
   if (added && isSketch(added) && (added.type !== 'polyline' || (added.closed && !added.smooth && !added.construction)) && (draft.kind === 'rect' || draft.kind === 'circle' || draft.kind === 'polyline' || draft.kind === 'offset'))
     openQuick({ kind: 'extrude', sketchId: added.id });
@@ -770,12 +806,31 @@ export function startCage(featureId: string, vertex: number) {
 }
 
 /** Start dragging an assembly part (or one of its copies) with the mouse (select tool). */
-export function startPartMove(partId: string, copy: number) {
+export function startPartMove(partId: string, copy: number): boolean {
   const part = (state.doc.parts ?? []).find((p) => p.id === partId);
-  if (!part) return;
+  if (!part) return false;
+  if (part.fixed || part.joint) {
+    toast(t('toast.partFixed', { name: part.name }));
+    return false;
+  }
   const start = copy < 0 ? (part.move ?? [0, 0, 0]) : part.copies?.[copy]?.move;
-  if (!start) return;
+  if (!start) return false;
   setState({ draft: { kind: 'partMove', partId, copy, start: [...start], delta: [0, 0, 0] }, hint: 'hint.partMove' });
+  return true;
+}
+
+/** Fixes or frees the parts of the selected bodies ("Fixieren" / "Lösen" in SolidWorks). */
+export function toggleFixed(): boolean {
+  const ids = new Set(state.selection.map((id) => partOfInstance(state.doc, id)?.part.id).filter((x): x is string => !!x));
+  if (!ids.size) {
+    toast(t('toast.pickPart'));
+    return false;
+  }
+  const parts = state.doc.parts ?? [];
+  const fix = parts.some((p) => ids.has(p.id) && !p.fixed);
+  commit({ ...state.doc, parts: parts.map((p) => (ids.has(p.id) ? { ...p, fixed: fix || undefined } : p)) });
+  toast(t(fix ? 'toast.fixed' : 'toast.freed'));
+  return true;
 }
 
 export function movePart(delta: [number, number, number]) {
@@ -821,8 +876,8 @@ export function runContextItem(id: string) {
   commandRunner(id);
 }
 
-export function openContextMenu(x: number, y: number) {
-  setState({ contextMenu: { x, y } });
+export function openContextMenu(x: number, y: number, plane?: 'top' | 'front' | 'right') {
+  setState({ contextMenu: plane ? { x, y, plane } : { x, y } });
 }
 
 /** Escape: keep what was drawn with the line tool, cancel everything else. */
@@ -1490,14 +1545,39 @@ export function roomSlabs(doc: FormaDocument, wall: Extract<Feature, { type: 'wa
   return out;
 }
 
-/** Walls generated from an imported floor plan: one undo step, architecture area. */
-export function addPlanWalls(walls: Feature[]) {
-  if (!walls.length) return;
+export const PLAN_LAYER = 'plan';
+
+/** Pitched roof over the largest closed wall, ridge along its longer side; null without a closed wall. */
+export function planRoof(walls: Feature[]): Feature | null {
+  const closed = walls.filter((w): w is Extract<Feature, { type: 'wall' }> => w.type === 'wall' && w.closed && w.points.length >= 3);
+  if (!closed.length) return null;
+  const area = (w: (typeof closed)[number]) => Math.abs(w.points.reduce((a, p, i) => { const q = w.points[(i + 1) % w.points.length]; return a + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  const main = closed.reduce((a, b) => (area(b) > area(a) ? b : a));
+  const xs = main.points.map((p) => p.x);
+  const ys = main.points.map((p) => p.y);
+  const ridge = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys) ? 'x' : 'y';
+  return { id: newId('roof'), type: 'roof', name: `${t('feature.roof')} 1`, target: main.id, kind: 'gable', pitch: 35, overhang: 0.5, thickness: 0.3, ridge, material: 'roofTiles' };
+}
+
+/**
+ * Walls generated from an imported floor plan: one undo step, architecture area. Optionally every line
+ * of the plan traced on the locked layer "Plan" (nothing gets lost, nothing moves by accident) and a
+ * pitched roof with the Roiguard membrane shown on it. Walls get a plaster facade.
+ */
+export function addPlanWalls(walls: Feature[], opts: { trace?: Feature[]; roof?: boolean } = {}) {
+  if (!walls.length && !opts.trace?.length) return;
   setWorkspace('arch');
+  const dressed = walls.map((w) => (w.type === 'wall' && !w.material ? { ...w, material: 'plaster' } : w));
   // closed outlines are rooms: floor slab and ceiling like a closed wall loop drawn by hand
-  const slabs = state.roomAuto ? walls.flatMap((w) => (w.type === 'wall' && w.closed ? roomSlabs(state.doc, w) : [])) : [];
-  commit({ ...state.doc, features: [...state.doc.features, ...walls, ...slabs] }, { selection: walls.map((w) => w.id), tool: 'select', draft: null, pdfPlan: null });
-  toast(t('pdf.done', { n: walls.length }));
+  const slabs = state.roomAuto ? dressed.flatMap((w) => (w.type === 'wall' && w.closed ? roomSlabs(state.doc, w) : [])) : [];
+  const roof = opts.roof ? planRoof(dressed) : null;
+  const trace = opts.trace ?? [];
+  const layers = trace.length && !layersOf(state.doc).some((l) => l.id === PLAN_LAYER) ? [...(state.doc.layers ?? []), { id: PLAN_LAYER, name: t('pdf.layer'), visible: true, locked: true }] : state.doc.layers;
+  commit(
+    { ...state.doc, ...(layers ? { layers } : {}), features: [...state.doc.features, ...trace, ...dressed, ...slabs, ...(roof ? [roof] : [])] },
+    { selection: dressed.map((w) => w.id), tool: 'select', draft: null, pdfPlan: null, ...(roof ? { foil: true } : {}) },
+  );
+  toast(t(roof ? 'pdf.doneRoof' : 'pdf.done', { n: dressed.length, lines: trace.length }));
 }
 
 /** Building elements rebuilt from an IFC file: one undo step, architecture area; storeys when the drawing is empty. */

@@ -13,9 +13,18 @@ function house(): FormaDocument {
   return doc;
 }
 
+/** The app streams answers: wraps a fake `create` into the stream interface (text events are not needed here). */
+function streamOf<B>(create: (body: B) => Promise<unknown> | unknown) {
+  return (body: B) => {
+    const reply = Promise.resolve(create(body));
+    const s = { on: () => s, finalMessage: () => reply };
+    return s;
+  };
+}
+
 describe('assistant tools', () => {
   it('describes every tool with an object schema', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'run_command']);
+    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'build_machine', 'add_components', 'set_joint', 'set_sequence', 'show_plan', 'ask_choice', 'run_command']);
     for (const t of TOOLS) expect(t.input_schema.type).toBe('object');
   });
 
@@ -151,13 +160,13 @@ describe('assistant turn', () => {
     const client = {
       beta: {
         messages: {
-          create: async (body: { messages: BetaMessageParam[]; model: string; fallbacks: unknown; output_config: unknown }) => {
+          stream: streamOf(async (body: { messages: BetaMessageParam[]; model: string; fallbacks: unknown; output_config: unknown }) => {
             expect(body.model).toBe('claude-opus-5-5');
             expect(body.fallbacks).toBe('default');
             expect(body.output_config).toEqual({ effort: 'medium' });
             calls.push({ messages: structuredClone(body.messages) });
             return replies.shift();
-          },
+          }),
         },
       },
     } as unknown as Anthropic;
@@ -189,10 +198,10 @@ describe('assistant turn', () => {
     const client = {
       beta: {
         messages: {
-          create: async (body: { system: typeof system }) => {
+          stream: streamOf(async (body: { system: typeof system }) => {
             system = body.system;
             return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] };
-          },
+          }),
         },
       },
     } as unknown as Anthropic;
@@ -205,7 +214,7 @@ describe('assistant turn', () => {
     expect(system).toHaveLength(2);
     expect(system[0].cache_control).toBeUndefined();
     expect(system[1].cache_control).toEqual({ type: 'ephemeral' });
-    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode'])
+    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode', 'EN ISO 12100', 'EN ISO 13857', '2023/1230', 'Slitter rewinder', 'L10'])
       expect(system.map((b) => b.text).join('\n')).toContain(term);
   });
 
@@ -216,7 +225,7 @@ describe('assistant turn', () => {
       { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Sicherheit 4,2.' }] },
     ];
     const sent: BetaMessageParam[][] = [];
-    const client = { beta: { messages: { create: async (b: { messages: BetaMessageParam[] }) => (sent.push(structuredClone(b.messages)), replies.shift()) } } } as unknown as Anthropic;
+    const client = { beta: { messages: { stream: streamOf(async (b: { messages: BetaMessageParam[] }) => (sent.push(structuredClone(b.messages)), replies.shift())) } } } as unknown as Anthropic;
     const asked: Record<string, unknown>[] = [];
     const after: string[] = [];
     const out: ChatEntry[] = [];
@@ -238,7 +247,7 @@ describe('assistant turn', () => {
   });
 
   it('reports a refusal', async () => {
-    const client = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } } as unknown as Anthropic;
+    const client = { beta: { messages: { stream: streamOf(async () => ({ stop_reason: 'refusal', content: [] })) } } } as unknown as Anthropic;
     const out: ChatEntry[] = [];
     await runTurn(client, [], 'x', {
       snapshot: () => ({ doc: house(), selection: [], workspace: 'model', displayUnit: 'mm', lang: 'de', kernelErrors: {} }),
@@ -247,5 +256,34 @@ describe('assistant turn', () => {
       emit: (e) => out.push(e),
     });
     expect(out).toEqual([{ role: 'error', text: 'refusal' }]);
+  });
+});
+
+describe('machine designer tools', () => {
+  it('builds a machine with notes, then sets a joint and a sequence', () => {
+    const empty = { ...house(), features: [] };
+    const out = applyTool(empty, 'build_machine', { template: 'slitter_rewinder', slit_width_mm: 25, speed_m_min: 300 }, 'de');
+    expect(out.isError).toBe(false);
+    expect(out.notes!.join(' ')).toMatch(/Bahnen à 25 mm/);
+    expect(out.result).toMatch(/Sequence cycle/);
+    const doc = out.doc!;
+    expect(doc.parts!.every((p) => p.fixed)).toBe(true);
+    const j = applyTool(doc, 'set_joint', { part: 'Schaltschrank', kind: 'slider', origin: [0, 0, 0], axis: [1, 0, 0], stroke: 0.2, period_s: 2, fixed: false }, 'de');
+    expect(j.isError).toBe(false);
+    const cab = j.doc!.parts!.find((p) => p.name.startsWith('Schaltschrank'))!;
+    expect(cab.joint).toMatchObject({ kind: 'slider', drive: { mode: 'stroke', amp: 0.2, period: 2 } });
+    expect(cab.fixed).toBeUndefined();
+    const seq = applyTool(j.doc!, 'set_sequence', { steps: [{ name: 'Tür auf', start: 0, duration: 3, parts: ['Schaltschrank'] }] }, 'de');
+    expect(seq.isError).toBe(false);
+    expect(seq.doc!.motionSteps).toHaveLength(1);
+    expect(applyTool(j.doc!, 'set_sequence', { steps: [{ name: 'x', start: 0, duration: 1, parts: ['gibt es nicht'] }] }).isError).toBe(true);
+  });
+
+  it('shows a plan and a question with answers to click', () => {
+    const plan = applyTool(house(), 'show_plan', { title: 'Klebeband', steps: [{ text: 'Lastenheft', state: 'done' }, { text: 'Layout', state: 'doing' }] });
+    expect(plan.plan).toEqual({ title: 'Klebeband', steps: [{ text: 'Lastenheft', state: 'done' }, { text: 'Layout', state: 'doing' }] });
+    const q = applyTool(house(), 'ask_choice', { question: 'Wie viele Rollen pro Stunde?', options: ['1000', '3000'], recommended: 1 });
+    expect(q.choice).toEqual({ question: 'Wie viele Rollen pro Stunde?', options: ['1000', '3000'], recommended: 1 });
+    expect(applyTool(house(), 'ask_choice', { question: 'x', options: ['nur eine'] }).isError).toBe(true);
   });
 });

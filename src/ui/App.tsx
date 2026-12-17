@@ -12,6 +12,8 @@ import { SimulationPanel } from './SimulationPanel';
 import { PrintPanel } from './PrintPanel';
 import { CamPanel } from './CamPanel';
 import { MacroPanel } from './MacroPanel';
+import { MotionPanel } from './MotionPanel';
+import { MachineDialog } from './MachineDialog';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
@@ -722,6 +724,8 @@ function useShortcuts() {
         // picked faces/edges/corners first, then back to whole bodies
         if (s.subSel.length) return setState({ subSel: [], selection: [] });
         if (s.pickFilter !== 'body') return setPickFilter('body');
+        // a sketch stays open after each shape (tool back on Select); Esc with nothing picked closes it
+        if (s.sketchOn && !s.selection.length) return setTool('select');
         return setState({ selection: [] });
       }
       if (inField || s.paletteOpen || s.photo) return;
@@ -802,6 +806,8 @@ export function App() {
       <PrintPanel />
       <CamPanel />
       <MacroPanel />
+      <MotionPanel />
+      <MachineDialog />
       <ContextMenu />
       <ToastView />
       <Tooltips />

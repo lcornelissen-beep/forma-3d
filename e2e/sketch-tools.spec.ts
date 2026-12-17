@@ -49,6 +49,8 @@ test('line tool closes a triangle, circle with typed radius, both pulled up', as
   await page.keyboard.press('Enter');
   await expect(history).toContainText('3,00 m');
 
+  // like SolidWorks, Push/Pull ends after one pull: pick it again for the second
+  await page.keyboard.press('p');
   await page.mouse.move(cx + 300, cy + 10);
   await page.mouse.click(cx + 300, cy + 10);
   await page.keyboard.type('2');

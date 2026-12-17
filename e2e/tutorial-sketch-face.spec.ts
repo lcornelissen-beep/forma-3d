@@ -41,6 +41,8 @@ test('tutorial "first part with a sketch on a face" walks through planes, push/p
     }
   }
   expect(found).toBe(true);
+  // the click only offers the plane; the first choice in the ring sketches on it
+  await page.getByTestId('context-menu').getByRole('menuitem').first().click();
   await expect(page.getByTestId('sketch-on')).toHaveText('Oben');
   await page.screenshot({ path: 'test-results/tut-sf-1.png' });
   await page.waitForTimeout(900);

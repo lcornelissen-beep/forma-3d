@@ -35,10 +35,10 @@ describe('rooms', () => {
     expect(bounds(g.outer.points)).toEqual([-0.24, -0.24, 4.24, 3.24]);
     expect(f.slice(1).every((s) => s.type === 'slab' && s.material === 'concrete' && s.target === wall.id)).toBe(true);
     expect(rebuild(store.getState().doc).errors).toEqual([]);
-    // no extrude pop-up for a room, the tool stays on
+    // no extrude pop-up for a room; like every drawing tool it goes back to Select (no room by a stray click)
     expect(store.getState().quick).toBeNull();
-    expect(store.getState().tool).toBe('rect');
-    expect(store.getState().roomMode).toBe(true);
+    expect(store.getState().tool).toBe('select');
+    expect(store.getState().roomMode).toBe(false);
   });
 
   it('a closed wall loop gets slabs automatically; upper storeys only get a ceiling; can be switched off', () => {
@@ -58,6 +58,7 @@ describe('rooms', () => {
     expect(store.getState().doc.features.at(-1)!.type).toBe('wall');
     // an open wall never gets slabs
     store.setRoomAuto(true);
+    store.setTool('line', 'line', true);
     store.addPolylinePoint({ x: 20, y: 0 });
     store.addPolylinePoint({ x: 24, y: 0 });
     store.escapeDraft();

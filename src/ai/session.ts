@@ -67,7 +67,9 @@ function speak(text: string, lang: string) {
 }
 
 function push(e: ChatEntry) {
-  chat = [...chat, e];
+  // a newer plan replaces the older one in place (one checklist that keeps updating)
+  const old = e.role === 'plan' ? chat.map((x) => x.role).lastIndexOf('plan') : -1;
+  chat = old >= 0 && !chat.slice(old + 1).some((x) => x.role === 'user') ? chat.map((x, i) => (i === old ? e : x)) : [...chat, e];
   changed();
   if (e.role === 'assistant' && speakOn()) speak(e.text, getState().lang);
 }
@@ -86,6 +88,15 @@ export function useSession() {
 export function stopSpeaking() {
   capNow<Tts>('tts')?.stop();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
+/** The user clicked an answer of a question from Claude: it goes back as the next message. */
+export async function answerChoice(entry: number, option: number): Promise<boolean> {
+  const e = chat[entry];
+  if (!e || e.role !== 'choice' || e.answered !== undefined || busy) return false;
+  chat = chat.map((x, i) => (i === entry && x.role === 'choice' ? { ...x, answered: option } : x));
+  changed();
+  return ask(`${e.question} → ${e.options[option]}`, { shown: e.options[option] });
 }
 
 export function newChat() {
@@ -115,7 +126,7 @@ function host(): AssistantHost {
     strengthCheck: aiStrengthCheck,
     // the model grows while Claude builds: keep all of it in view
     afterTool: (name) => {
-      if (name === 'add_features') runCommand('zoomFit');
+      if (name === 'add_features' || name === 'build_machine' || name === 'add_components') runCommand('zoomFit');
     },
     emit: push,
     live: (text) => {

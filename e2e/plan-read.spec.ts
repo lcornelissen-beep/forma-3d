@@ -1,3 +1,4 @@
+import { sse } from './sse';
 import path from 'node:path';
 import { expect, test, type Route } from '@playwright/test';
 
@@ -50,7 +51,7 @@ test('plan sheet with several views: the floor plan is framed, Claude reads imag
   await page.route('https://api.anthropic.com/**', async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     bodies.push(route.request().postDataJSON());
-    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(answers.shift()) });
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(answers.shift()) });
   });
   // without a key the dialog asks for it, then reads right away
   await page.getByTestId('pdf-ai').click();

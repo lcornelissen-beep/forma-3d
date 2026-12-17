@@ -45,7 +45,7 @@ test('technical drawing: A3 sheet with three views, iso, dimensions; save as SVG
   await page.mouse.move(cx - 180, cy - 110);
   await type('0,5');
   await expect(history).toContainText('Kreis 1');
-  await page.keyboard.press('Escape');
+  // the tool goes back to Select by itself; the new shape stays picked
   await expect(page.getByTestId('prop-elevation')).toHaveValue('1,00 m');
   await page.keyboard.press('p');
   await click(cx - 200, cy - 110);

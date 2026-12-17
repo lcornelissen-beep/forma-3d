@@ -3055,7 +3055,9 @@ export function ContextMenu() {
   }, [menu]);
   if (!menu) return null;
   const fitting = selectionActions(doc, selection);
-  const ids = hasSelection
+  const ids = menu.plane
+    ? [`sketch.${menu.plane}`, `view.${menu.plane}`, 'zoomFit', 'showPlanes']
+    : hasSelection
     ? [...fitting, ...['zoomFit', 'undo'].filter(() => fitting.length < 7)].slice(0, 8).concat(fitting.length ? [] : ['tool.pushpull', 'delete', 'view.top', 'tool.select'])
     : ['tool.line', 'tool.arc', 'tool.rect', 'tool.circle', 'tool.pushpull', 'zoomFit', 'view.iso', 'undo'];
   const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);

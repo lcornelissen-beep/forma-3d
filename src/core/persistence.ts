@@ -157,7 +157,24 @@ export function deserialize(text: string): FormaDocument {
       (p.qty === undefined || isNum(p.qty)) && (p.move === undefined || v3(p.move)) && (p.turn === undefined || v3(p.turn)) &&
       (p.copies === undefined || (Array.isArray(p.copies) && p.copies.every((c) => !!c && v3(c.move) && v3(c.turn))));
     if (!(Array.isArray(parts) && parts.every(ok))) throw new Error('error.file.corrupt');
+    // joints of the motion study: dropped (not the file) when they do not fit
+    const jointOk = (j: unknown) => {
+      const x = j as { kind?: unknown; origin?: unknown; axis?: unknown; drive?: { mode?: unknown; rpm?: unknown; amp?: unknown; period?: unknown }; follows?: { part?: unknown; ratio?: unknown }; on?: unknown };
+      return (
+        !!x && (x.kind === 'revolute' || x.kind === 'slider') && v3(x.origin) && v3(x.axis) &&
+        (x.drive === undefined || (x.drive.mode === 'turn' ? isNum(x.drive.rpm) : (x.drive.mode === 'swing' || x.drive.mode === 'stroke') && isNum(x.drive.amp) && isNum(x.drive.period))) &&
+        (x.follows === undefined || (typeof x.follows.part === 'string' && isNum(x.follows.ratio))) && (x.on === undefined || typeof x.on === 'string')
+      );
+    };
+    for (const p of parts) {
+      if (p.joint !== undefined && !jointOk(p.joint)) delete p.joint;
+      if (p.fixed !== undefined && p.fixed !== true) delete p.fixed;
+    }
     if (parts.length) doc.parts = parts;
+  }
+  if (Array.isArray(o.motionSteps)) {
+    const steps = o.motionSteps.filter((s) => !!s && typeof s.id === 'string' && typeof s.name === 'string' && isNum(s.start) && isNum(s.duration) && s.duration > 0 && Array.isArray(s.parts) && s.parts.every((x) => typeof x === 'string'));
+    if (steps.length) doc.motionSteps = steps;
   }
   const mates = o.mates;
   if (Array.isArray(mates)) {

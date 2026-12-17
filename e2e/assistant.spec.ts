@@ -1,3 +1,4 @@
+import { sse } from './sse';
 import { expect, test, type Route } from '@playwright/test';
 
 const doc = {
@@ -42,7 +43,7 @@ test('AI assistant: key stays local, a request changes the window, undo takes it
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     bodies.push(route.request().postDataJSON());
     headers.push(await route.request().allHeaders());
-    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(answers.shift()) });
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(answers.shift()) });
   });
 
   // open with Ctrl+J; first the key form

@@ -475,3 +475,60 @@ export function wallsFromPlan(walls: DetectedWall[], o: { height: number; elevat
     ...(o.elevation ? { elevation: o.elevation } : {}),
   }));
 }
+
+/**
+ * Every line of the plan, traced: segments (in meters, plan coordinates) joined into open polylines where
+ * their ends meet (1 mm), duplicates and dots dropped. Used to lay the drawing 1:1 under the model so no
+ * line of the plan gets lost, even where no wall was recognised.
+ */
+export function traceLines(segs: Seg[], opt: { maxLines?: number; minLen?: number } = {}): Vec2[][] {
+  const tol = 0.001;
+  const minLen = opt.minLen ?? 0.005;
+  const key = (p: Vec2) => `${Math.round(p.x / tol)},${Math.round(p.y / tol)}`;
+  const seen = new Set<string>();
+  const list: Seg[] = [];
+  for (const s of segs) {
+    if (Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) < minLen) continue;
+    const k1 = `${key(s.a)}|${key(s.b)}`;
+    const k2 = `${key(s.b)}|${key(s.a)}`;
+    if (seen.has(k1) || seen.has(k2)) continue;
+    seen.add(k1);
+    list.push(s);
+  }
+  // ends → segments that touch them
+  const at = new Map<string, number[]>();
+  list.forEach((s, i) => {
+    for (const p of [s.a, s.b]) {
+      const k = key(p);
+      const l = at.get(k);
+      if (l) l.push(i);
+      else at.set(k, [i]);
+    }
+  });
+  const used = new Uint8Array(list.length);
+  const out: Vec2[][] = [];
+  const next = (p: Vec2): { i: number; q: Vec2 } | null => {
+    for (const i of at.get(key(p)) ?? []) {
+      if (used[i]) continue;
+      const s = list[i];
+      return { i, q: key(s.a) === key(p) ? s.b : s.a };
+    }
+    return null;
+  };
+  for (let i = 0; i < list.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const chain = [list[i].a, list[i].b];
+    for (let n = next(chain[chain.length - 1]); n; n = next(chain[chain.length - 1])) {
+      used[n.i] = 1;
+      chain.push(n.q);
+    }
+    for (let n = next(chain[0]); n; n = next(chain[0])) {
+      used[n.i] = 1;
+      chain.unshift(n.q);
+    }
+    out.push(chain);
+    if (opt.maxLines && out.length >= opt.maxLines) break;
+  }
+  return out;
+}

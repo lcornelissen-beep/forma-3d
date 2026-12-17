@@ -1,3 +1,4 @@
+import { sse } from './sse';
 import { expect, test, type Route } from '@playwright/test';
 
 // Claude's answers are played back: this checks what FORMA does with them, not the AI itself
@@ -40,7 +41,7 @@ test('AI constructor: builds step by step, names the parts in the view, checks t
   await page.route('https://api.anthropic.com/**', async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     bodies.push(route.request().postDataJSON());
-    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(answers.shift()) });
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(answers.shift()) });
   });
 
   await page.keyboard.press('Control+j');

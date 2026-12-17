@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getState, setState, useStore } from '../core/store';
 import { KEY_STORAGE } from '../ai/assistant';
-import { ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, stopAsking, stopSpeaking, useSession } from '../ai/session';
+import { answerChoice, ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, stopAsking, stopSpeaking, useSession } from '../ai/session';
 import { capNow, useClaudeHost } from '../app/claudeHost';
 import type { MessageKey } from '../i18n';
 import { Icon } from './icons';
@@ -39,6 +39,10 @@ const ACTION_TEXT: Record<string, MessageKey> = {
   run_command: 'ai.action.command',
   define_parts: 'ai.action.parts',
   strength_check: 'ai.action.strength',
+  build_machine: 'ai.action.machine',
+  add_components: 'ai.action.components',
+  set_joint: 'ai.action.joint',
+  set_sequence: 'ai.action.sequence',
 };
 
 type Recognition = {
@@ -64,7 +68,7 @@ export function AssistantPanel() {
   const t = useT();
   const open = useStore((s) => s.assistantOpen);
   // the strength check panel sits at the right edge too: the chat moves next to it
-  const beside = useStore((s) => s.femOpen);
+  const beside = useStore((s) => s.femOpen || s.motion.open);
   const [key, setKey] = useState(readKey);
   const [keyDraft, setKeyDraft] = useState('');
   const [editingKey, setEditingKey] = useState(false);
@@ -256,9 +260,10 @@ export function AssistantPanel() {
               <div className="assistant-empty">
                 <p>{t('ai.empty')}</p>
                 <ul>
-                  {(['ai.example1', 'ai.example2', 'ai.example3'] as const).map((k) => (
+                  {(['ai.example4', 'ai.example1', 'ai.example2', 'ai.example3'] as const).map((k) => (
                     <li key={k}>
-                      <button className="btn-link" onClick={() => setText(t(k))}>{t(k)}</button>
+                      {/* one click sends it: nothing to type */}
+                      <button className="btn-link" onClick={() => void ask(t(k))} data-testid="ai-example">{t(k)}</button>
                     </li>
                   ))}
                 </ul>
@@ -269,6 +274,41 @@ export function AssistantPanel() {
                 <div key={i} className="msg user">{e.text}</div>
               ) : e.role === 'assistant' ? (
                 <div key={i} className="msg bot" data-testid="ai-answer">{e.text}</div>
+              ) : e.role === 'plan' ? (
+                <div key={i} className="msg plan" data-testid="ai-plan">
+                  <strong>{e.title}</strong>
+                  <ol>
+                    {e.steps.map((st, j) => (
+                      <li key={j} className={st.state}>
+                        <span aria-hidden="true">{st.state === 'done' ? '✓' : st.state === 'doing' ? '▸' : '○'}</span> {st.text}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : e.role === 'choice' ? (
+                <div key={i} className="msg choice" data-testid="ai-choice">
+                  <p>{e.question}</p>
+                  <div className="choice-options">
+                    {e.options.map((opt, j) => (
+                      <button
+                        key={j}
+                        className={`btn${e.answered === j ? ' primary' : ''}${j === e.recommended && e.answered === undefined ? ' recommended' : ''}`}
+                        disabled={e.answered !== undefined || busy}
+                        onClick={() => void answerChoice(i, j)}
+                        data-testid="ai-choice-option"
+                      >
+                        {opt}
+                        {j === e.recommended && e.answered === undefined && <span className="small"> · {t('ai.recommended')}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : e.role === 'notes' ? (
+                <div key={i} className="msg notes" data-testid="ai-notes">
+                  {e.lines.map((l, j) => (
+                    <p key={j}>{l}</p>
+                  ))}
+                </div>
               ) : e.role === 'action' ? (
                 <div key={i} className={`msg action${e.ok ? '' : ' failed'}`} data-testid="ai-action">
                   {e.ok ? '✓' : '!'} {t(ACTION_TEXT[e.tool] ?? 'ai.action.command')}: {e.text}

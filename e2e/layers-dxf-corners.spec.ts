@@ -32,7 +32,7 @@ test('rounded corners, layers and DXF export/import', async ({ page }) => {
   await click(cx - 250, cy - 150);
   await page.mouse.move(cx - 200, cy - 100);
   await type('4;3');
-  await page.keyboard.press('Escape');
+  // the tool goes back to Select by itself; the new shape stays picked
   const corner = page.getByTestId('prop-corner');
   await corner.fill('50cm');
   await corner.press('Enter');
@@ -58,7 +58,6 @@ test('rounded corners, layers and DXF export/import', async ({ page }) => {
   await page.mouse.move(cx + 230, cy + 100);
   await type('0,8');
   await expect(history).toContainText('Kreis 1');
-  await page.keyboard.press('Escape');
   await expect(page.getByTestId('prop-layer')).toHaveValue(/layer_/);
   await page.getByRole('button', { name: 'Iso' }).click();
   await page.waitForTimeout(800);

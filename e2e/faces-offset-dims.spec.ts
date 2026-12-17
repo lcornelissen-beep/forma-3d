@@ -43,7 +43,7 @@ test('stack on a top face, offset a contour, edit a dimension in the model', asy
   await page.mouse.move(cx - 150, cy - 50);
   await type('2;2');
   await expect(history).toContainText('Rechteck 2');
-  await page.keyboard.press('Escape');
+  // the tool goes back to Select by itself; the new shape stays picked
   await expect(page.getByTestId('prop-elevation')).toHaveValue('3,00 m');
 
   await page.keyboard.press('p');

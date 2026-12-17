@@ -1,8 +1,9 @@
+import type { Feature } from '../core/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runCommand } from '../app/commands';
-import { activeElevation, addPlanWalls, getState, setState, t as translate, toast, useStore } from '../core/store';
+import { activeElevation, addPlanWalls, getState, PLAN_LAYER, setState, t as translate, toast, useStore } from '../core/store';
 import { newId } from '../core/model';
-import { chainWalls, detectWalls, metersPerPoint, toMeters, wallsFromPlan, type DetectedWall } from '../io/pdfplan';
+import { chainWalls, detectWalls, metersPerPoint, toMeters, traceLines, wallsFromPlan, type DetectedWall } from '../io/pdfplan';
 import { readPdfPage, type PdfPage } from '../io/pdfImport';
 import { normRect, segmentsIn, suggestPlanRegion, tiles, viewTitles, wallClusters, type Rect } from '../io/planRegions';
 import { planReadRequest } from '../io/planRead';
@@ -25,6 +26,9 @@ export function PdfImportDialog() {
   const [error, setError] = useState(false);
   const [scale, setScale] = useState(100);
   const [height, setHeight] = useState(() => getState().wallDefaults.height);
+  // every line of the plan under the model, and a roof with the Roiguard membrane: on by default
+  const [trace, setTrace] = useState(true);
+  const [roofOn, setRoofOn] = useState(true);
 
   useEffect(() => {
     if (!plan) return;
@@ -154,7 +158,26 @@ export function PdfImportDialog() {
   const build = () => {
     const n = getState().doc.features.filter((f) => f.type === 'wall').length;
     const features = wallsFromPlan(walls, { height, elevation: activeElevation(), name: (i) => `${translate('feature.wall')} ${n + i}`, newId: () => newId('wall') });
-    addPlanWalls(features);
+    let lines: Feature[] = [];
+    if (trace && page) {
+      // same plan coordinates as the walls (shifted by the walls' lower left corner)
+      const segs = toMeters(region ? segmentsIn(page.segments, region) : page.segments, mpp);
+      const ref = walls.length ? walls.flatMap((w) => [w.a, w.b]) : segs.flatMap((sg) => [sg.a, sg.b]);
+      const x0 = Math.min(...ref.map((p) => p.x));
+      const y0 = Math.min(...ref.map((p) => p.y));
+      const r = (v: number) => Math.round(v * 1000) / 1000;
+      const el = activeElevation() + 0.002;
+      lines = traceLines(segs, { maxLines: 8000 }).map((pts, i) => ({
+        id: newId('polyline'),
+        type: 'polyline',
+        name: `${translate('pdf.layer')} ${i + 1}`,
+        points: pts.map((p) => ({ x: r(p.x - x0), y: r(p.y - y0) })),
+        closed: false,
+        layer: PLAN_LAYER,
+        ...(el ? { elevation: el } : {}),
+      }));
+    }
+    addPlanWalls(features, { trace: lines, roof: roofOn });
     setPage(null);
     setPageNo(1);
     setTimeout(() => runCommand('view.iso'), 50);
@@ -256,6 +279,10 @@ export function PdfImportDialog() {
                 {(region || sections.length > 0) && (
                   <button className="chip" onClick={() => { setRegion(null); setSections([]); }} data-testid="pdf-frames-clear">{t('pdf.frameClear')}</button>
                 )}
+              </div>
+              <div className="chips">
+                <button className={`chip${trace ? ' on' : ''}`} aria-pressed={trace} onClick={() => setTrace(!trace)} data-testid="pdf-trace">{t('pdf.trace')}</button>
+                <button className={`chip${roofOn ? ' on' : ''}`} aria-pressed={roofOn} onClick={() => setRoofOn(!roofOn)} data-testid="pdf-roof">{t('pdf.roofFoil')}</button>
               </div>
               {titles.length > 1 && <span className="muted small" data-testid="pdf-views">{t('pdf.views', { list: titles.map((v) => v.label).join(', ') })}</span>}
             </div>

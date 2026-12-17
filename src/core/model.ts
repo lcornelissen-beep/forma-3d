@@ -613,6 +613,34 @@ export interface Part {
   turn?: [number, number, number];
   /** more pieces of the same part (instances): each with its own placement, same shape */
   copies?: { move: [number, number, number]; turn: [number, number, number] }[];
+  /** fixed in place like "Fixiert" in SolidWorks: cannot be dragged, only mates and joints move it */
+  fixed?: boolean;
+  /** how the part moves in the motion study (axis, drive); without one the part stands still */
+  joint?: Joint;
+}
+
+/**
+ * Joint of a part for the motion study. Points and axes in world coordinates (x, height, plan y), meters.
+ * `drive` makes it move by itself; `follows` couples it to another part's joint (belt, gears) with a ratio;
+ * `on` carries the part along with another part (a roll on a swinging arm).
+ */
+/** One step of a machine's sequence (like a step in a GRAFCET or a Gantt bar). */
+export interface MotionStep {
+  id: string;
+  name: string;
+  start: number;
+  duration: number;
+  /** part ids that move during this step */
+  parts: string[];
+}
+
+export interface Joint {
+  kind: 'revolute' | 'slider';
+  origin: [number, number, number];
+  axis: [number, number, number];
+  drive?: { mode: 'turn'; rpm: number } | { mode: 'swing' | 'stroke'; amp: number; period: number; phase?: number };
+  follows?: { part: string; ratio: number };
+  on?: string;
 }
 
 /**
@@ -678,6 +706,8 @@ export interface FormaDocument {
   sheet?: SheetInfo;
   /** strength check (FEM) of one body: supports and loads on picked faces */
   study?: Study;
+  /** motion study sequence: steps one after another (start, duration in s) and the parts that move in them */
+  motionSteps?: MotionStep[];
   /** milling operations (2,5D CAM) on plan sketches */
   cam?: import('./cam').CamOp[];
 }
