@@ -76,9 +76,12 @@ test('hole wizard on a sketched circle and on a side face; architecture has its 
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await expect(history.locator('.has-error')).toHaveCount(0);
 
+  // OK ends the hole tool (as in SolidWorks); the next hole starts with H again
+  await expect(page.getByTestId('tool-select')).toHaveAttribute('aria-pressed', 'true');
   // second hole into the front face: tapped M6, 2 cm deep
   await page.getByRole('button', { name: 'Iso' }).click();
   await page.waitForTimeout(800);
+  await page.keyboard.press('h');
   const f = await project(page, x0 + 0.3, 0.05, z0 + 0.3);
   await page.mouse.move(f.x, f.y);
   await page.mouse.click(f.x, f.y);
@@ -89,7 +92,19 @@ test('hole wizard on a sketched circle and on a side face; architecture has its 
   await page.getByTestId('prop-hole-depth').fill('2cm');
   await page.getByTestId('prop-hole-depth').press('Enter');
   await expect(history).toContainText('M6 × 0,02 m');
+  // the screw is shown in the hole while the window is open, and the thread as a cosmetic thread
+  await expect(page.getByTestId('viewport-canvas')).toHaveAttribute('data-hole-decor', '1/1');
+  // a second click while the window is open moves this hole instead of adding another one
+  const holePoint = async () => (await page.evaluate(() => (window as any).__forma.features() as any[])).find((x) => x.name === 'Bohrung 2').point.x;
+  const before = await holePoint();
+  const f2 = await project(page, x0 + 0.2, 0.05, z0 + 0.3);
+  await page.mouse.move(f2.x, f2.y);
+  await page.mouse.click(f2.x, f2.y);
+  await expect.poll(holePoint).not.toBeCloseTo(before, 3);
+  await expect(history).not.toContainText('Bohrung 3');
+  await page.screenshot({ path: 'test-results/hole-ghost.png' });
   await page.getByTestId('quick-done').click();
+  await expect(page.getByTestId('viewport-canvas')).toHaveAttribute('data-hole-decor', '1/0');
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await expect(history.locator('.has-error')).toHaveCount(0);
   await page.keyboard.press('Escape');

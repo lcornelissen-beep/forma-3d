@@ -1916,6 +1916,8 @@ export function holeSizes(kind: HoleKind, size: string): Partial<HoleFeature> {
 /** Hole wizard: a hole into a body at a point on one of its faces; the pop-up asks for type and size. */
 export function addHole(target: string, point: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }): string {
   const round = (v: number) => Math.round(v * 1e5) / 1e5;
+  // like the Hole Wizard: a new hole takes the type and size of the last one
+  const last = [...state.doc.features].reverse().find((x): x is HoleFeature => x.type === 'hole');
   const f: Feature = {
     id: newId('hole'),
     type: 'hole',
@@ -1923,12 +1925,35 @@ export function addHole(target: string, point: { x: number; y: number; z: number
     target,
     point: { x: round(point.x), y: round(point.y), z: round(point.z) },
     normal: { x: round(normal.x), y: round(normal.y), z: round(normal.z) },
-    kind: 'simple',
-    diameter: 0.01,
+    kind: last?.kind ?? 'simple',
+    diameter: last?.diameter ?? 0.01,
+    ...(last
+      ? Object.fromEntries((['depth', 'headDiameter', 'headDepth', 'angle', 'thread', 'modelled', 'fit'] as const).filter((k) => last[k] !== undefined).map((k) => [k, last[k]]))
+      : {}),
   };
-  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], hint: 'hint.hole.size' });
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], hint: 'hint.hole.place' });
   openQuick({ kind: 'hole', featureId: f.id });
   return f.id;
+}
+
+/** While the hole window is open a click moves the hole instead of adding another one (Hole Wizard "Positions"). */
+export function moveHole(id: string, target: string, point: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }) {
+  const round = (v: number) => Math.round(v * 1e5) / 1e5;
+  commit({
+    ...state.doc,
+    features: state.doc.features.map((x) =>
+      x.id === id && x.type === 'hole' ? { ...x, target, point: { x: round(point.x), y: round(point.y), z: round(point.z) }, normal: { x: round(normal.x), y: round(normal.y), z: round(normal.z) } } : x,
+    ),
+  });
+}
+
+/** Hole window: OK ends the hole tool (one hole at a time, as in SolidWorks); "another" keeps it for the next click. */
+export function finishHole(another = false) {
+  if (another) setState({ quick: null, hint: 'hint.hole' });
+  else {
+    setState({ quick: null });
+    setTool('select');
+  }
 }
 
 /** Corner picked: adds all its edges (points on them), or removes them if they are all picked already. */

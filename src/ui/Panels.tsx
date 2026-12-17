@@ -3,6 +3,7 @@ import { VersionsSection } from './VersionsSection';
 import { selectionRect } from '../viewport/Viewport';
 import { Icon } from './icons';
 import { useT } from './useT';
+import { useDock } from './dock';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
@@ -15,7 +16,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -477,7 +478,6 @@ function quickPresets(kind: 'extrude' | 'shell' | 'fillet' | 'hole', f: Feature 
 export function QuickPanel() {
   const t = useT();
   const quick = useStore((s) => s.quick);
-  const at = useStore((s) => s.quickAt);
   const doc = useStore((s) => s.doc);
   const draft = useStore((s) => s.draft);
   const unit = useStore((s) => s.displayUnit);
@@ -487,6 +487,8 @@ export function QuickPanel() {
   const inputRef = useRef<HTMLInputElement>(null);
   const f = quick ? findFeature(doc, quick.kind === 'extrude' ? quick.sketchId : quick.featureId) : undefined;
   const fillet = f?.type === 'fillet' ? f : undefined;
+  // at the left edge like SolidWorks' PropertyManager, never on top of the model; draggable by its title
+  const dock = useDock('quick');
 
   useEffect(() => setText(''), [quick]);
 
@@ -511,7 +513,11 @@ export function QuickPanel() {
     if (!quick || draft) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Enter' && text) {
+      if (e.key === 'Enter' && quick.kind === 'hole') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finishHole();
+      } else if (e.key === 'Enter' && text) {
         e.preventDefault();
         e.stopImmediatePropagation();
         apply();
@@ -537,13 +543,17 @@ export function QuickPanel() {
   if (!quick || !f || draft) return null;
   if (quick.kind === 'hole' && f.type === 'hole')
     return (
-      <div className="quick floating" style={{ left: window.innerWidth / 2 - 150, top: 72 }} data-testid="quick-panel" role="dialog" aria-label={t('quick.hole')}>
-        <div className="quick-head">
+      <div className="quick floating" style={dock.pos} data-dock data-testid="quick-panel" role="dialog" aria-label={t('quick.hole')}>
+        <div className="quick-head grab" onPointerDown={dock.onGrab} onDoubleClick={dock.reset} title={t('dock.tip')}>
           <strong>{t('quick.hole')}</strong>
           <button className="icon-btn" data-testid="quick-close" aria-label={t('quick.close')} onClick={() => closeQuick()}>×</button>
         </div>
+        <p className="field-note" data-testid="hole-place-note">{t('hole.placeNote')}</p>
         <HoleEditor hole={f} />
-        <button className="chip on" data-testid="quick-done" onClick={() => closeQuick()}>{t('props.pickDone')}</button>
+        <div className="chips">
+          <button className="btn primary small" data-testid="quick-done" onClick={() => finishHole()}>✓ {t('hole.ok')}</button>
+          <button className="chip" data-testid="hole-another" onClick={() => finishHole(true)}>+ {t('hole.another')}</button>
+        </div>
       </div>
     );
   const fmt = (v: number) => formatLength(v, unit, lang);
@@ -551,13 +561,9 @@ export function QuickPanel() {
   const title: MessageKey = quick.kind === 'extrude' ? 'quick.extrude' : quick.kind === 'shell' ? 'quick.shell' : fillet?.mode === 'chamfer' ? 'quick.chamfer' : 'quick.fillet';
   const presets = quickPresets(quick.kind, f, workspace);
   const current = f.type === 'shell' ? f.thickness : f.type === 'fillet' ? f.radius : null;
-  // the height pop-up sits next to the mouse; for picking edges it stays out of the way at the top
-  const nearMouse = quick.kind === 'extrude' && at;
-  const left = nearMouse ? Math.min(Math.max(12, at.x + 18), window.innerWidth - 320) : window.innerWidth / 2 - 150;
-  const top = nearMouse ? Math.min(Math.max(70, at.y + 18), window.innerHeight - 260) : 72;
   return (
-    <div className="quick floating" style={{ left, top }} data-testid="quick-panel" role="dialog" aria-label={t(title)}>
-      <div className="quick-head">
+    <div className="quick floating" style={dock.pos} data-dock data-testid="quick-panel" role="dialog" aria-label={t(title)}>
+      <div className="quick-head grab" onPointerDown={dock.onGrab} onDoubleClick={dock.reset} title={t('dock.tip')}>
         <strong>{t(title)}</strong>
         <button className="icon-btn" data-testid="quick-close" aria-label={t('quick.close')} onClick={() => closeQuick()}>×</button>
       </div>
@@ -2629,6 +2635,7 @@ export function HistoryPanel() {
               <button
                 className="history-item"
                 onClick={(e) => select(f.id, e.shiftKey)}
+                onDoubleClick={() => f.type === 'hole' && openQuick({ kind: 'hole', featureId: f.id })}
                 onKeyDown={(e) => {
                   if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
                   e.preventDefault();
@@ -2989,6 +2996,29 @@ export function ActionBar() {
   const rect = useSyncExternalStore(selectionRect.subscribe, selectionRect.get);
   const ids = useMemo(() => selectionActions(doc, selection), [doc, selection]);
   const ref = useRef<HTMLDivElement>(null);
+  // like SolidWorks' context toolbar: fades out as the mouse moves away, comes back when it nears
+  const [fade, setFade] = useState(1);
+  useEffect(() => {
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const r = ref.current?.getBoundingClientRect();
+        if (!r) return;
+        const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+        const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+        const d = Math.hypot(dx, dy);
+        setFade(Math.max(0, Math.min(1, 1 - (d - 60) / 140)));
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  useEffect(() => setFade(1), [selection]);
   if (busy || !rect || ids.length < 2) return null;
   const w = ref.current?.offsetWidth ?? ids.length * 40;
   const cx = (rect.x0 + rect.x1) / 2;
@@ -2998,7 +3028,7 @@ export function ActionBar() {
   const top = above > 64 ? above : Math.min(rect.y1 + 12, window.innerHeight - 140);
   const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
   return (
-    <div ref={ref} className="action-bar floating" style={{ left, top }} role="toolbar" aria-label={t('actions.label')} data-testid="action-bar">
+    <div ref={ref} className={`action-bar floating ${fade < 0.15 ? 'faded' : ''}`} style={{ left, top, opacity: fade }} data-fade={fade < 0.15 ? 'out' : 'in'} role="toolbar" aria-label={t('actions.label')} data-testid="action-bar">
       {items.map((c) => {
         const I = ACTION_ICONS[c.id] ?? Icon.select;
         return (

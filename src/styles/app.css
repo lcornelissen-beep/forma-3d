@@ -302,6 +302,8 @@ input.has-formula { border-color: var(--accent); }
 /* quick pop-up next to the mouse */
 .quick { position: fixed; z-index: 30; width: 300px; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .quick-head { display: flex; align-items: center; justify-content: space-between; }
+.quick-head.grab { cursor: grab; user-select: none; touch-action: none; }
+.quick-head.grab:active { cursor: grabbing; }
 .quick-row { display: flex; gap: var(--space-2); }
 .quick-row input { flex: 1; min-width: 0; height: 32px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: transparent; color: var(--text); font-family: var(--font-mono); font-size: var(--text-m); }
 .quick small { color: var(--text-muted); font-size: var(--text-xs); }
@@ -423,7 +425,8 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .start-recent small { color: var(--text-muted); flex-shrink: 0; }
 
 /* actions right next to the selection */
-.action-bar { position: fixed; z-index: 7; display: flex; gap: 2px; padding: var(--space-1); animation: pop var(--motion-base) var(--ease); }
+.action-bar { position: fixed; z-index: 7; display: flex; gap: 2px; padding: var(--space-1); animation: pop var(--motion-base) var(--ease); transition: opacity var(--motion-fast) linear; }
+.action-bar.faded { pointer-events: none; }
 .action-bar .icon-btn.danger:hover { color: var(--danger); }
 .field .scrub { cursor: ew-resize; user-select: none; touch-action: none; }
 .field .scrub:hover { color: var(--text); }

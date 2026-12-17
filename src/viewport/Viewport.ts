@@ -1,3 +1,4 @@
+import { buildHoleDecor } from './holeDecor';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
@@ -58,6 +59,7 @@ import {
   toggleFilletEdge,
   toggleFilletCorner,
   addHole,
+  moveHole,
   addMeasurePick,
   notePointer,
   activeElevation,
@@ -319,7 +321,11 @@ export class Viewport {
     this.controls.dampingFactor = 0.15;
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;
-    this.controls.maxPolarAngle = Math.PI * 0.499;
+    // like SolidWorks: the view turns all the way round, also from below
+    this.controls.minPolarAngle = 0.002;
+    this.controls.maxPolarAngle = Math.PI - 0.002;
+    // turning is done here (about the point under the mouse, with a short glide); OrbitControls zooms and pans
+    this.renderer.domElement.addEventListener('pointerdown', this.onOrbitDown, { capture: true });
 
     const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -384,6 +390,20 @@ export class Viewport {
     el.addEventListener('pointerup', this.onPointerUp);
     el.addEventListener('pointerleave', this.onPointerLeave);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // a right (or middle) press on a small pop-up over the model (action bar, measure labels, docked
+    // windows' empty spots) turns or moves the view as if it hit the model: hand it on to the canvas
+    const passThrough = (e: PointerEvent) => {
+      if (e.button === 0 || !(e.target instanceof Element) || e.target === el) return;
+      if (!e.target.closest('.action-bar, .dim-layer, .quick') || e.target.closest('input, select, textarea')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const init: PointerEventInit = { bubbles: true, cancelable: true, composed: true, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, button: e.button, buttons: e.buttons, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey };
+      el.dispatchEvent(new PointerEvent('pointerdown', init));
+    };
+    window.addEventListener('pointerdown', passThrough, true);
+    window.addEventListener('contextmenu', (e) => {
+      if (e.target instanceof Element && e.target.closest('.action-bar, .dim-layer, .quick') && !e.target.closest('input, select, textarea')) e.preventDefault();
+    }, true);
 
     this.dimLayer = document.createElement('div');
     this.dimLayer.className = 'dim-layer';
@@ -571,6 +591,7 @@ export class Viewport {
       }
     }
     this.syncRefPlanes(s);
+    if (force || s.doc !== this.last.doc || s.quick !== this.last.quick || s.photo !== this.last.photo) this.syncHoleDecor(s);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -604,11 +625,14 @@ export class Viewport {
     const middlePans = forma || s.navPreset === 'fusion' || s.navPreset === 'autocad';
     // FORMA: the right mouse orbits in every tool (also a two-finger click on a touchpad, where there is no
     // middle button); a right click without moving still opens the quick menu. Shift + right pans.
-    this.controls.mouseButtons = {
+    this.navButtons = {
       LEFT: s.tool === 'select' && forma ? THREE.MOUSE.ROTATE : none,
       MIDDLE: middlePans ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
       RIGHT: forma ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
     };
+    // buttons that turn the view are handled by the own orbit (onOrbitDown); OrbitControls keeps pan and zoom
+    const own = (b: THREE.MOUSE) => (b === THREE.MOUSE.ROTATE ? none : b);
+    this.controls.mouseButtons = { LEFT: own(this.navButtons.LEFT), MIDDLE: own(this.navButtons.MIDDLE), RIGHT: own(this.navButtons.RIGHT) };
     this.navHint.textContent = translateUi(`navhint.${s.navPreset}` as never);
     this.renderer.domElement.style.cursor = s.tool === 'select' ? 'default' : 'crosshair';
     if (!s.draft) this.pp = null;
@@ -2155,7 +2179,9 @@ export class Viewport {
         setState({ hint: 'hint.hole.noBody' });
         return;
       }
-      addHole(h.body, h.point, h.normal);
+      // the open hole window: the click moves that hole; a new one only after OK / "another hole"
+      if (s.quick?.kind === 'hole' && s.doc.features.some((x) => x.id === (s.quick as { featureId: string }).featureId)) moveHole(s.quick.featureId, h.body, h.point, h.normal);
+      else addHole(h.body, h.point, h.normal);
       return;
     }
 
@@ -2344,6 +2370,102 @@ export class Viewport {
   }
 
   /** Shows, sizes and highlights the three main planes (Top, Front, Right) around the origin. */
+  private navButtons: { LEFT: THREE.MOUSE; MIDDLE: THREE.MOUSE; RIGHT: THREE.MOUSE } = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+  private orbit: { pivot: THREE.Vector3; x: number; y: number; moved: boolean; id: number; t: number } | null = null;
+  private glide: { yaw: number; pitch: number; pivot: THREE.Vector3 } | null = null;
+
+  /** Turns camera and target together about a pivot: yaw about world up, pitch about the camera's right axis. */
+  private turnAbout(pivot: THREE.Vector3, yaw: number, pitch: number) {
+    const cam = this.camera;
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    // keep away from straight up/down so "up" stays defined
+    const dir = this.controls.target.clone().sub(cam.position).normalize();
+    const polar = Math.acos(Math.max(-1, Math.min(1, -dir.y))); // 0 = looking straight down
+    const lim = 0.004;
+    const p = Math.max(lim - polar, Math.min(Math.PI - lim - polar, pitch));
+    const qPitch = new THREE.Quaternion().setFromAxisAngle(right, p);
+    const q = qYaw.multiply(qPitch);
+    for (const v of [cam.position, this.controls.target]) v.sub(pivot).applyQuaternion(q).add(pivot);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(this.controls.target);
+    cam.updateMatrixWorld();
+  }
+
+  private onOrbitDown = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || !this.controls.enabled) return;
+    const key = (['LEFT', 'MIDDLE', 'RIGHT'] as const)[e.button];
+    if (!key || this.navButtons[key] !== THREE.MOUSE.ROTATE) return;
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      // with a modifier OrbitControls pans as before (it swaps rotate and pan)
+      this.controls.mouseButtons = { ...this.controls.mouseButtons, [key]: THREE.MOUSE.ROTATE };
+      const restore = () => {
+        this.applyToolControls(getState());
+        window.removeEventListener('pointerup', restore, true);
+      };
+      window.addEventListener('pointerup', restore, true);
+      return;
+    }
+    this.glide = null;
+    this.anim = null;
+    // pivot: the point of the model under the mouse, else the current centre of the view
+    this.setMouse(e);
+    const hit = this.raycaster.intersectObjects(this.model.children, false).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible);
+    const pivot = hit ? hit.point.clone() : this.controls.target.clone();
+    this.orbit = { pivot, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, t: performance.now() };
+    window.addEventListener('pointermove', this.onOrbitMove, true);
+    window.addEventListener('pointerup', this.onOrbitUp, true);
+  };
+
+  private onOrbitMove = (e: PointerEvent) => {
+    const o = this.orbit;
+    if (!o || e.pointerId !== o.id) return;
+    if (!this.controls.enabled) return this.onOrbitUp(e);
+    const dx = e.clientX - o.x;
+    const dy = e.clientY - o.y;
+    if (!o.moved && Math.hypot(dx, dy) < 3) return;
+    o.moved = true;
+    const h = this.renderer.domElement.clientHeight || 600;
+    const yaw = (-2 * Math.PI * dx) / h;
+    const pitch = (-2 * Math.PI * dy) / h;
+    this.turnAbout(o.pivot, yaw, pitch);
+    const now = performance.now();
+    const dt = Math.max(8, now - o.t);
+    this.glide = { yaw: (yaw * 16) / dt, pitch: (pitch * 16) / dt, pivot: o.pivot };
+    o.t = now;
+    o.x = e.clientX;
+    o.y = e.clientY;
+  };
+
+  private onOrbitUp = (e: PointerEvent) => {
+    if (!this.orbit || e.pointerId !== this.orbit.id) return;
+    // a short glide only after a quick flick, never after holding still
+    if (!this.orbit.moved || performance.now() - this.orbit.t > 60) this.glide = null;
+    this.orbit = null;
+    window.removeEventListener('pointermove', this.onOrbitMove, true);
+    window.removeEventListener('pointerup', this.onOrbitUp, true);
+  };
+
+  private holeDecor = new THREE.Group();
+
+  /** Cosmetic threads of tapped holes and the screw ghost of the hole being placed. */
+  private syncHoleDecor(s: AppState) {
+    if (!this.holeDecor.parent) this.scene.add(this.holeDecor);
+    this.clearGroup(this.holeDecor);
+    if (s.photo || !s.doc.features.some((f) => f.type === 'hole')) return;
+    const boxOf = (body: string) => {
+      const b = new THREE.Box3();
+      this.model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.userData.kind === 'solid' && o.userData.id === body) b.expandByObject(o);
+      });
+      return b.isEmpty() ? null : b;
+    };
+    const ghost = s.quick?.kind === 'hole' ? s.quick.featureId : null;
+    const g = buildHoleDecor(s.doc, boxOf, ghost);
+    this.holeDecor.add(...g.children);
+    this.renderer.domElement.setAttribute('data-hole-decor', `${this.holeDecor.children.filter((c) => c.userData.kind === 'cosmeticThread').length}/${this.holeDecor.children.some((c) => c.userData.kind === 'screwGhost') ? 1 : 0}`);
+  }
+
   private syncRefPlanes(s: AppState) {
     const hasBody = s.doc.features.some((f) => !isSketch(f));
     const show = s.workspace === 'model' && s.tool === 'select' && !s.photo && !s.draft && !s.mate && (s.showPlanes || !hasBody);
@@ -2624,6 +2746,12 @@ export class Viewport {
       const b = this.modelBounds();
       const reach = b.getSize(new THREE.Vector3()).length() * 15 + b.getCenter(new THREE.Vector3()).length() * 2;
       this.controls.maxDistance = Math.max(sceneScale(getState()) * 400, reach);
+    }
+    if (this.glide && !this.orbit) {
+      this.turnAbout(this.glide.pivot, this.glide.yaw, this.glide.pitch);
+      this.glide.yaw *= 0.86;
+      this.glide.pitch *= 0.86;
+      if (Math.abs(this.glide.yaw) + Math.abs(this.glide.pitch) < 2e-4) this.glide = null;
     }
     this.controls.update();
     const camD = this.camDistance();

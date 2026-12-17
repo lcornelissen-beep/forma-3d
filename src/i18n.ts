@@ -577,7 +577,7 @@ const de = {
   'tool.hole': 'Bohrung',
   'feature.hole': 'Bohrung',
   'hint.hole': 'Fläche oder Kreis auf dem Körper klicken',
-  'hint.hole.size': 'Wähle Art und Größe der Bohrung im Fenster oben.',
+  'hint.hole.size': 'Wähle Art und Größe der Bohrung im Fenster links.',
   'hint.hole.noBody': 'Bohrungen gehen nur in Körper. Klicke auf eine Fläche eines Körpers.',
   'quick.hole': 'Bohrung',
   'hole.kind': 'Art',
@@ -1537,6 +1537,11 @@ const de = {
   'tutorials.sketchFace.4': "Die Ansicht schaut jetzt gerade auf die Fläche. Zeichne einen Kreis (C) darauf.",
   'tutorials.sketchFace.5': "Push/Pull (P) auf den Kreis und in den Klotz hinein ziehen (oder −20 tippen): Das gibt ein Loch quer durch die Seite.",
   'tutorials.sketchFace.6': "Geschafft! So geht es immer weiter: Fläche anklicken, „Skizze erstellen“, zeichnen, Push/Pull. Den Ansichtswürfel unten links kannst du an Seiten, Kanten und Ecken anklicken.",
+  'dock.tip': "Zum Verschieben ziehen, Doppelklick: zurück an den Rand",
+  'hint.hole.place': "Klick auf den Körper verschiebt die Bohrung. Art und Größe links wählen, dann OK (Enter).",
+  'hole.placeNote': "Klick ins Modell verschiebt diese Bohrung.",
+  'hole.ok': "OK",
+  'hole.another': "Weitere Bohrung",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2118,7 +2123,7 @@ const en: Record<MessageKey, string> = {
   'tool.hole': 'Hole',
   'feature.hole': 'Hole',
   'hint.hole': 'Click a face or circle on the body',
-  'hint.hole.size': 'Pick type and size of the hole in the window at the top.',
+  'hint.hole.size': 'Pick type and size of the hole in the window on the left.',
   'hint.hole.noBody': 'Holes only go into bodies. Click a face of a body.',
   'quick.hole': 'Hole',
   'hole.kind': 'Type',
@@ -3078,6 +3083,11 @@ const en: Record<MessageKey, string> = {
   'tutorials.sketchFace.4': "The view now looks straight at the face. Draw a circle (C) on it.",
   'tutorials.sketchFace.5': "Push/Pull (P) on the circle and pull it into the block (or type −20): that makes a hole through the side.",
   'tutorials.sketchFace.6': "Done! That is how you keep going: click a face, “Create sketch”, draw, Push/Pull. You can click the view cube at the bottom left on faces, edges and corners.",
+  'dock.tip': "Drag to move, double-click: back to the edge",
+  'hint.hole.place': "A click on the body moves the hole. Pick type and size on the left, then OK (Enter).",
+  'hole.placeNote': "A click in the model moves this hole.",
+  'hole.ok': "OK",
+  'hole.another': "Another hole",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
