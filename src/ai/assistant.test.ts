@@ -15,7 +15,7 @@ function house(): FormaDocument {
 
 describe('assistant tools', () => {
   it('describes every tool with an object schema', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'run_command']);
+    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'run_command']);
     for (const t of TOOLS) expect(t.input_schema.type).toBe('object');
   });
 
@@ -96,6 +96,50 @@ describe('assistant tools', () => {
   });
 });
 
+function plates(): FormaDocument {
+  const out = applyTool(emptyDocument(), 'add_features', {
+    features: [
+      { id: 'r1', type: 'rect', name: 'Grundplatte', x: 0, y: 0, w: 0.2, h: 0.1 },
+      { id: 'p1', type: 'pushpull', name: 'Grundplatte', target: 'r1', distance: 0.01 },
+      { id: 'r2', type: 'rect', name: 'Steg', x: 0, y: 0.04, w: 0.2, h: 0.01, elevation: 0.01 },
+      { id: 'p2', type: 'pushpull', name: 'Steg', target: 'r2', distance: 0.1 },
+    ],
+  });
+  return out.doc!;
+}
+
+describe('constructor tools', () => {
+  it('groups bodies into named parts, sets materials and turns labels on', () => {
+    const out = applyTool(plates(), 'define_parts', {
+      parts: [
+        { name: 'Grundplatte', bodies: ['p1'], material: 'steel' },
+        { name: 'Steg', bodies: ['p2'], qty: 2, material: 'aluminium' },
+      ],
+    });
+    expect(out.isError).toBe(false);
+    expect(out.labels).toBe(true);
+    expect(out.doc!.parts!.map((p) => [p.name, p.bodies, p.qty])).toEqual([['Grundplatte', ['p1'], undefined], ['Steg', ['p2'], 2]]);
+    expect(out.doc!.features.find((f) => f.id === 'p2')).toMatchObject({ material: 'aluminium' });
+    expect(out.result).toContain('Defined 2 parts');
+    // a part with the same name keeps its id and placement
+    const moved = { ...out.doc!, parts: out.doc!.parts!.map((p) => (p.name === 'Steg' ? { ...p, move: [0.1, 0, 0] as [number, number, number] } : p)) };
+    const again = applyTool(moved, 'define_parts', { parts: [{ name: 'Steg', bodies: ['p2'] }], show_labels: false });
+    expect(again.doc!.parts![0]).toMatchObject({ id: out.doc!.parts![1].id, move: [0.1, 0, 0] });
+    expect(again.labels).toBe(false);
+  });
+
+  it('refuses sketches, unknown bodies, a body in two parts and unknown materials', () => {
+    expect(applyTool(plates(), 'define_parts', { parts: [{ name: 'A', bodies: ['r1'] }] }).result).toContain('not a body');
+    expect(applyTool(plates(), 'define_parts', { parts: [{ name: 'A', bodies: ['p1'] }, { name: 'B', bodies: ['p1'] }] }).result).toContain('two parts');
+    expect(applyTool(plates(), 'define_parts', { parts: [{ name: 'A', bodies: ['p1'], material: 'unobtainium' }] }).isError).toBe(true);
+    expect(applyTool(plates(), 'define_parts', { parts: [] }).isError).toBe(true);
+  });
+
+  it('lets labels be switched by command', () => {
+    expect(applyTool(plates(), 'run_command', { id: 'labels' }).command).toBe('labels');
+  });
+});
+
 describe('assistant turn', () => {
   it('runs tools, sends results back and ends with the answer', async () => {
     let doc = house();
@@ -138,6 +182,59 @@ describe('assistant turn', () => {
     expect(second[2]).toMatchObject({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1' }] });
     // the conversation is kept for the next turn
     expect(history).toHaveLength(4);
+  });
+
+  it('sends the expert knowledge as a cached second system block', async () => {
+    let system: { text: string; cache_control?: unknown }[] = [];
+    const client = {
+      beta: {
+        messages: {
+          create: async (body: { system: typeof system }) => {
+            system = body.system;
+            return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] };
+          },
+        },
+      },
+    } as unknown as Anthropic;
+    await runTurn(client, [], 'x', {
+      snapshot: () => ({ doc: house(), selection: [], workspace: 'arch', displayUnit: 'cm', lang: 'de', kernelErrors: {} }),
+      commit: () => {},
+      runCommand: () => {},
+      emit: () => {},
+    });
+    expect(system).toHaveLength(2);
+    expect(system[0].cache_control).toBeUndefined();
+    expect(system[1].cache_control).toEqual({ type: 'ephemeral' });
+    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode'])
+      expect(system.map((b) => b.text).join('\n')).toContain(term);
+  });
+
+  it('runs the strength check through the app and reports its numbers', async () => {
+    const doc = plates();
+    const replies = [
+      { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'strength_check', input: { body: 'p2', fixed: ['bottom'], load_side: 'top', force_n: 490, direction: 'down' } }] },
+      { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Sicherheit 4,2.' }] },
+    ];
+    const sent: BetaMessageParam[][] = [];
+    const client = { beta: { messages: { create: async (b: { messages: BetaMessageParam[] }) => (sent.push(structuredClone(b.messages)), replies.shift()) } } } as unknown as Anthropic;
+    const asked: Record<string, unknown>[] = [];
+    const after: string[] = [];
+    const out: ChatEntry[] = [];
+    await runTurn(client, [], 'Prüfe den Steg', {
+      snapshot: () => ({ doc, selection: [], workspace: 'model', displayUnit: 'mm', lang: 'de', kernelErrors: {} }),
+      commit: () => {},
+      runCommand: () => {},
+      strengthCheck: async (input) => {
+        asked.push(input);
+        return { summary: 'Steg: 12 MPa, S = 4.2', result: 'Steg: max 12 MPa von Mises, safety 4.20', isError: false };
+      },
+      afterTool: (name) => after.push(name),
+      emit: (e) => out.push(e),
+    });
+    expect(asked).toEqual([{ body: 'p2', fixed: ['bottom'], load_side: 'top', force_n: 490, direction: 'down' }]);
+    expect(after).toEqual(['strength_check']);
+    expect(JSON.stringify(sent[1][2])).toContain('safety 4.20');
+    expect(out.find((e) => e.role === 'action')).toMatchObject({ tool: 'strength_check', ok: true });
   });
 
   it('reports a refusal', async () => {

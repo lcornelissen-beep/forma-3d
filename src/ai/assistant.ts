@@ -4,25 +4,30 @@
  * The API key is the user's own and stays in this browser (localStorage).
  */
 import type Anthropic from '@anthropic-ai/sdk';
-import type { BetaContentBlock, BetaMessageParam, BetaTool, BetaToolResultBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam, BetaTool, BetaToolResultBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import modelSource from '../core/model.ts?raw';
-import type { Feature, FormaDocument, Variable } from '../core/model';
+import type { Feature, FormaDocument, Part, Variable } from '../core/model';
 import { newId, removeFeatures } from '../core/model';
 import { validFeature } from '../core/persistence';
 import { rebuild } from '../core/rebuild';
 import { applyParams, evalVariables } from '../core/variables';
 import { isValidVariableName } from '../core/units';
+import { MATERIALS } from '../core/materials';
+import { BODY_SIDES } from '../core/femPick';
+import { KNOWLEDGE } from './knowledge';
 
 export const MODEL = 'claude-opus-5-5';
 export const KEY_STORAGE = 'forma.anthropicKey';
-const MAX_STEPS = 12;
+const MAX_STEPS = 30;
 
 /** Commands the assistant may run (no file dialogs, nothing that leaves the app unasked). */
 export const ALLOWED_COMMANDS = [
   'view.top', 'view.front', 'view.right', 'view.iso', 'zoomFit',
   'zebra', 'sun', 'photo', 'drawing', 'drawingSection', 'archSheet', 'bom',
-  'undo', 'redo', 'selectAll',
+  'undo', 'redo', 'selectAll', 'labels',
 ] as const;
+
+const MATERIAL_IDS = MATERIALS.map((m) => m.id);
 
 export const TOOLS: BetaTool[] = [
   {
@@ -71,8 +76,50 @@ export const TOOLS: BetaTool[] = [
     },
   },
   {
+    name: 'define_parts',
+    description:
+      'Make the model an assembly: group bodies into named parts (bill of materials, exploded view, drawings) and show the part names as labels with leader lines in the 3D view. Replaces the list of parts; a part keeps its placement if its name stays the same. Optionally sets the material of the bodies.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        parts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'part name in the user\'s language, e.g. "Seitenwange links"' },
+              bodies: { type: 'array', items: { type: 'string' }, description: 'ids of the body features (push/pull, revolve, loft …) that make this part' },
+              qty: { type: 'number', description: 'how many the product needs (default 1)' },
+              material: { type: 'string', enum: MATERIAL_IDS, description: 'material of the bodies' },
+            },
+            required: ['name', 'bodies'],
+          },
+        },
+        show_labels: { type: 'boolean', description: 'show the part names in the 3D view (default true)' },
+      },
+      required: ['parts'],
+    },
+  },
+  {
+    name: 'strength_check',
+    description:
+      'Run the FEM strength check (linear static, voxel mesh) of one body: it is held on one or more sides and loaded on one side with a force. Returns max von Mises stress, safety factor against yield and max deflection, and shows the stress colours on the body (red = highest). Sides are the outermost faces of the body in that direction: bottom, top, +x, -x, +z, -z (x = plan x, z = plan y, y = height). Takes a few seconds.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        body: { type: 'string', description: 'id of the body feature' },
+        fixed: { type: 'array', items: { type: 'string', enum: BODY_SIDES }, description: 'sides that are held (e.g. ["bottom"])' },
+        load_side: { type: 'string', enum: BODY_SIDES, description: 'side the force acts on' },
+        force_n: { type: 'number', description: 'total force in newtons (1 t ≈ 9810 N)' },
+        direction: { type: 'string', enum: ['down', 'up', 'normal', '+x', '-x', '+z', '-z'], description: 'direction of the force; normal = pressing into the face' },
+        material: { type: 'string', enum: ['steel', 'aluminium', 'oak', 'walnut', 'concrete', 'stone', 'glass', 'black', 'brick'], description: 'material for the check (default: the body\'s own, else steel S235)' },
+      },
+      required: ['body', 'fixed', 'load_side', 'force_n', 'direction'],
+    },
+  },
+  {
     name: 'run_command',
-    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view.`,
+    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off.`,
     input_schema: {
       type: 'object',
       properties: { id: { type: 'string', enum: [...ALLOWED_COMMANDS] } },
@@ -100,7 +147,16 @@ How to work:
 - Prefer changing an existing feature over deleting and re-adding it.
 - After a change, the tool result lists any rebuild errors; fix them if they come from your change.
 - If something cannot be done with these tools (import a file, draw by hand on a face, pick edges), say how the user does it in FORMA.
-- Answer in the user's language (German if the state says lang de), in a few short sentences, plain text without Markdown headings. Name features by their name, not their id.`;
+- Answer in the user's language (German if the state says lang de), in a few short sentences, plain text without Markdown headings. Name features by their name, not their id.
+
+Designing something new (constructor mode), e.g. "build a press brake with 160 t" or "a shelf bracket for 50 kg":
+- Work step by step so the user can watch it grow: before each tool call write one short sentence what you build now and why (size, rule of thumb). Use one add_features call per group of parts (frame, then main parts, then drives, then attachments), not one huge call.
+- Use real proportions and standard sizes from your expert knowledge; pick round numbers; place parts so they touch correctly (heights add up, holes line up).
+- Give every body a clear name. At the end call define_parts (names, materials, quantities) so labels appear, then run_command zoomFit.
+- If loads are known, run strength_check on the most loaded part, report stress, safety and deflection in one line, and if the safety is below about 1.5, make that part stronger (thicker plates, ribs, bigger section) and check again.
+- If the user asks for a drawing, call run_command drawing at the end.
+- Say at the end in two or three sentences what you built, the main numbers, and that it is a draft for an engineer to check.
+- You cannot simulate motion (bending, kinematics) in FORMA; explain the process with numbers instead.`;
 
 export interface StateSnapshot {
   doc: FormaDocument;
@@ -137,6 +193,8 @@ export interface ToolOutcome {
   command?: string;
   /** feature ids to select afterwards */
   select?: string[];
+  /** show part labels in the view */
+  labels?: boolean;
   /** short line for the chat (what happened) */
   summary: string;
   /** text returned to Claude */
@@ -151,6 +209,9 @@ function errorsFor(before: FormaDocument, after: FormaDocument): string {
   const fresh = rebuild(after).errors.filter((e) => !old.has(`${e.featureId}:${e.code}`));
   return fresh.length ? ` New rebuild errors: ${fresh.map((e) => `${e.featureId}: ${e.code}`).join('; ')}.` : ' The model rebuilds without new errors.';
 }
+
+/** Features that carry a material. */
+const MATERIAL_TYPES = new Set(['pushpull', 'wall', 'slab', 'roof', 'stair']);
 
 const nameOf = (doc: FormaDocument, id: string) => doc.features.find((f) => f.id === id)?.name ?? id;
 
@@ -225,6 +286,36 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown): Too
     if (evalVariables(after).errors[v.id]) return fail(`The expression "${expr}" cannot be evaluated.`);
     return { doc: after, summary: `${vname} = ${expr}`, result: `${old ? 'Changed' : 'Created'} variable ${vname} = ${expr} ${unit}.${errorsFor(doc, after)}`, isError: false };
   }
+  if (name === 'define_parts') {
+    const list = o.parts;
+    if (!Array.isArray(list) || !list.length) return fail('Need parts (non-empty array).');
+    const bodies = new Set(rebuild(doc).solids.filter((x) => !x.copyOf).map((x) => x.id));
+    const used = new Set<string>();
+    const old = doc.parts ?? [];
+    const parts: Part[] = [];
+    const material = new Map<string, string>();
+    for (const [i, raw] of list.entries()) {
+      const p = (raw ?? {}) as Record<string, unknown>;
+      if (typeof p.name !== 'string' || !p.name.trim()) return fail(`parts[${i}] needs a name.`);
+      if (!Array.isArray(p.bodies) || !p.bodies.length || !p.bodies.every((b) => typeof b === 'string')) return fail(`parts[${i}] needs bodies (ids).`);
+      const missing = (p.bodies as string[]).filter((b) => !bodies.has(b));
+      if (missing.length) return fail(`parts[${i}] (${p.name}): ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not a body. Bodies: ${[...bodies].join(', ') || 'none'}.`);
+      const twice = (p.bodies as string[]).find((b) => used.has(b));
+      if (twice) return fail(`Body ${twice} is in two parts.`);
+      for (const b of p.bodies as string[]) used.add(b);
+      if (p.material !== undefined) {
+        if (typeof p.material !== 'string' || !MATERIAL_IDS.includes(p.material)) return fail(`parts[${i}]: unknown material. Use one of ${MATERIAL_IDS.join(', ')}.`);
+        for (const b of p.bodies as string[]) material.set(b, p.material);
+      }
+      const prev = old.find((x) => x.name === p.name);
+      const qty = typeof p.qty === 'number' && p.qty >= 1 ? Math.round(p.qty) : undefined;
+      parts.push({ ...(prev ?? {}), id: prev?.id ?? newId('part'), name: p.name.trim(), bodies: p.bodies as string[], ...(qty ? { qty } : {}) });
+    }
+    const features = doc.features.map((f) => (material.has(f.id) && MATERIAL_TYPES.has(f.type) ? ({ ...f, material: material.get(f.id) } as Feature) : f));
+    const after = { ...doc, features, parts };
+    const labels = o.show_labels !== false;
+    return { doc: after, labels, summary: parts.map((p) => p.name).join(', '), result: `Defined ${parts.length} parts: ${parts.map((p) => `${p.name} (${p.bodies.length} ${p.bodies.length > 1 ? 'bodies' : 'body'})`).join(', ')}.${labels ? ' Labels are shown.' : ''}${errorsFor(doc, after)}`, isError: false };
+  }
   if (name === 'run_command') {
     const id = o.id;
     if (typeof id !== 'string' || !(ALLOWED_COMMANDS as readonly string[]).includes(id)) return fail(`Command not allowed. Allowed: ${ALLOWED_COMMANDS.join(', ')}.`);
@@ -244,6 +335,12 @@ export interface AssistantHost {
   /** commits the document (one undo step) */
   commit(doc: FormaDocument, select?: string[]): void;
   runCommand(id: string): void;
+  /** show or hide the part labels */
+  showLabels?(on: boolean): void;
+  /** runs a strength check in the app (needs the mesh and a worker); result as for applyTool */
+  strengthCheck?(input: Record<string, unknown>): Promise<ToolOutcome>;
+  /** called after each tool call was applied */
+  afterTool?(name: string, out: ToolOutcome): void;
   /** chat output as it happens */
   emit(entry: ChatEntry): void;
 }
@@ -251,16 +348,30 @@ export interface AssistantHost {
 export type ErrorKind = 'auth' | 'rate' | 'network' | 'overloaded' | 'refusal' | 'other';
 
 /** Runs one user turn: Claude may call tools several times, then answers. `history` is appended to (keep it for the next turn). */
-export async function runTurn(client: Anthropic, history: BetaMessageParam[], userText: string, host: AssistantHost): Promise<void> {
-  history.push({ role: 'user', content: [{ type: 'text', text: stateText(host.snapshot()) }, { type: 'text', text: userText }] });
+export async function runTurn(
+  client: Anthropic,
+  history: BetaMessageParam[],
+  userText: string,
+  host: AssistantHost,
+  opts: { attachments?: BetaContentBlockParam[]; effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' } = {},
+): Promise<void> {
+  // big attachments (plan images) are cached: the tool loop sends them again with every step
+  // only the newest attachment keeps its cache mark (the API allows four marks per request)
+  for (const m of history)
+    if (m.role === 'user' && Array.isArray(m.content)) m.content = m.content.map((b) => ('cache_control' in b && b.cache_control ? ({ ...b, cache_control: undefined } as typeof b) : b));
+  const att = (opts.attachments ?? []).map((b, i, all) => (i === all.length - 1 ? ({ ...b, cache_control: { type: 'ephemeral' } } as BetaContentBlockParam) : b));
+  history.push({ role: 'user', content: [{ type: 'text', text: stateText(host.snapshot()) }, ...att, { type: 'text', text: userText }] });
   for (let step = 0; step < MAX_STEPS; step++) {
     const response = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'medium' },
-      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      output_config: { effort: opts.effort ?? 'medium' },
+      system: [
+        { type: 'text', text: SYSTEM },
+        { type: 'text', text: KNOWLEDGE, cache_control: { type: 'ephemeral' } },
+      ],
       tools: TOOLS,
       messages: history,
     });
@@ -277,9 +388,16 @@ export async function runTurn(client: Anthropic, history: BetaMessageParam[], us
     const results: BetaToolResultBlockParam[] = [];
     for (const block of response.content) {
       if (block.type !== 'tool_use') continue;
-      const out = applyTool(host.snapshot().doc, block.name, block.input);
+      const out =
+        block.name === 'strength_check'
+          ? host.strengthCheck
+            ? await host.strengthCheck((block.input ?? {}) as Record<string, unknown>)
+            : fail('The strength check is not available here.')
+          : applyTool(host.snapshot().doc, block.name, block.input);
       if (out.doc) host.commit(out.doc, out.select);
+      if (out.labels !== undefined) host.showLabels?.(out.labels);
       if (out.command) host.runCommand(out.command);
+      if (!out.isError) host.afterTool?.(block.name, out);
       host.emit({ role: 'action', tool: block.name, text: out.isError ? out.result : out.summary, ok: !out.isError });
       results.push({ type: 'tool_result', tool_use_id: block.id, content: out.result, ...(out.isError ? { is_error: true } : {}) });
     }

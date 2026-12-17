@@ -1,5 +1,6 @@
 import * as store from '../core/store';
-import { rebuild, needsKernel } from '../core/rebuild';
+import { rebuild, needsKernel, type SolidShape } from '../core/rebuild';
+import type { FormaDocument } from '../core/model';
 import { bodySpec } from '../kernel/spec';
 import { kernel } from '../kernel/client';
 import { subdMeshData } from '../core/subd';
@@ -38,6 +39,27 @@ export function loadVector(l: StudyLoad): [number, number, number] {
   }
 }
 
+/** World mesh of a body (as shown) plus its triangle soup (9 numbers per triangle). */
+export async function bodyMesh(doc: FormaDocument, solid: SolidShape): Promise<{ positions: Float32Array; indices: Uint32Array; tris: Float32Array }> {
+  let positions: Float32Array;
+  let indices: Uint32Array;
+  if (solid.subd && !needsKernel(solid)) {
+    const m = subdMeshData(solid.outline, solid.y0, solid.y1, solid.subd);
+    positions = m.positions.slice();
+    indices = m.indices.slice();
+  } else {
+    const spec = bodySpec(doc, solid);
+    const res = spec ? await kernel.meshNow(spec) : null;
+    if (!res?.mesh) throw new Error('mesh');
+    positions = res.mesh.positions.slice();
+    indices = res.mesh.indices.slice();
+  }
+  if (solid.place) placeMesh(placementMatrix(solid.place), positions);
+  const tris = new Float32Array(indices.length * 3);
+  for (let i = 0; i < indices.length; i++) for (let k = 0; k < 3; k++) tris[i * 3 + k] = positions[indices[i] * 3 + k];
+  return { positions, indices, tris };
+}
+
 /**
  * Runs the strength check (or, with kind 'modes', the natural frequencies) of the study in a worker; the
  * result is shown on the body.
@@ -57,22 +79,7 @@ export async function runStudy(kind: 'static' | 'modes' = 'static'): Promise<boo
   }
   store.setState({ fem: { ...st0.fem, status: 'running', kind, progress: 0, error: undefined, summary: undefined, modes: undefined, mode: 0 } });
   try {
-    let positions: Float32Array;
-    let indices: Uint32Array;
-    if (solid.subd && !needsKernel(solid)) {
-      const m = subdMeshData(solid.outline, solid.y0, solid.y1, solid.subd);
-      positions = m.positions.slice();
-      indices = m.indices.slice();
-    } else {
-      const spec = bodySpec(doc, solid);
-      const res = spec ? await kernel.meshNow(spec) : null;
-      if (!res?.mesh) throw new Error('mesh');
-      positions = res.mesh.positions.slice();
-      indices = res.mesh.indices.slice();
-    }
-    if (solid.place) placeMesh(placementMatrix(solid.place), positions);
-    const tris = new Float32Array(indices.length * 3);
-    for (let i = 0; i < indices.length; i++) for (let k = 0; k < 3; k++) tris[i * 3 + k] = positions[indices[i] * 3 + k];
+    const { positions, indices, tris } = await bodyMesh(doc, solid);
     const mat = femMaterial(study.material ?? solid.material);
     const req: FemRequest = {
       kind,

@@ -181,6 +181,8 @@ export interface AppState {
   section: { axis: 'x' | 'y' | 'z'; pos: number } | null;
   /** zebra stripes on bodies (surface continuity / curvature check) */
   zebra: boolean;
+  /** name tags with leader lines on the parts (or bodies) in the 3D view */
+  labels: boolean;
   /** colour analysis on bodies: draft angle against the pull direction, or curvature */
   analysis: AnalysisState | null;
   /** thickness/height for new walls (last used) */
@@ -319,6 +321,7 @@ export function createInitialState(): AppState {
     quickAt: null,
     section: null,
     zebra: false,
+    labels: false,
     analysis: null,
     wallDefaults: { thickness: 0.24, height: 2.55 },
     roomMode: false,

@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { runCommand } from '../app/commands';
-import { activeElevation, addPlanWalls, getState, setState, t as translate, useStore } from '../core/store';
+import { activeElevation, addPlanWalls, getState, setState, t as translate, toast, useStore } from '../core/store';
 import { newId } from '../core/model';
 import { chainWalls, detectWalls, metersPerPoint, toMeters, wallsFromPlan, type DetectedWall } from '../io/pdfplan';
 import { readPdfPage, type PdfPage } from '../io/pdfImport';
+import { normRect, segmentsIn, suggestPlanRegion, tiles, viewTitles, wallClusters, type Rect } from '../io/planRegions';
+import { planReadRequest } from '../io/planRead';
+import { ask, readKey } from '../ai/session';
+import { KEY_STORAGE } from '../ai/assistant';
 import { formatLength, parseLength } from '../core/units';
 import { useT } from './useT';
 
@@ -38,24 +42,104 @@ export function PdfImportDialog() {
     };
   }, [plan, pageNo]);
 
-  // the wall search runs after the dialog has painted, so a big plan shows "analysing" instead of freezing
+  // the wall search runs after the dialog has painted, so a big plan shows "analysing" instead of freezing.
+  // First over the whole sheet (to find the floor plan among sections and details), then in the frame.
+  const [allWalls, setAllWalls] = useState<DetectedWall[]>([]);
+  const [region, setRegion] = useState<Rect | null>(null);
+  const [sections, setSections] = useState<Rect[]>([]);
+  const [mode, setMode] = useState<'plan' | 'section'>('plan');
   const [walls, setWalls] = useState<DetectedWall[]>([]);
   const [analysing, setAnalysing] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [needKey, setNeedKey] = useState(false);
+  const [keyDraft, setKeyDraft] = useState('');
+  const titles = useMemo(() => (page ? viewTitles(page.texts) : []), [page]);
   useEffect(() => {
-    setWalls([]);
+    setAllWalls([]);
+    setRegion(null);
+    setSections([]);
     if (!page) return;
     setAnalysing(true);
     const timer = setTimeout(() => {
-      setWalls(detectWalls(toMeters(page.segments, metersPerPoint(scale))));
+      const mpp = metersPerPoint(scale);
+      const found = detectWalls(toMeters(page.segments, mpp));
+      setAllWalls(found);
+      // a sheet with several views: frame the floor plan (the view with the most walls)
+      const cl = wallClusters(found);
+      const total = cl.reduce((sum, c) => sum + c.length, 0);
+      const several = titles.length > 1 || (cl.length > 1 && cl[0].length < 0.7 * total);
+      setRegion(several ? suggestPlanRegion(found, mpp, page) : null);
       setAnalysing(false);
     }, 30);
     return () => clearTimeout(timer);
-  }, [page, scale]);
+  }, [page, scale, titles]);
+  useEffect(() => {
+    if (!page) return setWalls([]);
+    if (!region) return setWalls(allWalls);
+    setWalls(detectWalls(toMeters(segmentsIn(page.segments, region), metersPerPoint(scale))));
+  }, [page, region, allWalls, scale]);
+  useEffect(() => () => page?.destroy(), [page]);
+
+  // drawing a frame on the preview
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [drag, setDrag] = useState<Rect | null>(null);
+  const toPt = (e: { clientX: number; clientY: number }) => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const k = page!.width / r.width;
+    return { x: (e.clientX - r.left) * k, y: page!.height - (e.clientY - r.top) * k };
+  };
   if (!plan) return null;
   const close = () => {
     setPage(null);
     setPageNo(1);
     setState({ pdfPlan: null });
+  };
+  // Claude reads the frame (images, texts with positions, wall candidates) and builds the house
+  const readWithAi = async () => {
+    if (!page) return;
+    const frame = region ?? { x0: 0, y0: 0, x1: page.width, y1: page.height };
+    if (!readKey()) {
+      // the key is asked right here (the assistant would be behind this dialog)
+      setNeedKey(true);
+      return;
+    }
+    setReading(true);
+    try {
+      const mpp = metersPerPoint(scale);
+      const long = Math.max(page.width, page.height);
+      const overview = await page.renderRegion({ x0: 0, y0: 0, x1: page.width, y1: page.height }, 1500 / long);
+      const grid = tiles(frame, 2.2, 1500, 6);
+      const planTiles = [];
+      for (const r of grid.rects) planTiles.push({ rect: r, image: await page.renderRegion(r, grid.pxPerPt) });
+      const sectionTiles = [];
+      for (const sec of sections) {
+        const g = tiles(sec, 1.8, 1500, 2);
+        const list = [];
+        for (const r of g.rects) list.push({ rect: r, image: await page.renderRegion(r, g.pxPerPt) });
+        sectionTiles.push(list);
+      }
+      const req = planReadRequest({
+        name: plan!.name,
+        scale,
+        mpp,
+        elevation: activeElevation(),
+        wallHeight: height,
+        plan: frame,
+        overview,
+        planTiles,
+        sections: sectionTiles,
+        texts: page.texts,
+        titles,
+        walls,
+      });
+      close();
+      setState({ assistantOpen: true, workspace: 'arch' });
+      void ask(req.question, { attachments: req.attachments, shown: translate('pdf.aiAsk', { name: plan!.name }), effort: 'high' });
+    } catch {
+      toast(translate('pdf.aiFailed'), 'error');
+    } finally {
+      setReading(false);
+    }
   };
   const size = (() => {
     if (!walls.length) return null;
@@ -89,12 +173,42 @@ export function PdfImportDialog() {
             <div className="pdf-preview">
               <div className="pdf-sheet">
               <img src={page.image} alt={plan.name} />
-              <svg viewBox={`0 0 ${page.toPreview(page.width, 0).x} ${page.toPreview(0, 0).y}`} aria-hidden="true">
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${page.toPreview(page.width, 0).x} ${page.toPreview(0, 0).y}`}
+                className="pdf-frame-layer"
+                data-testid="pdf-frame-layer"
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  (e.target as Element).setPointerCapture?.(e.pointerId);
+                  const p = toPt(e);
+                  setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+                }}
+                onPointerMove={(e) => drag && setDrag({ ...drag, x1: toPt(e).x, y1: toPt(e).y })}
+                onPointerUp={() => {
+                  if (!drag) return;
+                  const r = normRect(drag);
+                  setDrag(null);
+                  if (r.x1 - r.x0 < page.width * 0.02 || r.y1 - r.y0 < page.height * 0.02) return;
+                  if (mode === 'plan') setRegion(r);
+                  else setSections((list) => [...list, r]);
+                }}
+              >
                 {walls.map((w, i) => {
                   const a = toPx(w.a.x, w.a.y);
                   const b = toPx(w.b.x, w.b.y);
                   const px = Math.max(2, w.thickness / mpp * (page.toPreview(1, 0).x - page.toPreview(0, 0).x));
                   return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={px} />;
+                })}
+                {[...(region ? [{ r: region, kind: 'plan' }] : []), ...sections.map((r) => ({ r, kind: 'section' })), ...(drag ? [{ r: normRect(drag), kind: mode === 'plan' ? 'plan draft' : 'section draft' }] : [])].map(({ r, kind }, i) => {
+                  const a = page.toPreview(r.x0, r.y1);
+                  const b = page.toPreview(r.x1, r.y0);
+                  return (
+                    <g key={i} className={`pdf-frame ${kind}`} data-testid={kind === 'plan' ? 'pdf-region' : kind === 'section' ? 'pdf-section' : undefined}>
+                      <rect x={a.x} y={a.y} width={b.x - a.x} height={b.y - a.y} />
+                      <text x={a.x + 6} y={a.y + 16}>{t(kind.startsWith('plan') ? 'pdf.framePlan' : 'pdf.frameSection')}</text>
+                    </g>
+                  );
                 })}
               </svg>
               </div>
@@ -130,6 +244,37 @@ export function PdfImportDialog() {
                 />
               </label>
             </div>
+            <div className="pdf-frames">
+              <span className="muted small">{t('pdf.frameHint')}</span>
+              <div className="chips">
+                <button className={`chip${mode === 'plan' ? ' on' : ''}`} aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} data-testid="pdf-mode-plan">{t('pdf.framePlan')}</button>
+                <button className={`chip${mode === 'section' ? ' on' : ''}`} aria-pressed={mode === 'section'} onClick={() => setMode('section')} data-testid="pdf-mode-section">+ {t('pdf.frameSection')}</button>
+                {(region || sections.length > 0) && (
+                  <button className="chip" onClick={() => { setRegion(null); setSections([]); }} data-testid="pdf-frames-clear">{t('pdf.frameClear')}</button>
+                )}
+              </div>
+              {titles.length > 1 && <span className="muted small" data-testid="pdf-views">{t('pdf.views', { list: titles.map((v) => v.label).join(', ') })}</span>}
+            </div>
+            {needKey && (
+              <form
+                className="pdf-key"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!keyDraft.trim()) return;
+                  try {
+                    localStorage.setItem(KEY_STORAGE, keyDraft.trim());
+                  } catch {
+                    /* private mode */
+                  }
+                  setNeedKey(false);
+                  void readWithAi();
+                }}
+              >
+                <span className="small">{t('pdf.aiNeedsKey')}</span>
+                <input type="password" autoComplete="off" placeholder="sk-ant-…" value={keyDraft} onChange={(e) => setKeyDraft(e.target.value)} aria-label={t('ai.keyLabel')} data-testid="pdf-ai-key" />
+                <button type="submit" className="btn primary" disabled={!keyDraft.trim()} data-testid="pdf-ai-key-save">{t('ai.keySave')}</button>
+              </form>
+            )}
             <p data-testid="pdf-summary">
               {analysing
                 ? t('pdf.analysing')
@@ -144,7 +289,8 @@ export function PdfImportDialog() {
         )}
         <div className="dialog-actions">
           <button className="btn" onClick={close} data-testid="pdf-cancel">{t('pdf.cancel')}</button>
-          <button className="btn primary" disabled={analysing || !walls.length} onClick={build} data-testid="pdf-build">{t('pdf.build')}</button>
+          <button className="btn" disabled={analysing || !walls.length} onClick={build} data-testid="pdf-build">{t('pdf.build')}</button>
+          <button className="btn primary" disabled={!page || reading} onClick={() => void readWithAi()} title={t('pdf.aiTip')} data-testid="pdf-ai">{t(reading ? 'pdf.aiPreparing' : 'pdf.ai')}</button>
         </div>
       </div>
     </div>

@@ -1,0 +1,57 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1191 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1081 >>
+stream
+0.6 w 0 0 0 RG
+700.000 330.000 283.465 226.772 re S
+708.504 338.504 266.457 209.764 re S
+840.102 338.504 m 840.102 415.039 l S
+843.362 338.504 m 843.362 415.039 l S
+840.102 443.386 m 840.102 548.268 l S
+843.362 443.386 m 843.362 548.268 l S
+840.102 415.039 m 843.362 415.039 l S
+840.102 443.386 m 843.362 443.386 l S
+700.000 301.654 m 983.465 301.654 l S
+700.000 295.984 m 700.000 307.323 l S
+983.465 295.984 m 983.465 307.323 l S
+BT /F1 7 Tf 827.559 284.646 Td (10,00) Tj ET
+BT /F1 6 Tf 756.693 552.520 Td (1,01) Tj ET
+BT /F1 6 Tf 756.693 539.764 Td (1,385) Tj ET
+BT /F1 7 Tf 756.693 443.386 Td (Wohnen) Tj ET
+BT /F1 24 Tf 790.709 239.291 Td (Erdgeschoss) Tj ET
+80.000 330.000 8.504 77.953 re S
+354.961 330.000 8.504 77.953 re S
+80.000 407.953 283.465 5.669 re S
+80.000 413.622 m 221.732 555.354 l S
+221.732 555.354 m 363.465 413.622 l S
+BT /F1 7 Tf 207.559 471.732 Td (45) Tj ET
+BT /F1 24 Tf 176.378 239.291 Td (Schnitt A-A) Tj ET
+BT /F1 8 Tf 900 60 Td (Grundrisse Erdgeschoss  M 1:100) Tj ET
+BT /F1 8 Tf 900 48 Td (Dachaufbau: Ziegel, Lattung, Konterlattung, Sparren 8/24) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000242 00000 n 
+0000001375 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1445
+%%EOF

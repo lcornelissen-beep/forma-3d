@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /**
- * Pop-up windows (height, hole, fillet …) sit at the left edge like SolidWorks' PropertyManager instead
- * of on top of the model, and can be dragged by their title. The place is remembered per key.
+ * Pop-up windows (height, hole, fillet …) sit at the left like SolidWorks' PropertyManager (next to the
+ * history, not over it) instead of on top of the model, and can be dragged by their title. The place is
+ * remembered per key.
  */
 export interface DockPos {
   left: number;
@@ -11,6 +12,14 @@ export interface DockPos {
 
 const KEY = 'forma.dock';
 export const DOCK_DEFAULT: DockPos = { left: 12, top: 72 };
+
+/** Default place: at the top left of the model area, right next to the history (it stays usable). */
+export function dockDefault(): DockPos {
+  if (typeof document === 'undefined') return DOCK_DEFAULT;
+  const side = document.querySelector('.panel.left')?.getBoundingClientRect();
+  if (!side || !side.width) return DOCK_DEFAULT;
+  return { left: Math.round(side.right + 12), top: Math.round(side.top) };
+}
 
 function load(id: string): DockPos | null {
   try {
@@ -42,8 +51,8 @@ export function clampDock(p: DockPos, w: number, h: number): DockPos {
 
 /** Position of a docked window and the pointer-down handler for its title bar (double click: back to the edge). */
 export function useDock(id: string) {
-  const [pos, setPos] = useState<DockPos>(() => load(id) ?? DOCK_DEFAULT);
-  useEffect(() => setPos(load(id) ?? DOCK_DEFAULT), [id]);
+  const [pos, setPos] = useState<DockPos>(() => load(id) ?? dockDefault());
+  useEffect(() => setPos(load(id) ?? dockDefault()), [id]);
   const onGrab = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea')) return;
@@ -69,7 +78,7 @@ export function useDock(id: string) {
   );
   const reset = useCallback(() => {
     save(id, null);
-    setPos(DOCK_DEFAULT);
+    setPos(dockDefault());
   }, [id]);
   return { pos, onGrab, reset };
 }

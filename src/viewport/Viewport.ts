@@ -1,4 +1,5 @@
 import { buildHoleDecor } from './holeDecor';
+import { labelTargets, PartLabels } from './partLabels';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
@@ -265,6 +266,7 @@ export class Viewport {
   /** drawing on a side face of a body instead of a horizontal plane */
   private face: SketchFace | null = null;
   private dimLayer: HTMLDivElement;
+  private partLabels: PartLabels;
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
   private last: Partial<AppState> = {};
@@ -408,6 +410,7 @@ export class Viewport {
     this.dimLayer = document.createElement('div');
     this.dimLayer.className = 'dim-layer';
     container.appendChild(this.dimLayer);
+    this.partLabels = new PartLabels(container);
 
     // axis triad bottom left: shows how the model is turned, click an axis for that view
     this.gizmo = document.createElement('canvas');
@@ -503,6 +506,7 @@ export class Viewport {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.dimLayer.remove();
+    this.partLabels.dispose();
     this.gizmo.remove();
     this.navHint.remove();
   }
@@ -592,6 +596,7 @@ export class Viewport {
     }
     this.syncRefPlanes(s);
     if (force || s.doc !== this.last.doc || s.quick !== this.last.quick || s.photo !== this.last.photo) this.syncHoleDecor(s);
+    if (force || s.doc !== this.last.doc || s.labels !== this.last.labels || s.photo !== this.last.photo) this.syncLabels(s);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -612,7 +617,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
+    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, labels: s.labels, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
   }
 
   /**
@@ -2466,6 +2471,23 @@ export class Viewport {
     this.renderer.domElement.setAttribute('data-hole-decor', `${this.holeDecor.children.filter((c) => c.userData.kind === 'cosmeticThread').length}/${this.holeDecor.children.some((c) => c.userData.kind === 'screwGhost') ? 1 : 0}`);
   }
 
+  private syncLabels(s: AppState) {
+    const targets = s.labels && !s.photo ? labelTargets(s.doc, rebuild(s.doc).solids) : [];
+    this.partLabels.set(targets);
+    this.renderer.domElement.setAttribute('data-labels', String(targets.length));
+    this.measureLabels();
+  }
+
+  private measureLabels() {
+    this.partLabels.measure((bodies) => {
+      const b = new THREE.Box3();
+      this.model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.userData.kind === 'solid' && (bodies.includes(o.userData.id) || bodies.includes(String(o.userData.id).split('~')[0]))) b.expandByObject(o);
+      });
+      return b.isEmpty() ? null : b;
+    });
+  }
+
   private syncRefPlanes(s: AppState) {
     const hasBody = s.doc.features.some((f) => !isSketch(f));
     const show = s.workspace === 'model' && s.tool === 'select' && !s.photo && !s.draft && !s.mate && (s.showPlanes || !hasBody);
@@ -2782,6 +2804,11 @@ export class Viewport {
     }
     this.renderer.render(this.scene, this.camera);
     if (this.dims.length) this.positionDims();
+    if (this.partLabels.count) {
+      // meshes from the CAD kernel arrive later, and the exploded view moves parts
+      if (this.frameNo % 20 === 0) this.measureLabels();
+      this.partLabels.position((v) => this.toScreen(v), this.container.clientWidth, this.container.clientHeight);
+    }
     this.drawGizmo();
     this.publishSelRect();
   };

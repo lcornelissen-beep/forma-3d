@@ -1,23 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { runCommand } from '../app/commands';
-import { commit, getState, setState, useStore } from '../core/store';
-import { createClient, errorKind, KEY_STORAGE, runTurn, type ChatEntry } from '../ai/assistant';
+import { getState, setState, useStore } from '../core/store';
+import { KEY_STORAGE } from '../ai/assistant';
+import { ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, useSession } from '../ai/session';
 import type { MessageKey } from '../i18n';
 import { Icon } from './icons';
 import { useT } from './useT';
 
-// the conversation survives closing the panel (until "new chat" or reload)
-let chat: ChatEntry[] = [];
-let history: BetaMessageParam[] = [];
-
-function readKey(): string {
-  try {
-    return localStorage.getItem(KEY_STORAGE) ?? '';
-  } catch {
-    return '';
-  }
-}
 
 const ERROR_TEXT: Record<string, MessageKey> = {
   auth: 'ai.error.auth',
@@ -35,7 +23,27 @@ const ACTION_TEXT: Record<string, MessageKey> = {
   delete_features: 'ai.action.delete',
   set_variable: 'ai.action.variable',
   run_command: 'ai.action.command',
+  define_parts: 'ai.action.parts',
+  strength_check: 'ai.action.strength',
 };
+
+type Recognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start(): void;
+  stop(): void;
+};
+
+/** Speech recognition of the browser (Chrome, Edge, Safari), or null. */
+function recognitionCtor(): (new () => Recognition) | null {
+  const w = window as unknown as Record<string, unknown>;
+  return ((w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => Recognition) | undefined) ?? null;
+}
+
 
 /** Chat with Claude about the model; Claude can change it (each change is one undo step). */
 export function AssistantPanel() {
@@ -44,9 +52,11 @@ export function AssistantPanel() {
   const [key, setKey] = useState(readKey);
   const [keyDraft, setKeyDraft] = useState('');
   const [editingKey, setEditingKey] = useState(false);
-  const [entries, setEntries] = useState<ChatEntry[]>(chat);
+  const { entries, busy } = useSession();
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speakOn, setSpeakOn] = useState(readSpeak);
+  const recRef = useRef<Recognition | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -56,12 +66,56 @@ export function AssistantPanel() {
   useEffect(() => {
     if (open && key) inputRef.current?.focus();
   }, [open, key]);
+  // the key may have been entered elsewhere (plan import)
+  useEffect(() => {
+    if (open) setKey(readKey());
+  }, [open, busy]);
 
   if (!open) return null;
 
-  const push = (e: ChatEntry) => {
-    chat = [...chat, e];
-    setEntries(chat);
+  const toggleSpeak = () => {
+    const on = !speakOn;
+    setSpeakOn(on);
+    try {
+      localStorage.setItem(SPEAK_STORAGE, on ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    if (!on && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  };
+
+  const Rec = recognitionCtor();
+  const listen = () => {
+    if (!Rec) return;
+    if (listening) {
+      recRef.current?.stop();
+      return;
+    }
+    const rec = new Rec();
+    rec.lang = getState().lang === 'de' ? 'de-DE' : 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;
+    let final = '';
+    rec.onresult = (e) => {
+      let interim = '';
+      final = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) final += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      setText((final + interim).trim());
+    };
+    rec.onend = () => {
+      setListening(false);
+      recRef.current = null;
+      // spoken like a message: send it right away
+      if (final.trim()) void send(final.trim());
+    };
+    rec.onerror = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
   };
 
   const saveKey = () => {
@@ -85,37 +139,13 @@ export function AssistantPanel() {
     setKey('');
     setEditingKey(false);
   };
-  const newChat = () => {
-    chat = [];
-    history = [];
-    setEntries(chat);
-  };
+  const newChat = clearChat;
 
-  const send = async () => {
-    const q = text.trim();
+  const send = async (spoken?: string) => {
+    const q = (spoken ?? text).trim();
     if (!q || busy || !key) return;
     setText('');
-    push({ role: 'user', text: q });
-    setBusy(true);
-    const { client, sdk } = await createClient(key);
-    try {
-      await runTurn(client, history, q, {
-        snapshot: () => {
-          const s = getState();
-          return { doc: s.doc, selection: s.selection, workspace: s.workspace, displayUnit: s.displayUnit, lang: s.lang, kernelErrors: s.kernelErrors };
-        },
-        commit: (doc, select) => commit(doc, select ? { selection: select } : {}),
-        runCommand,
-        emit: push,
-      });
-    } catch (e) {
-      const kind = errorKind(e, sdk);
-      push({ role: 'error', text: kind });
-      // a failed turn leaves no half answer behind: start the next one cleanly
-      while (history.length && history[history.length - 1].role === 'user') history.pop();
-    } finally {
-      setBusy(false);
-    }
+    await ask(q);
   };
 
   const showKeyForm = !key || editingKey;
@@ -127,6 +157,7 @@ export function AssistantPanel() {
         <span className="grow" />
         {key && !showKeyForm && (
           <>
+            <button className={`icon-btn${speakOn ? ' active' : ''}`} onClick={toggleSpeak} aria-pressed={speakOn} title={t(speakOn ? 'ai.speakOff' : 'ai.speakOn')} aria-label={t(speakOn ? 'ai.speakOff' : 'ai.speakOn')} data-testid="ai-speak"><Icon.speaker /></button>
             <button className="btn-link" onClick={newChat} disabled={busy} data-testid="ai-new">{t('ai.new')}</button>
             <button className="btn-link" onClick={() => setEditingKey(true)} data-testid="ai-key-edit">{t('ai.key')}</button>
           </>
@@ -210,6 +241,9 @@ export function AssistantPanel() {
               }}
               data-testid="ai-input"
             />
+            {Rec && (
+              <button type="button" className={`btn icon-only${listening ? ' listening' : ''}`} onClick={listen} disabled={busy} aria-pressed={listening} title={t(listening ? 'ai.micStop' : 'ai.mic')} aria-label={t(listening ? 'ai.micStop' : 'ai.mic')} data-testid="ai-mic"><Icon.mic /></button>
+            )}
             <button type="submit" className="btn primary" disabled={busy || !text.trim()} data-testid="ai-send">{t('ai.send')}</button>
           </form>
           <p className="assistant-foot">{t('ai.undoNote')}</p>

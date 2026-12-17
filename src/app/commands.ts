@@ -799,6 +799,7 @@ export const commands: Command[] = [
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
   { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },
+  { id: 'labels', title: 'cmd.labels', keywords: 'beschriftung bauteilnamen namen schilder etiketten positionsnummern hinweislinien callouts labels part names tags annotate', run: () => store.setState({ labels: !store.getState().labels }) },
   { id: 'zebra', title: 'cmd.zebra', keywords: 'zebra streifen krümmung curvature analyse analysis stetigkeit continuity glatt', run: () => store.setState({ zebra: !store.getState().zebra, analysis: null }) },
   { id: 'draftAnalysis', title: 'cmd.draftAnalysis', keywords: 'formschräge entformung entformbar hinterschnitt spritzguss guss form auszugsschräge draft analysis undercut mould mold injection', run: () => store.toggleAnalysis('draft') },
   { id: 'curvatureAnalysis', title: 'cmd.curvatureAnalysis', keywords: 'krümmung radius krümmungsanalyse farben kurvatur curvature analysis radius colour', run: () => store.toggleAnalysis('curvature') },
@@ -860,7 +861,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
   { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'partCopy', 'stdParts', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
-  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
+  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];
 
