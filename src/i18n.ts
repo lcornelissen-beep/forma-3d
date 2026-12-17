@@ -1560,6 +1560,12 @@ const de = {
   'pdf.aiNeedsKey': "Für das Lesen mit KI trage zuerst deinen Anthropic-Schlüssel im KI-Assistenten ein.",
   'pdf.aiFailed': "Der Plan ließ sich nicht für die KI vorbereiten.",
   'pdf.aiAsk': "Plan lesen und bauen: {name}",
+  'ai.error.denied': "Claude ist für diese Seite nicht erlaubt. Du kannst es im Menü der Seite unter Berechtigungen wieder zulassen oder einen eigenen Schlüssel eintragen.",
+  'ai.error.session': "Deine Claude-Anmeldung ist abgelaufen. Melde dich in claude.ai neu an und versuche es dann noch einmal.",
+  'ai.error.tools': "In dieser Ansicht kann Claude das Modell nicht bearbeiten. Öffne FORMA in claude.ai im Browser.",
+  'ai.error.large': "Die Anfrage ist zu groß. Wähle einen kleineren Ausschnitt oder stelle eine kürzere Frage.",
+  'ai.deniedNote': "Claude über dein Konto ist für diese Seite abgelehnt. Mit einem eigenen Schlüssel geht es trotzdem.",
+  'ai.onAccount': "Läuft über dein Claude-Konto.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -3124,6 +3130,12 @@ const en: Record<MessageKey, string> = {
   'pdf.aiNeedsKey': "To read with AI, first enter your Anthropic key in the AI assistant.",
   'pdf.aiFailed': "The plan could not be prepared for the AI.",
   'pdf.aiAsk': "Read and build plan: {name}",
+  'ai.error.denied': "Claude is not allowed for this page. You can allow it again under Permissions in the page menu, or enter your own key.",
+  'ai.error.session': "Your Claude sign-in has expired. Sign in to claude.ai again, then try once more.",
+  'ai.error.tools': "Claude cannot edit the model in this view. Open FORMA in claude.ai in a browser.",
+  'ai.error.large': "The request is too large. Pick a smaller frame or ask a shorter question.",
+  'ai.deniedNote': "Claude on your account was declined for this page. Your own key still works.",
+  'ai.onAccount': "Runs on your Claude account.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

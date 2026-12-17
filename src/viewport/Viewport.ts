@@ -1,4 +1,5 @@
 import { buildHoleDecor } from './holeDecor';
+import { saveFile } from '../app/files';
 import { labelTargets, PartLabels } from './partLabels';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -2615,12 +2616,7 @@ export class Viewport {
     await stopped;
     this.gripGroup.visible = true;
     this.dimLayer.style.visibility = '';
-    const blob = new Blob(chunks, { type: 'video/webm' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveFile(new Blob(chunks, { type: 'video/webm' }), fileName);
     return true;
   }
 
@@ -2673,13 +2669,7 @@ export class Viewport {
     return new Promise((resolve) => {
       this.renderer.domElement.toBlob((blob) => {
         restore();
-        if (blob) {
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = fileName;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        }
+        if (blob) saveFile(blob, fileName);
         resolve();
       }, 'image/png');
     });
@@ -2697,12 +2687,7 @@ export class Viewport {
     exporter.parse(
       solids,
       (result) => {
-        const blob = new Blob([result as ArrayBuffer], { type: 'model/gltf-binary' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = fileName;
-        a.click();
-        URL.revokeObjectURL(a.href);
+        saveFile(new Blob([result as ArrayBuffer], { type: 'model/gltf-binary' }), fileName);
       },
       () => undefined,
       { binary: true },

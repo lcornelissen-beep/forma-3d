@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n';
+import { saveFile } from './files';
 import { questionWords } from '../ui/help';
 import { rememberRecent } from '../io/recent';
 import { listVersions, saveVersion } from '../io/versions';
@@ -49,11 +50,7 @@ export interface Command {
 }
 
 function download(data: string | ArrayBuffer, name: string, type = 'application/json') {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type }));
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  saveFile(data, name, type);
 }
 
 function fileBase() {

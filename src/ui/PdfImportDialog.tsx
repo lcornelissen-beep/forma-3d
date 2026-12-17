@@ -6,7 +6,7 @@ import { chainWalls, detectWalls, metersPerPoint, toMeters, wallsFromPlan, type 
 import { readPdfPage, type PdfPage } from '../io/pdfImport';
 import { normRect, segmentsIn, suggestPlanRegion, tiles, viewTitles, wallClusters, type Rect } from '../io/planRegions';
 import { planReadRequest } from '../io/planRead';
-import { ask, readKey } from '../ai/session';
+import { ask, canAsk } from '../ai/session';
 import { KEY_STORAGE } from '../ai/assistant';
 import { formatLength, parseLength } from '../core/units';
 import { useT } from './useT';
@@ -98,7 +98,7 @@ export function PdfImportDialog() {
   const readWithAi = async () => {
     if (!page) return;
     const frame = region ?? { x0: 0, y0: 0, x1: page.width, y1: page.height };
-    if (!readKey()) {
+    if (!canAsk()) {
       // the key is asked right here (the assistant would be behind this dialog)
       setNeedKey(true);
       return;

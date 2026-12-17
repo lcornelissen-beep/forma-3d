@@ -128,7 +128,7 @@ export const TOOLS: BetaTool[] = [
   },
 ];
 
-const SYSTEM = `You are the assistant inside FORMA, a browser CAD, 3D modelling and architecture program. You help the user understand and change their model. You can read the whole model (it comes with every user message inside <forma_state>) and change it with your tools. Every change you make is one undo step for the user.
+export const SYSTEM = `You are the assistant inside FORMA, a browser CAD, 3D modelling and architecture program. You help the user understand and change their model. You can read the whole model (it comes with every user message inside <forma_state>) and change it with your tools. Every change you make is one undo step for the user.
 
 How FORMA stores a model:
 - The model is a feature history (list of features in order). Later features refer to earlier ones by id (target, tool, path).
@@ -202,7 +202,7 @@ export interface ToolOutcome {
   isError: boolean;
 }
 
-const fail = (result: string): ToolOutcome => ({ summary: '', result, isError: true });
+export const fail = (result: string): ToolOutcome => ({ summary: '', result, isError: true });
 
 function errorsFor(before: FormaDocument, after: FormaDocument): string {
   const old = new Set(rebuild(before).errors.map((e) => `${e.featureId}:${e.code}`));
@@ -345,7 +345,23 @@ export interface AssistantHost {
   emit(entry: ChatEntry): void;
 }
 
-export type ErrorKind = 'auth' | 'rate' | 'network' | 'overloaded' | 'refusal' | 'other';
+/** Runs one tool call against the app: applies it, commits, shows it in the chat. */
+export async function runTool(host: AssistantHost, name: string, input: unknown): Promise<ToolOutcome> {
+  const out =
+    name === 'strength_check'
+      ? host.strengthCheck
+        ? await host.strengthCheck((input ?? {}) as Record<string, unknown>)
+        : fail('The strength check is not available here.')
+      : applyTool(host.snapshot().doc, name, input);
+  if (out.doc) host.commit(out.doc, out.select);
+  if (out.labels !== undefined) host.showLabels?.(out.labels);
+  if (out.command) host.runCommand(out.command);
+  if (!out.isError) host.afterTool?.(name, out);
+  host.emit({ role: 'action', tool: name, text: out.isError ? out.result : out.summary, ok: !out.isError });
+  return out;
+}
+
+export type ErrorKind = 'auth' | 'rate' | 'network' | 'overloaded' | 'refusal' | 'denied' | 'session' | 'tools' | 'large' | 'other';
 
 /** Runs one user turn: Claude may call tools several times, then answers. `history` is appended to (keep it for the next turn). */
 export async function runTurn(
@@ -388,17 +404,7 @@ export async function runTurn(
     const results: BetaToolResultBlockParam[] = [];
     for (const block of response.content) {
       if (block.type !== 'tool_use') continue;
-      const out =
-        block.name === 'strength_check'
-          ? host.strengthCheck
-            ? await host.strengthCheck((block.input ?? {}) as Record<string, unknown>)
-            : fail('The strength check is not available here.')
-          : applyTool(host.snapshot().doc, block.name, block.input);
-      if (out.doc) host.commit(out.doc, out.select);
-      if (out.labels !== undefined) host.showLabels?.(out.labels);
-      if (out.command) host.runCommand(out.command);
-      if (!out.isError) host.afterTool?.(block.name, out);
-      host.emit({ role: 'action', tool: block.name, text: out.isError ? out.result : out.summary, ok: !out.isError });
+      const out = await runTool(host, block.name, block.input);
       results.push({ type: 'tool_result', tool_use_id: block.id, content: out.result, ...(out.isError ? { is_error: true } : {}) });
     }
     history.push({ role: 'user', content: results });

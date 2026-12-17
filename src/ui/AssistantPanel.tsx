@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getState, setState, useStore } from '../core/store';
 import { KEY_STORAGE } from '../ai/assistant';
-import { ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, useSession } from '../ai/session';
+import { ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, stopSpeaking, useSession } from '../ai/session';
+import { capNow, useClaudeHost } from '../app/claudeHost';
 import type { MessageKey } from '../i18n';
 import { Icon } from './icons';
 import { useT } from './useT';
@@ -14,7 +15,19 @@ const ERROR_TEXT: Record<string, MessageKey> = {
   overloaded: 'ai.error.overloaded',
   refusal: 'ai.error.refusal',
   steps: 'ai.error.steps',
+  denied: 'ai.error.denied',
+  session: 'ai.error.session',
+  tools: 'ai.error.tools',
+  large: 'ai.error.large',
   other: 'ai.error.other',
+};
+
+type Dictation = {
+  start(o?: { language?: string }): Promise<void>;
+  stop(): Promise<void>;
+  onPartial(h: (e: { text: string }) => void): () => void;
+  onFinal(h: (e: { text: string }) => void): () => void;
+  onState(h: (e: { state: string; reason?: string }) => void): () => void;
 };
 
 const ACTION_TEXT: Record<string, MessageKey> = {
@@ -59,6 +72,9 @@ export function AssistantPanel() {
   const [listening, setListening] = useState(false);
   const [speakOn, setSpeakOn] = useState(readSpeak);
   const recRef = useRef<Recognition | null>(null);
+  const claudeHost = useClaudeHost();
+  // inside claude.ai without an own key: Claude runs on the user's Claude account
+  const account = !key && claudeHost.sample;
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -83,11 +99,42 @@ export function AssistantPanel() {
     } catch {
       /* ignore */
     }
-    if (!on && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (!on) stopSpeaking();
   };
 
   const Rec = recognitionCtor();
+  const dictation = claudeHost.dictation ? capNow<Dictation>('dictation') : null;
+  /** Dictation inside claude.ai (the browser's own speech recognition is blocked there). */
+  const dictate = (d: Dictation) => {
+    if (listening) {
+      void d.stop();
+      return;
+    }
+    let final = '';
+    const offs: (() => void)[] = [];
+    const done = () => {
+      offs.forEach((off) => off());
+      setListening(false);
+    };
+    offs.push(
+      d.onPartial(({ text: p }) => setText((final + p).trim())),
+      d.onFinal(({ text: f }) => {
+        final += f;
+        setText(final.trim());
+      }),
+      d.onState(({ state }) => {
+        if (state !== 'idle') return;
+        done();
+        // spoken like a message: send it right away
+        if (final.trim()) void send(final.trim());
+      }),
+    );
+    setListening(true);
+    // must start straight from the click, nothing awaited before
+    d.start({ language: getState().lang === 'de' ? 'de' : 'en' }).catch(done);
+  };
   const listen = () => {
+    if (dictation) return dictate(dictation);
     if (!Rec) return;
     if (listening) {
       recRef.current?.stop();
@@ -145,23 +192,23 @@ export function AssistantPanel() {
 
   const send = async (spoken?: string) => {
     const q = (spoken ?? text).trim();
-    if (!q || busy || !key) return;
+    if (!q || busy || (!key && !account)) return;
     setText('');
     await ask(q);
   };
 
-  const showKeyForm = !key || editingKey;
+  const showKeyForm = (!key && !account) || editingKey;
   return (
     <aside className={`assistant floating${beside ? ' beside' : ''}`} role="complementary" aria-label={t('ai.title')} data-testid="assistant">
       <header className="assistant-head">
         <Icon.sparkle />
         <h2>{t('ai.title')}</h2>
         <span className="grow" />
-        {key && !showKeyForm && (
+        {(key || account) && !showKeyForm && (
           <>
             <button className={`icon-btn${speakOn ? ' active' : ''}`} onClick={toggleSpeak} aria-pressed={speakOn} title={t(speakOn ? 'ai.speakOff' : 'ai.speakOn')} aria-label={t(speakOn ? 'ai.speakOff' : 'ai.speakOn')} data-testid="ai-speak"><Icon.speaker /></button>
             <button className="btn-link" onClick={newChat} disabled={busy} data-testid="ai-new">{t('ai.new')}</button>
-            <button className="btn-link" onClick={() => setEditingKey(true)} data-testid="ai-key-edit">{t('ai.key')}</button>
+            {key && <button className="btn-link" onClick={() => setEditingKey(true)} data-testid="ai-key-edit">{t('ai.key')}</button>}
           </>
         )}
         <button className="icon-btn" onClick={() => setState({ assistantOpen: false })} aria-label={t('ai.close')} title={t('ai.close')}>×</button>
@@ -174,6 +221,7 @@ export function AssistantPanel() {
             saveKey();
           }}
         >
+          {claudeHost.denied && <p className="small" data-testid="ai-denied">{t('ai.deniedNote')}</p>}
           <p>{t('ai.keyIntro')}</p>
           <input
             type="password"
@@ -243,12 +291,12 @@ export function AssistantPanel() {
               }}
               data-testid="ai-input"
             />
-            {Rec && (
+            {(dictation || Rec) && (
               <button type="button" className={`btn icon-only${listening ? ' listening' : ''}`} onClick={listen} disabled={busy} aria-pressed={listening} title={t(listening ? 'ai.micStop' : 'ai.mic')} aria-label={t(listening ? 'ai.micStop' : 'ai.mic')} data-testid="ai-mic"><Icon.mic /></button>
             )}
             <button type="submit" className="btn primary" disabled={busy || !text.trim()} data-testid="ai-send">{t('ai.send')}</button>
           </form>
-          <p className="assistant-foot">{t('ai.undoNote')}</p>
+          <p className="assistant-foot">{account ? `${t('ai.onAccount')} ` : ''}{t('ai.undoNote')}</p>
         </>
       )}
     </aside>
