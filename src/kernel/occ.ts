@@ -138,6 +138,24 @@ function framed(r: R, fr: NonNullable<BodySpec['frame']>): Shape {
     }
     shapes.push(shape);
   }
+  // fillet welds: each bead is its triangle swept along the seam
+  for (const w of fr.welds ?? []) {
+    const L = Math.hypot(w.along.x, w.along.y, w.along.z);
+    if (L < 1e-9) continue;
+    const [p0, p1, p2] = w.tri;
+    const nrm = { x: w.along.x / L, y: w.along.y / L, z: w.along.z / L };
+    const e1 = { x: p1.x - p0.x, y: p1.y - p0.y, z: p1.z - p0.z };
+    const z = Math.hypot(e1.x, e1.y, e1.z);
+    const xd = { x: e1.x / z, y: e1.y / z, z: e1.z / z };
+    // local y = normal × x
+    const ly = { x: nrm.y * xd.z - nrm.z * xd.y, y: nrm.z * xd.x - nrm.x * xd.z, z: nrm.x * xd.y - nrm.y * xd.x };
+    const e2 = { x: p2.x - p0.x, y: p2.y - p0.y, z: p2.z - p0.z };
+    const u = e2.x * xd.x + e2.y * xd.y + e2.z * xd.z;
+    const v = e2.x * ly.x + e2.y * ly.y + e2.z * ly.z;
+    const plane = new r.Plane(occ(p0), occ(xd), occ(nrm));
+    const tri = r.draw([0, 0]).lineTo([z, 0]).lineTo([u, v]).close();
+    shapes.push((tri.sketchOnPlane(plane) as Replicad.Sketch).extrude(L) as Shape);
+  }
   return shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
 }
 

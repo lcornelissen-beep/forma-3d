@@ -206,10 +206,20 @@ export interface Member {
   axisLength: number;
 }
 
+/** Fillet weld bead along one straight piece: triangle (root, leg on the incoming member, leg on the face) swept by `along`. */
+export interface WeldBead {
+  tri: [Vec3, Vec3, Vec3];
+  along: Vec3;
+}
+
 export interface Frame {
   section: Section;
   def: SectionDef;
   members: Member[];
+  /** fillet welds at the butt joints (spec.weld) */
+  welds?: WeldBead[];
+  /** total seam length (m) */
+  weldLength?: number;
 }
 
 /** Half size of the section seen along a direction v (⊥ dir): bounding-box extent. */
@@ -250,6 +260,7 @@ export function frameMembers(points: Vec3[], closed: boolean, spec: FrameSpec, p
   if (base.some((m) => m.L < 1e-6)) return null;
   const members: Member[] = base.map((m) => ({ start: m.a, dir: m.dir, x: m.x, up: m.up, length: m.L, ext0: 0, ext1: 0, cutLength: m.L, axisLength: m.L }));
   const butt = spec.corner === 'butt';
+  const joints: [number, number][] = [];
   // corners: between member i (in) and i + 1 (out) at points[i + 1]
   const corners = closed ? segs : segs - 1;
   for (let k = 0; k < corners; k++) {
@@ -273,6 +284,7 @@ export function frameMembers(points: Vec3[], closed: boolean, spec: FrameSpec, p
       mj.length -= ej;
       mj.cutLength -= ej;
       mj.axisLength -= ej;
+      if (spec.weld && spec.weld > 0) joints.push([i, j]);
       continue;
     }
     // mitre: plane through the corner, normal along the bisector of both directions
@@ -291,7 +303,56 @@ export function frameMembers(points: Vec3[], closed: boolean, spec: FrameSpec, p
     mj.cutLength += ej;
   }
   if (members.some((m) => m.length < 1e-6)) return null;
-  return { section: s, def, members };
+  if (!joints.length) return { section: s, def, members };
+  const welds: WeldBead[] = [];
+  let weldLength = 0;
+  for (const [i, j] of joints) {
+    const w = filletWelds(members[i], members[j], s, spec.weld!);
+    welds.push(...w.beads);
+    weldLength += w.length;
+  }
+  return { section: s, def, members, welds, weldLength };
+}
+
+/** Is a world point inside the member's prism (section bounding box, along the axis)? */
+function insideMember(m: Member, s: Section, p: Vec3): boolean {
+  const d = sub(p, m.start);
+  const along = dot(d, m.dir);
+  if (along < -m.ext0 - 1e-9 || along > m.length + m.ext1 + 1e-9) return false;
+  return Math.abs(dot(d, m.x)) <= s.w / 2 + 1e-9 && Math.abs(dot(d, m.up)) <= s.h / 2 + 1e-9;
+}
+
+/**
+ * Fillet welds where member `inc` butts against the side of member `run`: around the outline of the
+ * incoming section, a triangular bead with legs z = a·√2 on both parts, only where the face of `run`
+ * carries it (the outer side of an L corner gets none).
+ */
+export function filletWelds(run: Member, inc: Member, s: Section, a: number): { beads: WeldBead[]; length: number } {
+  const z = a * Math.SQRT2;
+  const ring = expandPolyline(s.outer.points, true, s.outer.bulges);
+  const ccw = signedArea(ring) > 0;
+  const at = (q: Vec2): Vec3 => add(add(inc.start, mul(inc.x, q.x)), mul(inc.up, q.y));
+  const beads: WeldBead[] = [];
+  let length = 0;
+  for (let k = 0; k < ring.length; k++) {
+    const p = ring[k];
+    const q = ring[(k + 1) % ring.length];
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const l = Math.hypot(dx, dy);
+    if (l < 1e-9) continue;
+    // outward normal of the outline in the section plane
+    const o2 = ccw ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
+    const o = unit(add(mul(inc.x, o2.x), mul(inc.up, o2.y)));
+    const P = at(p);
+    const Q = at(q);
+    // the face leg must rest on the running member
+    const mid = add(mul(add(P, Q), 0.5), add(mul(o, z * 0.999), mul(inc.dir, -Math.min(1e-4, z * 0.1))));
+    if (!insideMember(run, s, mid)) continue;
+    beads.push({ tri: [P, add(P, mul(inc.dir, z)), add(P, mul(o, z))], along: sub(Q, P) });
+    length += l;
+  }
+  return { beads, length };
 }
 
 /**

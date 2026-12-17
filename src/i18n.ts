@@ -1524,6 +1524,11 @@ const de = {
   'mate.toAngle': "Winkel einstellen",
   'mate.toContact': "Wieder anlegen",
   'mate.toAngleTip': "Statt anliegen: die beiden Flächen in einem festen Winkel halten (0° = aufeinander, 90° = rechtwinklig)",
+  'frame.weld': "Kehlnähte",
+  'frame.weldOff': "Aus",
+  'frame.weldTip': "Kehlnaht mit a = {a} mm an jedem Stumpfstoß (schaltet auf Stumpfstoß um)",
+  'frame.weldLength': "Nahtlänge {m} m, a = {a} mm",
+  'frame.weldNone': "Keine Fläche für eine Kehlnaht: die Stäbe schließen bündig ab",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -3052,6 +3057,11 @@ const en: Record<MessageKey, string> = {
   'mate.toAngle': "Set angle",
   'mate.toContact': "Lay flat again",
   'mate.toAngleTip': "Instead of touching: keep the two faces at a fixed angle (0° = face to face, 90° = square)",
+  'frame.weld': "Fillet welds",
+  'frame.weldOff': "Off",
+  'frame.weldTip': "Fillet weld with throat a = {a} mm at every butt joint (switches to butt joints)",
+  'frame.weldLength': "Seam length {m} m, a = {a} mm",
+  'frame.weldNone': "No face for a fillet weld: the members end flush",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

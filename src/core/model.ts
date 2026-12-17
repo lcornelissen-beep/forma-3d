@@ -64,6 +64,8 @@ export interface FrameSpec {
   corner?: 'miter' | 'butt';
   /** turn of the section around the member axis (degrees) */
   roll?: number;
+  /** fillet welds at butt joints: throat thickness a (m), missing = no welds shown */
+  weld?: number;
 }
 
 export interface SheetSpec {

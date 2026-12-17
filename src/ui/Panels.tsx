@@ -758,6 +758,27 @@ function FrameOptions({ pp }: { pp: PushPullFeature }) {
         </div>
       </div>
       <button className="btn small" data-testid="frame-roll" onClick={() => set({ roll: ((fr.roll ?? 0) + 90) % 360 || undefined })}>{t('frame.roll', { deg: fr.roll ?? 0 })}</button>
+      <div className="field">
+        <span>{t('frame.weld')}</span>
+        <div className="chips" role="group">
+          {[0, 3, 4, 5].map((a) => (
+            <button
+              key={a}
+              className={`chip ${Math.round((fr.weld ?? 0) * 1000) === a ? 'on' : ''}`}
+              data-testid={`frame-weld-${a}`}
+              title={a ? t('frame.weldTip', { a }) : undefined}
+              onClick={() => set(a ? { weld: a / 1000, corner: 'butt' } : { weld: undefined })}
+            >
+              {a ? `a${a}` : t('frame.weldOff')}
+            </button>
+          ))}
+        </div>
+      </div>
+      {fr.weld ? (
+        <p className="field-note" data-testid="frame-weld-length">
+          {solid?.frame?.weldLength ? t('frame.weldLength', { m: num(solid.frame.weldLength, 2), a: num(fr.weld * 1000) }) : t('frame.weldNone')}
+        </p>
+      ) : null}
       {rows.length > 0 && (
         <div className="cut-list" data-testid="frame-cutlist">
           <div className="section-label">{t('frame.cutList')}</div>

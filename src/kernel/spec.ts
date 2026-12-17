@@ -36,7 +36,7 @@ export interface BodySpec {
   /** sweep of a centered profile along a path at height `elevation` */
   sweep?: { profile: ProfileSpec; path: { points: Vec2[]; bulges: number[] }; smooth?: Vec2[]; closed: boolean; elevation: number; twist?: number; scale?: number };
   /** weldment members (world coordinates, y up): section swept along each axis, ends cut by mitre planes */
-  frame?: { section: Pick<import('../core/frames').Section, 'outer' | 'inner' | 'circle'>; members: import('../core/frames').Member[] };
+  frame?: { section: Pick<import('../core/frames').Section, 'outer' | 'inner' | 'circle'>; members: import('../core/frames').Member[]; welds?: import('../core/frames').WeldBead[] };
   /** loft from profile a at height ea to profile b at height eb */
   loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number; thickness?: number; guided?: { sections: { pts: [number, number][]; z: number }[]; smooth: boolean } };
   y0: number;
@@ -121,7 +121,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     id: solid.id,
     profile,
     ...(solid.side ? { side: solid.side } : {}),
-    ...(solid.frame ? { frame: { section: { outer: solid.frame.section.outer, inner: solid.frame.section.inner, circle: solid.frame.section.circle }, members: solid.frame.members } } : {}),
+    ...(solid.frame ? { frame: { section: { outer: solid.frame.section.outer, inner: solid.frame.section.inner, circle: solid.frame.section.circle }, members: solid.frame.members, ...(solid.frame.welds?.length ? { welds: solid.frame.welds } : {}) } } : {}),
     ...(solid.revolve ? { revolve: { axis: solid.revolve.axis, chain: solid.revolve.chain, angle: solid.revolve.angle } } : {}),
     ...(solid.sweep
       ? {

@@ -429,6 +429,13 @@ export class Viewport {
       },
       /** camera position and orbit target (tests) */
       camera: () => ({ position: this.camera.position.toArray(), target: this.controls.target.toArray() }),
+      /** put the camera at a position looking at a target (tests, screenshots) */
+      lookAt: (pos: [number, number, number], target: [number, number, number]) => {
+        this.camera.position.set(...pos);
+        this.controls.target.set(...target);
+        this.camera.lookAt(this.controls.target);
+        this.controls.update();
+      },
       /** features of the document (tests) */
       features: () => getState().doc.features,
       gizmoPoint: (key: string) => this.gizmoPoint(key),

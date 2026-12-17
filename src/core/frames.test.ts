@@ -97,3 +97,43 @@ describe('weldment members', () => {
     expect(Math.min(...s.outline.map((p) => p.x))).toBeCloseTo(-0.02, 9);
   });
 });
+
+describe('fillet welds', () => {
+  const L = [{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 1, y: 0, z: 0.6 }];
+  const up = { x: 0, y: 1, z: 0 };
+
+  it('puts a bead on the inner side of an L butt joint, none where the tubes end flush', () => {
+    const f = frameMembers(L, false, { section: 'shs-40x40x3', corner: 'butt', weld: 0.003 }, up)!;
+    expect(f.welds!.length).toBeGreaterThan(0);
+    // inner side of the 40 mm tube: 28 mm straight plus parts of the two rounded corners, not the flush top, bottom and outside
+    expect(f.weldLength!).toBeGreaterThan(0.028);
+    expect(f.weldLength!).toBeLessThan(0.028 + 2 * (Math.PI * 0.006) / 2);
+    const z = 0.003 * Math.SQRT2;
+    for (const w of f.welds!) {
+      const [a, b, c] = w.tri;
+      // legs a·√2 long, one along the incoming member (+z), one on the face of the running member
+      expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeCloseTo(z, 9);
+      expect(Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z)).toBeCloseTo(z, 9);
+      expect(b.z - a.z).toBeCloseTo(z, 9);
+      // the face leg stays on the running member (ends at x = 1 + 20 mm, ±20 mm high)
+      expect(c.x).toBeLessThanOrEqual(1.02 + 1e-9);
+      expect(Math.abs(c.y)).toBeLessThanOrEqual(0.02 + 1e-9);
+      // the root lies on the face of the running member (x = 1 − 20 mm)
+      expect(a.z).toBeCloseTo(0.02, 9);
+    }
+  });
+
+  it('a closed frame gets a bead at every corner; mitres and no weld give none', () => {
+    const rect = [{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 1, y: 0, z: 0.6 }, { x: 0, y: 0, z: 0.6 }];
+    const one = frameMembers(L, false, { section: 'shs-40x40x3', corner: 'butt', weld: 0.003 }, up)!.weldLength!;
+    const f = frameMembers(rect, true, { section: 'shs-40x40x3', corner: 'butt', weld: 0.003 }, up)!;
+    expect(f.weldLength!).toBeCloseTo(4 * one, 9);
+    expect(frameMembers(rect, true, { section: 'shs-40x40x3', weld: 0.003 }, up)!.welds).toBeUndefined();
+    expect(frameMembers(rect, true, { section: 'shs-40x40x3', corner: 'butt' }, up)!.welds).toBeUndefined();
+  });
+
+  it('an IPE against an IPE: beads also in the inner corners of the flanges', () => {
+    const f = frameMembers(L, false, { section: 'ipe-120', corner: 'butt', weld: 0.004 }, up)!;
+    expect(f.welds!.length).toBeGreaterThan(2);
+  });
+});
