@@ -643,6 +643,7 @@ export const commands: Command[] = [
   { id: 'cutList', title: 'cmd.cutList', keywords: 'zuschnittsliste zuschnitt sägeliste schnittliste cut list stückliste profile länge gehrung', run: () => void downloadCutList() },
   { id: 'simulate', title: 'cmd.simulate', keywords: 'festigkeit fem simulation statik spannung belastung durchbiegung verformung sicherheit tragfähigkeit eigenfrequenz eigenform schwingung resonanz modalanalyse stress analysis strength load deflection safety factor natural frequency modal vibration resonance', run: () => void store.openStudy() },
   { id: 'sweep', title: 'cmd.sweep', keywords: 'sweep pfad path rohr pipe handlauf gesims extrude along entlang', run: () => void store.addSweep() },
+  { id: 'surface', title: 'cmd.surface', keywords: 'fläche begrenzungsfläche freiformfläche verdicken schale dachfläche gekrümmt zwischen zwei linien boundary surface thicken shell curved panel', run: () => void store.addLoft() },
   { id: 'loft', title: 'cmd.loft', keywords: 'loft ausformen ausformung übergang skin blend verbinden', run: () => void store.addLoft() },
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
   { id: 'tool.stair', title: 'cmd.stair', keywords: 'treppe stair stairs stufen steps aufgang', shortcut: 'T', run: () => store.setTool('stair') },
@@ -742,7 +743,7 @@ store.setCommandRunner(runCommand);
 /** Groups for browsing every function (palette with nothing typed, "All functions" button). */
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
   { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
-  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'dome', 'rib', 'sheetMetal', 'flatPattern', 'frame', 'cutList'] },
+  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },

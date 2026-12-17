@@ -1140,6 +1140,7 @@ export function PropertiesPanel() {
           <div className="chips">
             <button className="chip" data-testid="make-loft" onClick={() => addLoft()}><Icon.loft /> {t('props.makeLoft')}</button>
             <button className="chip" data-testid="make-sweep" onClick={() => addSweep()}><Icon.sweep /> {t('props.makeSweep')}</button>
+            {selection.every((id) => { const x = findFeature(doc, id); return x?.type === 'polyline' && !x.closed; }) && <button className="chip" data-testid="make-surface" onClick={() => addLoft()}><Icon.loft /> {t('cmd.surface')}</button>}
           </div>
         )}
         {selection.some((id) => findFeature(doc, id)?.type === 'polyline' && !pushPullFor(doc, id)) && selection.some((id) => bodyIdOf(doc, id)) && (
@@ -1227,6 +1228,7 @@ export function PropertiesPanel() {
       <aside className="panel right floating" data-testid="properties">
         <h2>{t('props.title')}</h2>
         <NameField feature={f} />
+        {f.type === 'loft' && f.thickness !== undefined && <LengthField testId="prop-surface-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />}
         {f.type === 'revolve' && <CountField label={t('props.revolveAngle')} testId="prop-angle" value={f.angle} onCommit={(angle) => angle > 0 && angle <= 360 && editFeature(f.id, { angle })} />}
         {f.type === 'revolve' && (
           <>
@@ -2420,7 +2422,7 @@ export function HistoryPanel() {
                                       : f.type === 'hole'
                                         ? `${f.thread ?? '⌀ ' + fmt(f.diameter)}${f.depth === undefined ? ' ↧' : ' × ' + fmt(f.depth)}`
                                       : f.type === 'loft'
-                                        ? fmt(Math.abs(elevOf(f.tool) - elevOf(f.target)))
+                                        ? f.thickness !== undefined ? `t ${fmt(f.thickness)}` : fmt(Math.abs(elevOf(f.tool) - elevOf(f.target)))
                                         : f.type === 'import'
                                           ? f.format.toUpperCase()
                                           : f.type === 'dome'

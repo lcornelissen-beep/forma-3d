@@ -26,7 +26,7 @@ Zusatzprogramm (Fotoansicht im Modell), keine Architektur (eigener Bereich mit I
 | 13 | Modellmaße übernehmen, Einzelmaße, ISO 286, ISO 1101, ISO 1302, Detail-/Ausbruch-/Hilfsansicht, Positionsnummern, Revisionstabelle, DXF/DWG, Vektor-PDF, eigene Schriftfelder, Helix/3D-Skizze | Werkstatt fertigt ohne Rückfrage |
 | 14 | Blech (Flansche, Laschen, Abwicklung mit K-Faktor als DXF), Schweißkonstruktionen (DIN-Profile, Eckbehandlung, Zuschnittsliste) | Blechgehäuse abgewickelt, Rahmen mit Zuschnittsliste |
 | 15 | FEM lineare Statik (Netz, Kräfte, Lager, Spannung/Verformung, Sicherheitsfaktor), Eigenfrequenzen, GPU | Biegebalken trifft Lehrbuch auf 5 % — ✅ erreicht (Durchbiegung < 1 %, f1 0,3 %; GPU offen) |
-| 16 | Begrenzungs-/Füllflächen, Trimmen, Verdicken, Krümmung; Formschrägen-Analyse, Kern/Kavität; 3MF, Druckvorbereitung, 2,5D-Fräsen | Spritzgussform für ein Gehäuse |
+| 16 | Begrenzungs-/Füllflächen, Trimmen, Verdicken, Krümmung; Formschrägen-Analyse, Kern/Kavität; 3MF, Druckvorbereitung, 2,5D-Fräsen | Spritzgussform für ein Gehäuse — ✅ erreicht (Form mit Kern/Kavität, Formschrägen-Analyse, 3MF, 2,5D-Fräsen; Trimmen/Füllflächen offen) |
 | 17 | Echtzeit-Zusammenarbeit, Versionen/Freigabe, große Baugruppen (Detailstufen), MBD, Skript-API/Makros, Offline-App | 2 Personen gleichzeitig an 1.000 Teilen |
 
 Quellen: solidworks.com „What's New in SOLIDWORKS Design 2027“, Capterra (4,6/5, 767 Bewertungen), G2 (4,5/5, 720 Bewertungen).

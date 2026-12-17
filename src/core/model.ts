@@ -314,6 +314,8 @@ export interface LoftFeature {
   target: string;
   /** upper sketch */
   tool: string;
+  /** two open lines: the surface between them, thickened by this much (m) */
+  thickness?: number;
   params?: Record<string, ParamExpr>;
   material?: string;
 }

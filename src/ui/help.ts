@@ -58,6 +58,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'refPlanes', cat: 'cad', title: 'help.refPlanes.title', text: 'help.refPlanes.body', command: 'plane.front' },
   { id: 'pathPattern', cat: 'cad', title: 'help.pathPattern.title', text: 'help.pathPattern.body', command: 'curvePattern' },
   { id: 'draftAnalysis', cat: 'cad', title: 'help.draft.title', text: 'help.draft.body', command: 'draftAnalysis' },
+  { id: 'surface', cat: 'freeform', title: 'help.surface.title', text: 'help.surface.body', command: 'surface' },
   { id: 'cam', cat: 'cad', title: 'help.cam.title', text: 'help.cam.body', command: 'cam' },
   { id: 'print3d', cat: 'cad', title: 'help.print.title', text: 'help.print.body', command: 'print3d' },
   { id: 'mold', cat: 'cad', title: 'help.mold.title', text: 'help.mold.body', command: 'mold' },

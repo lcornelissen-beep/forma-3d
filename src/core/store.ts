@@ -8,7 +8,7 @@ import { fixFor } from './fixes';
 import { mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
+import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -1672,6 +1672,18 @@ export function updateStudy(patch: Partial<import('./model').Study>) {
 /** Loft between the two selected closed sketches (at different heights). */
 export function addLoft(): boolean {
   const res = rebuild(state.doc);
+  // two open lines: a surface between them, made solid with a thickness
+  const lines = state.doc.features.filter((f): f is Extract<Feature, { type: 'polyline' }> => state.selection.includes(f.id) && f.type === 'polyline' && !f.closed && !f.face);
+  if (lines.length === 2 && Math.abs(elevationOf(lines[0]) - elevationOf(lines[1])) > 1e-6) {
+    const [lo, hi] = elevationOf(lines[0]) < elevationOf(lines[1]) ? lines : [lines[1], lines[0]];
+    const xs = [...lo.points, ...hi.points].map((p) => p.x);
+    const ys = [...lo.points, ...hi.points].map((p) => p.y);
+    const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), elevationOf(hi) - elevationOf(lo));
+    const n = state.doc.features.filter((f) => f.type === 'loft').length + 1;
+    const f: Feature = { id: newId('loft'), type: 'loft', name: `${t('feature.surface')} ${n}`, target: lo.id, tool: hi.id, thickness: Math.min(0.02, niceRound(size * 0.01)) || 0.001 };
+    commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+    return true;
+  }
   const sks = res.sketches.filter((x) => state.selection.includes(x.id) && x.fillable);
   if (sks.length !== 2 || Math.abs(sks[0].elevation - sks[1].elevation) < 1e-6) {
     toast(t('toast.loft.noProfiles'), 'error');

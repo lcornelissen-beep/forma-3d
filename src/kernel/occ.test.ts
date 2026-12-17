@@ -675,3 +675,34 @@ describe('Phase 16: mould (core and cavity)', () => {
     expect(bad.errors.map((e) => e.code)).toContain('mold-geometry');
   });
 });
+
+describe('Phase 16e: surface between two open lines, thickened', () => {
+  it('a flat strip between two parallel lines becomes a plate of the thickness', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'a', type: 'polyline', name: 'A', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }], closed: false },
+      { id: 'b', type: 'polyline', name: 'B', points: [{ x: 0, y: 3 }, { x: 4, y: 3 }], closed: false, elevation: 2 },
+      { id: 'l', type: 'loft', name: 'L', target: 'a', tool: 'b', thickness: 0.1 },
+    ] as FormaDocument['features'];
+    const res = rebuild(d);
+    expect(res.errors).toEqual([]);
+    const [spec] = allBodySpecs(d);
+    const r = buildBody(replicad, spec);
+    expect(r.errors).toEqual([]);
+    // a sloped strip 4 long, √(3² + 2²) wide, 0,1 thick
+    expect(Math.abs(volume(r.mesh!))).toBeCloseTo(4 * Math.sqrt(13) * 0.1, 3);
+  });
+
+  it('a curved line gives a curved shell', () => {
+    const d = emptyDocument();
+    d.features = [
+      { id: 'a', type: 'polyline', name: 'A', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }], bulges: [0.4], closed: false },
+      { id: 'b', type: 'polyline', name: 'B', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }], closed: false, elevation: 2 },
+      { id: 'l', type: 'loft', name: 'L', target: 'a', tool: 'b', thickness: 0.05 },
+    ] as FormaDocument['features'];
+    const [spec] = allBodySpecs(d);
+    const r = buildBody(replicad, spec);
+    expect(r.errors).toEqual([]);
+    expect(Math.abs(volume(r.mesh!))).toBeGreaterThan(4 * 2 * 0.05 * 0.9);
+  });
+});

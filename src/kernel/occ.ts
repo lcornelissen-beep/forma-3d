@@ -211,7 +211,35 @@ function twistedSweep(r: R, sw: NonNullable<BodySpec['sweep']>): Shape {
   return sections[0].loftWith(sections.slice(1), { ruled: false }) as Shape;
 }
 
+/** Open line as a wire at height z (OCC: plan y → −y). */
+function openWire(r: R, p: ProfileSpec, z: number): Replicad.Wire {
+  if (p.kind !== 'poly') throw new Error('open line expected');
+  const pts = p.points;
+  let pen = r.draw([pts[0].x, -pts[0].y]);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const b = pts[i + 1];
+    const bulge = p.bulges[i] ?? 0;
+    if (Math.abs(bulge) < 1e-9) pen = pen.lineTo([b.x, -b.y]);
+    else {
+      const m = segmentMid(pts[i], b, bulge);
+      pen = pen.threePointsArcTo([b.x, -b.y], [m.x, -m.y]);
+    }
+  }
+  return (pen.done().sketchOnPlane('XY', z) as Replicad.Sketch).wire;
+}
+
 function lofted(r: R, l: NonNullable<BodySpec['loft']>): Shape {
+  if (l.thickness) {
+    // surface through the two lines, thickened (upwards along its normal) into a solid
+    const shell = r.loft([openWire(r, l.a, l.ea), openWire(r, l.b, l.eb)], { ruled: false }, true);
+    const oc = r.getOC() as any;
+    const mk = new oc.BRepOffsetAPI_MakeThickSolid();
+    mk.MakeThickSolidBySimple(shell.wrapped, l.thickness);
+    const solid = r.cast(mk.Shape()) as Shape;
+    mk.delete();
+    if (!(Math.abs(r.measureVolume(solid)) > 1e-15)) throw new Error("thicken failed");
+    return solid;
+  }
   const a = drawing(r, l.a).sketchOnPlane('XY', l.ea) as Replicad.Sketch;
   const b = drawing(r, l.b).sketchOnPlane('XY', l.eb) as Replicad.Sketch;
   return a.loftWith(b) as Shape;

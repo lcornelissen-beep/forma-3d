@@ -1323,6 +1323,10 @@ const de = {
   'cam.add.pocket': "Tasche",
   'cam.add.outside': "Außen",
   'cam.add.inside': "Innen",
+  'feature.surface': "Fläche",
+  'cmd.surface': "Fläche zwischen zwei Linien (verdickt)",
+  'help.surface.title': "Gekrümmte Fläche zwischen zwei Linien",
+  'help.surface.body': "Zeichne zwei offene Linien auf verschiedenen Höhen (gerade oder mit Bögen), wähle beide und „Fläche zwischen zwei Linien“. FORMA spannt eine glatte Fläche dazwischen und macht daraus mit der eingestellten Dicke einen Körper – für geschwungene Dächer, Rampen, Schalen und Verkleidungen. Die Dicke änderst du in den Eigenschaften.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2650,6 +2654,10 @@ const en: Record<MessageKey, string> = {
   'cam.add.pocket': "Pocket",
   'cam.add.outside': "Outside",
   'cam.add.inside': "Inside",
+  'feature.surface': "Surface",
+  'cmd.surface': "Surface between two lines (thickened)",
+  'help.surface.title': "Curved surface between two lines",
+  'help.surface.body': "Draw two open lines at different heights (straight or with arcs), select both and \"Surface between two lines\". FORMA spans a smooth surface between them and turns it into a body of the set thickness – for curved roofs, ramps, shells and panels. Change the thickness in Properties.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

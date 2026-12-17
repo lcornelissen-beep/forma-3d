@@ -103,7 +103,7 @@ export interface SolidShape {
   /** smoothed with subdivision (push/pull bodies without CAD-kernel modifiers) */
   subd?: { levels: number; crease: boolean; rings?: number; moves?: CageMoves };
   /** loft between two sketches: exact chains and their heights */
-  loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[] };
+  loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[]; thickness?: number };
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
   /** assembly part moved/turned (display, STEP/STL, drawings) */
@@ -527,7 +527,10 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     if (f.type === 'revolve' || f.type === 'loft') {
       const a = sketches.get(f.target);
       const b = f.type === 'loft' ? sketches.get(f.tool) : undefined;
-      const usable = (x: typeof a) => !!x && !x.f.face && x.shape.fillable && !consumed.has(x.f.id);
+      // a loft with a thickness spans a surface between two open lines
+      const openLine = (x: typeof a) => !!x && x.f.type === 'polyline' && !x.f.closed;
+      const surf = f.type === 'loft' && (f.thickness ?? 0) > 0 && openLine(a) && openLine(b);
+      const usable = (x: typeof a) => !!x && !x.f.face && (surf || x.shape.fillable) && !consumed.has(x.f.id);
       if (!usable(a) || (f.type === 'loft' && (!usable(b) || b === a))) {
         res.errors.push({ featureId: f.id, code: f.type === 'loft' ? 'loft-profiles' : 'revolve-profile' });
         continue;
@@ -559,7 +562,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         profileId: lo.f.id,
         profileType: lo.f.type,
         outline: lo.shape.points,
-        loft: { a: sketchChain(lo.f), ea: Math.min(ea, eb), b: sketchChain(hi.f), eb: Math.max(ea, eb), outlineB: hi.shape.points },
+        loft: { a: sketchChain(lo.f), ea: Math.min(ea, eb), b: sketchChain(hi.f), eb: Math.max(ea, eb), outlineB: hi.shape.points, ...(surf ? { thickness: f.thickness } : {}) },
         y0: Math.min(ea, eb),
         y1: Math.max(ea, eb),
       };
