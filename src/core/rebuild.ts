@@ -2,7 +2,7 @@ import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
 import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceNormal3, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoldFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { expandPolyline, isSimplePolygon, outlineOf, signedArea } from './sketch';
-import { sheetSection } from './sheetmetal';
+import { flangeProfile, sheetSection } from './sheetmetal';
 import { frameMembers, memberPoint, type Frame } from './frames';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -70,7 +70,7 @@ export interface SolidShape {
   /** exact profile when the body does not come from a sketch (walls, sheet metal) */
   profile?: Chain;
   /** sheet metal: thickness, radius, flat length and bends (for the flat pattern) */
-  sheet?: import('./model').SheetSpec & { flatLength: number; bends: import('./sheetmetal').SheetBend[] };
+  sheet?: import('./sheetmetal').SheetData;
   /** weldment: steel members along a line (exact in the kernel, mitres included) */
   frame?: Frame;
   /** set for walls: id of the wall feature */
@@ -130,6 +130,7 @@ export type RebuildErrorCode =
   | 'degenerate-circle'
   | 'open-profile'
   | 'sheet-geometry'
+  | 'sheet-flange'
   | 'frame-geometry'
   | 'self-intersecting'
   | 'fillet-target'
@@ -636,8 +637,19 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         profile: { points: sec.points, bulges: sec.bulges },
         y0: e + Math.min(0, f.distance),
         y1: e + Math.max(0, f.distance),
-        sheet: { ...f.sheet, flatLength: sec.flatLength, bends: sec.bends },
+        sheet: { ...f.sheet, flatLength: sec.flatLength, bends: sec.bends, mid: sec.mid, pieces: sec.pieces },
       };
+      // edge flanges: a quarter ring plus the flange swept along their piece, fused to the sheet
+      for (const [i, fl] of (f.sheet.flanges ?? []).entries()) {
+        const piece = sec.pieces[fl.piece];
+        const side = piece ? flangeProfile(f.sheet, piece, fl, solid.y0, solid.y1, sec.mid.points) : null;
+        if (!side) {
+          res.errors.push({ featureId: f.id, code: 'sheet-flange' });
+          continue;
+        }
+        const tool: SolidShape = { cuts: [], fillets: [], shells: [], patterns: [], booleans: [], id: `${f.id}:flange${i}`, profileId: sk.id, profileType: 'polyline', outline: sideFootprint(side), side, ...sideHeights(side), material: f.material };
+        solid.booleans.push({ feature: { id: `${f.id}:flange${i}`, type: 'boolean', name: f.name, op: 'union', target: f.id, tool: tool.id }, tool });
+      }
       res.solids.push(solid);
       bodies.set(solid.id, solid);
       continue;
@@ -811,11 +823,27 @@ function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
 }
 
 /** The body whose top face carries a sketch at height e (most recent body wins). */
+function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const o = (p: Vec2, q: Vec2, r: Vec2) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+function outlinesOverlap(p: Vec2[], q: Vec2[]): boolean {
+  if (p.some((x) => pointInPolygon(x, q)) || q.some((x) => pointInPolygon(x, p))) return true;
+  for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++) if (segmentsCross(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length])) return true;
+  return false;
+}
+
 function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape | undefined {
   const c = outline.reduce((acc, p) => ({ x: acc.x + p.x / outline.length, y: acc.y + p.y / outline.length }), { x: 0, y: 0 });
   for (let i = solids.length - 1; i >= 0; i--) {
     const s = solids[i];
     if (Math.abs(s.y1 - e) < 1e-6 && pointInPolygon(c, s.outline)) return s;
+  }
+  // a thin sheet rarely holds the outline's centre: a notch across its edge still cuts it
+  for (let i = solids.length - 1; i >= 0; i--) {
+    const s = solids[i];
+    if (s.sheet && Math.abs(s.y1 - e) < 1e-6 && outlinesOverlap(s.outline, outline)) return s;
   }
   return undefined;
 }

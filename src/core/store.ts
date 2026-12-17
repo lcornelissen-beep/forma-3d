@@ -16,6 +16,7 @@ import { parseDims, parseLength, type LengthUnit } from './units';
 import type { MeasurePick } from './measure';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
+import { unfoldPoint } from './sheetmetal';
 import { SECTIONS } from './frames';
 import { importDxf, type ImportedSketch } from '../io/dxf';
 import { expandChain, nearestSegment, wallGeometry } from './walls';
@@ -1656,6 +1657,52 @@ export function addSheetMetal(): boolean {
     return false;
   }
   commit(next, { selection: [f.id], tool: 'select', draft: null });
+  return true;
+}
+
+/**
+ * Edge flange: bends a 90° flange off the picked top or bottom edge of a sheet-metal part (the straight
+ * piece the edge belongs to). Without a picked edge it says what to pick.
+ */
+export function addSheetFlange(): boolean {
+  const e = state.subSel.find((x) => x.kind === 'edge');
+  const solids = rebuild(state.doc).solids;
+  const solid = e ? solids.find((x) => x.id === e.body && x.sheet) : undefined;
+  const f = solid ? state.doc.features.find((x) => x.id === solid.id) : undefined;
+  if (!e?.pts || !solid?.sheet || f?.type !== 'pushpull' || !f.sheet) {
+    toast(t('toast.flange.pick'), 'error');
+    setPickFilter('edge');
+    return false;
+  }
+  const sh = solid.sheet;
+  const n = e.pts.length / 3;
+  let x = 0;
+  let z = 0;
+  let ys = 0;
+  let spread = 0;
+  for (let i = 0; i < n; i++) {
+    x += e.pts[i * 3] / n;
+    ys += e.pts[i * 3 + 1] / n;
+    z += e.pts[i * 3 + 2] / n;
+  }
+  for (let i = 0; i < n; i++) spread = Math.max(spread, Math.abs(e.pts[i * 3 + 1] - ys));
+  const tol = sh.thickness + 1e-4;
+  const edge = Math.abs(ys - solid.y1) < tol && spread < tol ? 'top' : Math.abs(ys - solid.y0) < tol && spread < tol ? 'bottom' : null;
+  const at = edge ? unfoldPoint(sh, { x, y: z }) : null;
+  const piece = at ? sh.pieces.findIndex((p) => at.s >= p.s0 - 1e-6 && at.s <= p.s1 + 1e-6) : -1;
+  if (!edge || piece < 0) {
+    toast(t('toast.flange.edge'), 'error');
+    return false;
+  }
+  const list = f.sheet.flanges ?? [];
+  if (list.some((fl) => fl.piece === piece && fl.edge === edge)) {
+    toast(t('toast.flange.exists'), 'error');
+    return false;
+  }
+  const length = Math.max(0.015, niceRound(sh.radius + sh.thickness + 0.01));
+  const doc = updateFeature(state.doc, f.id, { sheet: { ...f.sheet, flanges: [...list, { piece, edge, length }] } });
+  commit(doc, { selection: [f.id], subSel: [], tool: 'select' });
+  toast(t('toast.flange.added'));
   return true;
 }
 

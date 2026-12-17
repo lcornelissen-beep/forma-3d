@@ -701,6 +701,7 @@ export const commands: Command[] = [
   { id: 'revolve', title: 'cmd.revolve', keywords: 'drehen drehkörper revolve lathe rotation drehteil rotationskörper vase', run: () => void store.addRevolve() },
   { id: 'tool.spline', title: 'cmd.spline', keywords: 'spline kurve curve bezier nurbs freiform glatt smooth', shortcut: 'S', run: () => store.setTool('line', 'line', false, true) },
   { id: 'sheetMetal', title: 'cmd.sheetMetal', keywords: 'blech blechteil kantteil abkanten biegen winkel profil sheet metal bend flange flansch bracket halter', run: () => void store.addSheetMetal() },
+  { id: 'sheetFlange', title: 'cmd.sheetFlange', keywords: 'lasche kantenlasche flansch abkanten kante umbiegen bördeln edge flange tab sheet metal blech', run: () => void store.addSheetFlange() },
   { id: 'flatPattern', title: 'cmd.flatPattern', keywords: 'abwicklung zuschnitt laser biegelinie flat pattern unfold blank dxf blech', run: () => void downloadFlatPattern() },
   { id: 'frame', title: 'cmd.frame', keywords: 'schweißkonstruktion schweissen rahmen gestell profil stahlbau rohr vierkantrohr ipe träger winkel weldment frame structure member tube beam', run: () => void store.addFrame() },
   { id: 'cutList', title: 'cmd.cutList', keywords: 'zuschnittsliste zuschnitt sägeliste schnittliste cut list stückliste profile länge gehrung', run: () => void downloadCutList() },
@@ -809,7 +810,7 @@ store.setCommandRunner(runCommand);
 /** Groups for browsing every function (palette with nothing typed, "All functions" button). */
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
   { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.ellipse', 'mirrorSketch', 'convertEntities', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
-  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'flatPattern', 'frame', 'cutList'] },
+  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'sheetFlange', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },

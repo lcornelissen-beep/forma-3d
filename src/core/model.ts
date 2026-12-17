@@ -73,6 +73,19 @@ export interface SheetSpec {
   k?: number;
   /** material on the other side of the line */
   flip?: boolean;
+  /** edge flanges (90°) along the top or bottom edge of straight pieces */
+  flanges?: SheetFlange[];
+}
+
+/** An edge flange: bent 90° off the top or bottom edge of one straight piece of the sheet. */
+export interface SheetFlange {
+  /** index of the straight piece (0 = first piece of the line) */
+  piece: number;
+  edge: 'top' | 'bottom';
+  /** outside length, from the sheet's outer face to the flange end (m) */
+  length: number;
+  /** bent toward the material side instead of away from it */
+  flip?: boolean;
 }
 
 /**

@@ -8,7 +8,7 @@ import { niceRound } from './draft';
 
 export interface Fix {
   /** i18n key of the button text */
-  key: 'fix.upto' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
+  key: 'fix.upto' | 'fix.flange' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
   /** length shown in the button (m) */
   length?: number;
   count?: number;
@@ -76,6 +76,15 @@ export function fixFor(doc: FormaDocument, featureId: string, code: RebuildError
     const span = pts.length ? Math.max(Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) : 0;
     const v = niceRound(span * 0.5) || 0.01;
     return { key: 'fix.height', length: v, patch: { distance: v } };
+  }
+  if (f.type === 'pushpull' && code === 'sheet-flange' && f.sheet) {
+    // flanges too short for their bend get a usable length; flanges on pieces that are gone are dropped
+    const sh = f.sheet;
+    const sk = findFeature(doc, f.target);
+    const pieces = sk && 'points' in sk && Array.isArray(sk.points) ? sk.points.length - 1 : 0;
+    const min = round(sh.radius + sh.thickness + Math.max(0.005, 3 * sh.thickness));
+    const flanges = (sh.flanges ?? []).filter((x) => x.piece >= 0 && x.piece < pieces).map((x) => (x.length - sh.radius - sh.thickness > 1e-6 ? x : { ...x, length: min }));
+    return { key: 'fix.flange', patch: { sheet: { ...sh, flanges } } };
   }
   if (f.type === 'pushpull' && code === 'upto-target') return { key: 'fix.upto', patch: { upTo: undefined } };
   if (f.type === 'sweep' && code === 'sweep-twist') return { key: 'fix.twist', patch: { twist: undefined, scale: undefined } };

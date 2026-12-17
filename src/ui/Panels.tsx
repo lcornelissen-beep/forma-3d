@@ -762,6 +762,21 @@ function SheetOptions({ pp }: { pp: PushPullFeature }) {
         <CountField label={t('sheet.k')} testId="sheet-k" value={sh.k} onCommit={(k) => (k > 0 && k <= 1 ? set({ k }) : toast(t('sheet.kRange'), 'error'))} />
       )}
       <button className="btn small" data-testid="sheet-flip" onClick={() => set({ flip: !sh.flip || undefined })}>{t('sheet.flip')}</button>
+      <div className="section-label">{t('sheet.flanges')}</div>
+      {(sh.flanges ?? []).map((fl, i) => {
+        const patch = (p: Partial<typeof fl>) => set({ flanges: (sh.flanges ?? []).map((x, k) => (k === i ? { ...x, ...p } : x)) });
+        return (
+          <div key={i} className="flange-row" data-testid={`sheet-flange-${i}`}>
+            <span className="flange-title">{t('sheet.flange.row', { n: fl.piece + 1, edge: t(fl.edge === 'top' ? 'sheet.flange.top' : 'sheet.flange.bottom') })}</span>
+            <LengthField testId={`sheet-flange-length-${i}`} label={t('sheet.flange.length')} value={fl.length} onCommit={(v) => v > 0 && patch({ length: v })} />
+            <div className="chips">
+              <button className="chip" data-testid={`sheet-flange-flip-${i}`} onClick={() => patch({ flip: !fl.flip || undefined })}>{t('sheet.flange.flip')}</button>
+              <button className="icon-btn ghost small" aria-label={t('history.delete')} title={t('history.delete')} data-testid={`sheet-flange-del-${i}`} onClick={() => set({ flanges: (sh.flanges ?? []).filter((_, k) => k !== i) })}><Icon.trash /></button>
+            </div>
+          </div>
+        );
+      })}
+      <p className="field-note">{t('sheet.flange.hint')}</p>
       {solid?.sheet && (
         <p className="field-note" data-testid="sheet-flat">
           {t('sheet.flatInfo', { l: formatLength(solid.sheet.flatLength, unit, lang), h: formatLength(solid.y1 - solid.y0, unit, lang), n: solid.sheet.bends.length })}
@@ -1008,8 +1023,14 @@ const DIRS: [string, [number, number, number]][] = [
 ];
 
 /** What was picked with the selection filter: sizes, the distance between two, and what to do with it. */
+/** Is this body a sheet-metal part (push/pull with sheet options)? */
+function isSheetBody(doc: import('../core/model').FormaDocument, id: string): boolean {
+  return doc.features.some((f) => f.id === id && f.type === 'pushpull' && !!f.sheet);
+}
+
 function SubSelPanel({ items }: { items: SubElement[] }) {
   const t = useT();
+  const doc = useStore((s) => s.doc);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
   const fmt = (v: number) => formatLength(v, unit, lang);
@@ -1096,6 +1117,7 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
             <button className="chip" data-testid="sub-fillet" onClick={() => filletPickedEdge('round')}>{t('sub.fillet')}</button>
             <button className="chip" data-testid="sub-chamfer" onClick={() => filletPickedEdge('chamfer')}>{t('sub.chamfer')}</button>
             <button className="chip" data-testid="sub-convert" onClick={() => runCommand('convertEntities')} title={t('cmd.convertEntities')}>{t('sub.convert')}</button>
+            {isSheetBody(doc, el.body) && <button className="chip" data-testid="sub-flange" onClick={() => runCommand('sheetFlange')}>{t('cmd.sheetFlange')}</button>}
           </>
         )}
         <button className="chip" data-testid="sub-measure" onClick={() => runCommand('tool.measure')}>{t('sub.measure')}</button>

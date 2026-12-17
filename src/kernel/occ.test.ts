@@ -731,3 +731,26 @@ describe('Phase 16e: surface between two open lines, thickened', () => {
     expect(maxZ).toBeCloseTo(5, 3); // plan y: cy + rx
   });
 });
+
+describe('sheet metal in the kernel', () => {
+  it('an edge flange is fused to the sheet: volume grows by the quarter ring and the flange', () => {
+    const t = 0.002;
+    const docOf = (flanges?: unknown[]) =>
+      ({
+        ...emptyDocument(),
+        features: [
+          { id: 'l', type: 'polyline', name: 'Linie', points: [{ x: 0, y: 0 }, { x: 0.1, y: 0 }], closed: false },
+          { id: 's', type: 'pushpull', name: 'Blech', target: 'l', distance: 0.05, sheet: { thickness: t, radius: t, ...(flanges ? { flanges } : {}) } },
+        ],
+      }) as FormaDocument;
+    const plain = buildBody(replicad, allBodySpecs(docOf())[0]);
+    const flanged = buildBody(replicad, allBodySpecs(docOf([{ piece: 0, edge: 'top', length: 0.02 }]))[0]);
+    expect(flanged.errors).toEqual([]);
+    const v0 = volume(plain.mesh!);
+    const v1 = volume(flanged.mesh!);
+    expect(v0).toBeCloseTo(0.1 * 0.05 * t, 8);
+    const ring = (Math.PI / 4) * ((2 * t) ** 2 - t ** 2);
+    const flange = (0.02 - 2 * t) * t;
+    expect((v1 - v0) / ((ring + flange) * 0.1)).toBeCloseTo(1, 1);
+  });
+});
