@@ -203,7 +203,7 @@ export interface AppState {
   /** technical drawing sheet shown in the drawing dialog */
   /** tolerance frame or datum waiting to be placed on the drawing by a click */
   sheetPlace: { kind: 'gdt'; sym: import('./model').GdtSym; value: number; datum?: string } | { kind: 'datum'; letter: string } | null;
-  drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean; snaps?: import('../io/drawing').SheetResult['snaps'] } | null;
+  drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean; snaps?: import('../io/drawing').SheetResult['snaps']; page?: number; pages?: string[] } | null;
   /** architect's PDF plan waiting in the import dialog */
   pdfPlan: { name: string; data: ArrayBuffer } | null;
   /** exploded view of the assembly, 0 = assembled … 1 = fully exploded */

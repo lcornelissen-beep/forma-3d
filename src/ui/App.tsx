@@ -175,6 +175,15 @@ function DrawingDialog() {
           <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
         ) : (
           <div className="drawing-body">
+            {sheet.pages && (
+              <div className="sheet-pages" role="tablist" aria-label={t('drawing.pages')}>
+                {sheet.pages.map((name, i) => (
+                  <button key={i} role="tab" aria-selected={i === (sheet.page ?? 0)} className={`chip ${i === (sheet.page ?? 0) ? 'on' : ''}`} onClick={() => refreshDrawing(i)} data-testid={`sheet-page-${i}`}>
+                    {t('drawing.page', { n: i + 1, name })}
+                  </button>
+                ))}
+              </div>
+            )}
             <SheetCanvas url={url} snaps={dimMode || place ? sheet.snaps ?? [] : []} dimMode={dimMode} />
             <SheetInfoForm />
           </div>
@@ -239,7 +248,8 @@ function SheetCanvas({ url, snaps, dimMode }: { url: string; snaps: Snap[]; dimM
     if (!s) return;
     if (place) {
       const notes = getState().doc.sheet?.notes ?? [];
-      const note: SheetNote = place.kind === 'gdt' ? { kind: 'gdt', view: s.view, p: [s.vx, s.vy], sym: place.sym, value: place.value, ...(place.datum ? { datum: place.datum } : {}) } : { kind: 'datum', view: s.view, p: [s.vx, s.vy], letter: place.letter };
+      const pg = getState().drawingSheet?.page ? { sheet: getState().drawingSheet!.page } : {};
+      const note: SheetNote = place.kind === 'gdt' ? { kind: 'gdt', view: s.view, p: [s.vx, s.vy], sym: place.sym, value: place.value, ...(place.datum ? { datum: place.datum } : {}), ...pg } : { kind: 'datum', view: s.view, p: [s.vx, s.vy], letter: place.letter, ...pg };
       setState({ sheetPlace: null });
       updateSheetInfo({ notes: [...notes, note] });
       refreshDrawing();
@@ -250,7 +260,8 @@ function SheetCanvas({ url, snaps, dimMode }: { url: string; snaps: Snap[]; dimM
     const dy = Math.abs(s.vy - first.vy);
     if (Math.max(dx, dy) < 1e-6) return;
     const dims = getState().doc.sheet?.dims ?? [];
-    updateSheetInfo({ dims: [...dims, { view: first.view, a: [first.vx, first.vy], b: [s.vx, s.vy], dir: dx >= dy ? 'h' : 'v', off: -8 }] });
+    const page = getState().drawingSheet?.page;
+    updateSheetInfo({ dims: [...dims, { view: first.view, a: [first.vx, first.vy], b: [s.vx, s.vy], dir: dx >= dy ? 'h' : 'v', off: -8, ...(page ? { sheet: page } : {}) }] });
     refreshDrawing();
     setFirst(null);
   };
@@ -289,7 +300,14 @@ function SheetField({ label, value, onCommit, testId }: { label: string; value: 
 }
 
 /** Title block fields, general tolerance, surface and the change list of the technical drawing. */
+/** Marks (dimensions, tolerances) belong to one sheet of a multi-sheet drawing. */
+function useOnPage() {
+  const page = useStore((s) => s.drawingSheet?.page ?? 0);
+  return (x: { sheet?: number }) => (x.sheet ?? 0) === page;
+}
+
 function SheetInfoForm() {
+  const onPage = useOnPage();
   const t = useT();
   const info = useStore((s) => s.doc.sheet) ?? {};
   const lang = useStore((s) => s.lang);
@@ -332,10 +350,10 @@ function SheetInfoForm() {
           ))}
         </select>
       </label>
-      {(info.dims ?? []).length > 0 && (
+      {(info.dims ?? []).some(onPage) && (
         <>
           <div className="section-label">{t('sheet.dims')}</div>
-          {(info.dims ?? []).map((d, i) => (
+          {(info.dims ?? []).map((d, i) => onPage(d) && (
             <div key={i} className="rev-row dim-row" data-testid={`sheet-dim-${i}`}>
               <strong>{d.dir === 'h' ? '↔' : '↕'}</strong>
               <span>{t(`sheet.view.${d.view}` as MessageKey)} · {dimText(Math.abs(d.dir === 'h' ? d.b[0] - d.a[0] : d.b[1] - d.a[1]), lang)} mm</span>
@@ -367,6 +385,7 @@ const GDT_CHARS: Record<GdtSym, string> = { flatness: '⏥', straightness: '—'
 
 function GdtForm() {
   const t = useT();
+  const onPage = useOnPage();
   const notes = useStore((s) => s.doc.sheet?.notes) ?? [];
   const lang = useStore((s) => s.lang);
   const place = useStore((s) => s.sheetPlace);
@@ -410,7 +429,7 @@ function GdtForm() {
         <button className={`chip ${place?.kind === 'gdt' ? 'on' : ''}`} disabled={!(v > 0)} data-testid="gdt-place" onClick={() => setState({ sheetPlace: place?.kind === 'gdt' ? null : { kind: 'gdt', sym, value: v, ...(datum ? { datum } : {}) } })}>{t('sheet.gdt.place')}</button>
         <button className={`chip ${place?.kind === 'datum' ? 'on' : ''}`} disabled={letters.length >= 26} data-testid="gdt-datum-place" onClick={() => setState({ sheetPlace: place?.kind === 'datum' ? null : { kind: 'datum', letter: nextLetter } })}>{t('sheet.gdt.datumPlace', { l: nextLetter })}</button>
       </div>
-      {notes.map((n, i) => (
+      {notes.map((n, i) => onPage(n) && (
         <div key={i} className="rev-row" data-testid={`gdt-${i}`}>
           <strong>{n.kind === 'datum' ? n.letter : GDT_CHARS[n.sym]}</strong>
           <span>{n.kind === 'datum' ? t('sheet.gdt.datumName', { l: n.letter }) : `${t(`gdt.${n.sym}` as MessageKey)} ${tolText(n.value, lang)}${n.datum ? ` | ${n.datum}` : ''}`}</span>

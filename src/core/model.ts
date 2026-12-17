@@ -701,8 +701,8 @@ export const GDT_SYMS: GdtSym[] = ['flatness', 'straightness', 'circularity', 'c
 
 /** A tolerance frame or a datum feature (letter in a box on a triangle), at a point of a view (view mm). */
 export type SheetNote =
-  | { kind: 'gdt'; view: SheetDim['view']; p: [number, number]; sym: GdtSym; value: number; datum?: string }
-  | { kind: 'datum'; view: SheetDim['view']; p: [number, number]; letter: string };
+  | { kind: 'gdt'; view: SheetDim['view']; p: [number, number]; sym: GdtSym; value: number; datum?: string; sheet?: number }
+  | { kind: 'datum'; view: SheetDim['view']; p: [number, number]; letter: string; sheet?: number };
 
 /**
  * A dimension set by hand on the drawing sheet: between two points of one view (view millimetres, SVG
@@ -715,6 +715,8 @@ export interface SheetDim {
   b: [number, number];
   dir: 'h' | 'v';
   off: number;
+  /** sheet of a multi-sheet drawing (0 = assembly / first sheet, 1… = one sheet per part) */
+  sheet?: number;
 }
 
 export interface Storey {

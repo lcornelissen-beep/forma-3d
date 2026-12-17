@@ -48,6 +48,8 @@ export interface SheetMeta {
   axes?: DrawingAxis[];
   /** title block fields, general tolerance, surface, revisions */
   info?: import('../core/model').SheetInfo;
+  /** multi-sheet drawing: this sheet's index (0 = first) and the number of sheets */
+  page?: { index: number; of: number };
 }
 
 export interface SheetResult {
@@ -67,8 +69,8 @@ const GAP = 28;
 const SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];
 
 const L = {
-  de: { section: 'Schnitt A-A', front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt 1/1', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg', number: 'Zeichnungsnummer', drawn: 'Gezeichnet', checked: 'Geprüft', tol: 'Allgemeintoleranz', surface: 'Oberfläche', change: 'Änderung', index: 'Index', by: 'Name', rev: 'Index' },
-  en: { section: 'Section A-A', front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet 1/1', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg', number: 'Drawing number', drawn: 'Drawn', checked: 'Checked', tol: 'General tolerance', surface: 'Surface', change: 'Change', index: 'Rev.', by: 'Name', rev: 'Rev.' },
+  de: { section: 'Schnitt A-A', front: 'Vorderansicht', top: 'Draufsicht', left: 'Seitenansicht von links', iso: 'Isometrie', title: 'Benennung', scale: 'Maßstab', date: 'Datum', units: 'Maße in mm', sheet: 'Blatt {n}/{of}', made: 'Erstellt mit FORMA', projection: 'Projektionsmethode 1', skipped: '{n} geglättete Körper nicht dargestellt', pos: 'Pos.', qty: 'Menge', name: 'Benennung', material: 'Werkstoff', mass: 'Masse kg', number: 'Zeichnungsnummer', drawn: 'Gezeichnet', checked: 'Geprüft', tol: 'Allgemeintoleranz', surface: 'Oberfläche', change: 'Änderung', index: 'Index', by: 'Name', rev: 'Index' },
+  en: { section: 'Section A-A', front: 'Front view', top: 'Top view', left: 'Left view', iso: 'Isometric', title: 'Title', scale: 'Scale', date: 'Date', units: 'Dimensions in mm', sheet: 'Sheet {n}/{of}', made: 'Made with FORMA', projection: 'First-angle projection', skipped: '{n} smoothed bodies not shown', pos: 'Item', qty: 'Qty', name: 'Name', material: 'Material', mass: 'Mass kg', number: 'Drawing number', drawn: 'Drawn', checked: 'Checked', tol: 'General tolerance', surface: 'Surface', change: 'Change', index: 'Rev.', by: 'Name', rev: 'Rev.' },
 };
 
 export function scaleLabel(s: number): string {
@@ -642,11 +644,12 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   parts.push(dimension(lx, ly, lx + lf.w * scale, ly, -9, dimText(lf.w, meta.lang), false));
   // dimensions set by hand, and the points they can snap to
   const placed = { front: [front, fx, fyAligned], top: [top, tx, ty], left: [left, lx, ly] } as const;
-  for (const d of meta.info?.dims ?? []) {
+  const onPage = (x: { sheet?: number }) => (x.sheet ?? 0) === (meta.page?.index ?? 0);
+  for (const d of (meta.info?.dims ?? []).filter(onPage)) {
     const [v, x, y] = placed[d.view];
     parts.push(sheetDim(d, v, scale, x, y, meta.lang));
   }
-  for (const n of meta.info?.notes ?? []) {
+  for (const n of (meta.info?.notes ?? []).filter(onPage)) {
     const [v, x, y] = placed[n.view];
     parts.push(sheetNote(n, v, scale, x, y, meta.lang));
   }
@@ -751,7 +754,7 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     `<g class="titletext">` +
     `<text x="${tbx + 2}" y="${tby + 3.2}" class="small">${esc(t.title)}</text>` +
     `<text x="${tbx + 2}" y="${tby + 10.5}" class="big" data-testid="sheet-title">${esc(meta.title)}</text>` +
-    field(tbx + 120, tby, t.number, info.number ?? '', 'mid', 'sheet-number') +
+    field(tbx + 120, tby, t.number, info.number && meta.page && meta.page.of > 1 ? `${info.number}-${meta.page.index + 1}` : (info.number ?? ''), 'mid', 'sheet-number') +
     field(tbx, tby + 13, t.material, info.material ?? '') +
     field(tbx + 60, tby + 13, t.tol, info.tolerance ? `ISO 2768-${info.tolerance}` : '', 'mid', 'sheet-tolerance') +
     field(tbx + 100, tby + 13, t.surface, info.ra ? `Ra ${dimText(info.ra, meta.lang)}` : '') +
@@ -761,7 +764,7 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     field(tbx + 45, tby + 24, t.checked, info.checkedBy ?? '') +
     field(tbx + 90, tby + 24, t.date, meta.date) +
     field(tbx + 120, tby + 24, t.rev, current, 'mid', 'sheet-rev') +
-    `<text x="${tbx + 147}" y="${tby + 30.5}" class="mid">${esc(t.sheet)}</text>` +
+    `<text x="${tbx + 147}" y="${tby + 30.5}" class="mid" data-testid="sheet-page">${esc(t.sheet.replace('{n}', String((meta.page?.index ?? 0) + 1)).replace('{of}', String(meta.page?.of ?? 1)))}</text>` +
     `<text x="${tbx + 2}" y="${tby + 40.5}" class="small">${esc(t.made)}</text>` +
     `<text x="${tbx + 62}" y="${tby + 40.5}" class="small">${esc(t.units)} · A3</text>` +
     `<text x="${tbx + 107}" y="${tby + 40.5}" class="small">${esc(t.projection)}</text>` +

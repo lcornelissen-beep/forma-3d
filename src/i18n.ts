@@ -1436,6 +1436,9 @@ const de = {
   'gdt.position': "Position",
   'gdt.concentricity': "Koaxialität",
   'gdt.runout': "Lauf",
+  'drawing.sheet.assembly': "Zusammenstellung",
+  'drawing.pages': "Blätter",
+  'drawing.page': "Blatt {n}: {name}",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2876,6 +2879,9 @@ const en: Record<MessageKey, string> = {
   'gdt.position': "Position",
   'gdt.concentricity': "Concentricity",
   'gdt.runout': "Runout",
+  'drawing.sheet.assembly': "Assembly",
+  'drawing.pages': "Sheets",
+  'drawing.page': "Sheet {n}: {name}",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

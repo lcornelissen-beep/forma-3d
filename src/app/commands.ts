@@ -369,43 +369,85 @@ export function exportBomCsv() {
 }
 
 /** Last computed views of the technical drawing: title block edits only re-lay the sheet. */
-let lastDrawing: { views: Awaited<ReturnType<typeof kernel.project>>; meta: Parameters<typeof buildSheet>[1]; section: boolean } | null = null;
+type DrawingPage = { name: string; views: Awaited<ReturnType<typeof kernel.project>>; meta: Parameters<typeof buildSheet>[1] };
+let lastDrawing: { pages: DrawingPage[]; section: boolean } | null = null;
 
-/** Re-lays the open technical drawing with the current title, title block fields and revisions. */
-export function refreshDrawing() {
-  if (!lastDrawing) return;
+function pageSheet(i: number) {
   const doc = store.getState().doc;
-  const { views, meta, section } = lastDrawing;
-  const sheet = buildSheet(views, { ...meta, title: doc.name || 'FORMA', info: doc.sheet });
-  store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, snaps: sheet.snaps, ...(section ? { section: true } : {}) } });
+  const { pages } = lastDrawing!;
+  const pg = pages[i];
+  const title = i === 0 ? doc.name || 'FORMA' : pg.name;
+  return buildSheet(pg.views, { ...pg.meta, title, info: doc.sheet, ...(pages.length > 1 ? { page: { index: i, of: pages.length } } : {}) });
 }
 
-/** Technical drawing; with `section` the front view becomes section A-A through the middle (hatched). */
+/** Rebuilds the open sheet from the stored projection (after title block, dimension or tolerance changes). */
+export function refreshDrawing(page?: number) {
+  if (!lastDrawing) return;
+  const n = lastDrawing.pages.length;
+  const i = Math.min(n - 1, Math.max(0, page ?? store.getState().drawingSheet?.page ?? 0));
+  const sheet = pageSheet(i);
+  store.setState({
+    drawingSheet: {
+      svg: sheet.svg,
+      scale: sheet.scaleLabel,
+      snaps: sheet.snaps,
+      ...(lastDrawing.section ? { section: true } : {}),
+      ...(n > 1 ? { page: i, pages: lastDrawing.pages.map((p) => p.name) } : {}),
+    },
+  });
+}
+
+/** Every sheet of the open drawing as SVG (printing). */
+function allDrawingSvgs(): string[] {
+  const sheet = store.getState().drawingSheet;
+  if (!sheet) return [];
+  if (!lastDrawing || sheet.kind === 'arch' || lastDrawing.pages.length < 2) return [sheet.svg];
+  return lastDrawing.pages.map((_, i) => pageSheet(i).svg);
+}
+
+/**
+ * Technical drawing; with `section` the front view becomes section A-A through the middle (hatched).
+ * With two or more parts: sheet 1 shows the assembly with its parts list, then one sheet per part.
+ */
 export async function makeDrawing(section = false) {
   const doc = store.getState().doc;
   const solids = rebuild(doc).solids;
   const smooth = solids.filter((s) => s.subd && !needsKernel(s));
-  const specs = solids
-    .filter((s) => !smooth.includes(s))
-    .map((s) => bodySpec(doc, s))
-    .filter((s): s is NonNullable<typeof s> => s !== null);
+  const kept = solids.filter((s) => !smooth.includes(s));
+  const specOf = (list: typeof kept) => list.map((s) => bodySpec(doc, s)).filter((s): s is NonNullable<typeof s> => s !== null);
+  const specs = specOf(kept);
   if (!specs.length) {
     store.toast(store.t('drawing.empty'), 'error');
     return;
   }
   store.toast(store.t('drawing.working'));
   try {
-    const kept = solids.filter((s) => !smooth.includes(s));
-    const boxes = kept.map(solidBox);
-    const pos = (Math.min(...boxes.map((b) => b.min[2])) + Math.max(...boxes.map((b) => b.max[2]))) / 2;
-    const views = section ? await kernel.project(specs, ['section', 'top', 'left', 'iso'], { axis: 'z', pos }) : await kernel.project(specs);
+    const midOf = (list: typeof kept) => {
+      const boxes = list.map(solidBox);
+      return (Math.min(...boxes.map((b) => b.min[2])) + Math.max(...boxes.map((b) => b.max[2]))) / 2;
+    };
+    const project = (sp: typeof specs, list: typeof kept) => {
+      const pos = midOf(list);
+      return section ? kernel.project(sp, ['section', 'top', 'left', 'iso'], { axis: 'z', pos }) : kernel.project(sp);
+    };
     const lang = store.getState().lang;
     const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
-    const bom = liveParts(doc, solids).length ? await currentBom() : undefined;
-    const axes = drawingAxes(doc, kept);
-    const meta = { title: doc.name || 'FORMA', date, lang, skipped: smooth.length, bom, materialName: (id: string) => store.t(`mat.${id}` as never), axes, ...(section ? { section: { pos } } : {}) };
-    lastDrawing = { views, meta, section };
-    refreshDrawing();
+    const parts = liveParts(doc, solids);
+    const bom = parts.length ? await currentBom() : undefined;
+    const base = { title: doc.name || 'FORMA', date, lang, materialName: (id: string) => store.t(`mat.${id}` as never) };
+    const pages: DrawingPage[] = [];
+    const views = await project(specs, kept);
+    pages.push({ name: doc.name || store.t('drawing.sheet.assembly'), views, meta: { ...base, skipped: smooth.length, bom, axes: drawingAxes(doc, kept), ...(section ? { section: { pos: midOf(kept) } } : {}) } });
+    if (parts.length >= 2) {
+      for (const p of parts) {
+        const mine = kept.filter((s) => p.bodies.includes(s.id));
+        const sp = specOf(mine);
+        if (!sp.length) continue;
+        pages.push({ name: p.name, views: await project(sp, mine), meta: { ...base, axes: drawingAxes(doc, mine), ...(section ? { section: { pos: midOf(mine) } } : {}) } });
+      }
+    }
+    lastDrawing = { pages, section };
+    refreshDrawing(0);
   } catch (e) {
     store.toast(store.t('toast.exportFailed', { msg: e instanceof Error ? e.message : String(e) }), 'error');
   }
@@ -449,7 +491,7 @@ async function makeArchSheet() {
 export function downloadDrawing() {
   const sheet = store.getState().drawingSheet;
   if (!sheet) return;
-  const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}.svg`;
+  const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}${sheet.pages ? `-blatt${(sheet.page ?? 0) + 1}` : ''}.svg`;
   download(sheet.svg, name, 'image/svg+xml');
   store.toast(store.t('toast.exportedCad', { name }));
 }
@@ -458,7 +500,7 @@ export function downloadDrawing() {
 export function downloadDrawingDxf() {
   const sheet = store.getState().drawingSheet;
   if (!sheet) return;
-  const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}.dxf`;
+  const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}${sheet.pages ? `-blatt${(sheet.page ?? 0) + 1}` : ''}.dxf`;
   download(dxfBytes(sheetToDxf(sheet.svg)).buffer as ArrayBuffer, name, 'application/dxf');
   store.toast(store.t('toast.exportedCad', { name }));
 }
@@ -503,12 +545,13 @@ export function downloadCutList(): boolean {
 export function printDrawing() {
   const sheet = store.getState().drawingSheet;
   if (!sheet) return;
+  const svgs = allDrawingSvgs().map((x) => x.replace(/^<\?xml[^>]*>\s*/, ''));
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
   document.body.appendChild(frame);
   const d = frame.contentDocument!;
   d.open();
-  d.write(`<!doctype html><title>${fileBase()}</title><style>@page{size:A3 landscape;margin:0}html,body{margin:0}svg{width:420mm;height:297mm;display:block}</style>${sheet.svg.replace(/^<\?xml[^>]*>\s*/, '')}`);
+  d.write(`<!doctype html><title>${fileBase()}</title><style>@page{size:A3 landscape;margin:0}html,body{margin:0}svg{width:420mm;height:297mm;display:block;break-after:page}svg:last-child{break-after:auto}</style>${svgs.join('')}`);
   d.close();
   setTimeout(() => {
     frame.contentWindow?.print();

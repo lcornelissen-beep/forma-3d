@@ -251,6 +251,7 @@ input.has-formula { border-color: var(--accent); }
 .drawing-dialog { width: min(1100px, 94vw); }
 .drawing-dialog h2 { display: flex; align-items: baseline; gap: var(--space-3); }
 .drawing-body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-3); align-items: start; }
+.sheet-pages { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .sheet-info { display: flex; flex-direction: column; gap: var(--space-1); max-height: calc(100vh - 260px); overflow-y: auto; font-size: var(--text-xs); }
 .sheet-info .field { grid-template-columns: 1fr; gap: 2px; }
 .rev-row { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-1); align-items: center; }

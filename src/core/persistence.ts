@@ -189,14 +189,14 @@ export function deserialize(text: string): FormaDocument {
     }
     if (Array.isArray(sh.dims)) {
       const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]);
-      const dims = sh.dims.filter((d) => !!d && (d.view === 'front' || d.view === 'top' || d.view === 'left') && pt(d.a) && pt(d.b) && (d.dir === 'h' || d.dir === 'v') && isNum(d.off)).slice(0, 200);
+      const dims = sh.dims.filter((d) => !!d && (d.view === 'front' || d.view === 'top' || d.view === 'left') && pt(d.a) && pt(d.b) && (d.dir === 'h' || d.dir === 'v') && isNum(d.off) && (d.sheet === undefined || (Number.isInteger(d.sheet) && d.sheet >= 0))).slice(0, 200);
       if (dims.length) out.dims = dims;
     }
     if (Array.isArray(sh.notes)) {
       const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]);
       const letter = (v: unknown) => typeof v === 'string' && /^[A-Z]$/.test(v);
       const notes = sh.notes
-        .filter((n) => !!n && (n.view === 'front' || n.view === 'top' || n.view === 'left') && pt(n.p))
+        .filter((n) => !!n && (n.view === 'front' || n.view === 'top' || n.view === 'left') && pt(n.p) && (n.sheet === undefined || (Number.isInteger(n.sheet) && n.sheet >= 0)))
         .filter((n) => (n.kind === 'gdt' && GDT_SYMS.includes(n.sym) && isNum(n.value) && n.value > 0 && (n.datum === undefined || letter(n.datum))) || (n.kind === 'datum' && letter(n.letter)))
         .slice(0, 100);
       if (notes.length) out.notes = notes;
