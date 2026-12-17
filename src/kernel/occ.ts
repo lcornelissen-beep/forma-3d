@@ -236,7 +236,34 @@ function openWire(r: R, p: ProfileSpec, z: number): Replicad.Wire {
   return (pen.done().sketchOnPlane('XY', z) as Replicad.Sketch).wire;
 }
 
+/** Closed wire through section points at height z (OCC: x, −plan y, z): a periodic B-spline or a polygon. */
+function sectionWire(r: R, pts: [number, number][], z: number, smooth: boolean): Replicad.Wire {
+  const P: [number, number, number][] = pts.map(([x, y]) => [x, -y, z]);
+  if (!smooth) return r.assembleWire(P.map((p, i) => r.makeLine(p, P[(i + 1) % P.length])));
+  const oc = r.getOC() as any;
+  const plain = new oc.NCollection_Array1_gp_Pnt(1, P.length);
+  P.forEach((p, i) => {
+    const q = new oc.gp_Pnt(p[0], p[1], p[2]);
+    plain.SetValue(i + 1, q);
+    q.delete();
+  });
+  const arr = new oc.NCollection_HArray1_gp_Pnt(plain);
+  plain.delete();
+  const interp = new oc.GeomAPI_Interpolate(arr, true, 1e-9);
+  interp.Perform();
+  if (!interp.IsDone()) throw new Error('section curve failed');
+  const edge = new oc.BRepBuilderAPI_MakeEdge(interp.Curve());
+  const wire = r.assembleWire([r.cast(edge.Edge()) as unknown as Replicad.Edge]);
+  interp.delete();
+  edge.delete();
+  return wire;
+}
+
 function lofted(r: R, l: NonNullable<BodySpec['loft']>): Shape {
+  if (l.guided) {
+    const wires = l.guided.sections.map((s) => sectionWire(r, s.pts, s.z, l.guided!.smooth));
+    return r.loft(wires, { ruled: false }) as Shape;
+  }
   if (l.thickness) {
     // surface through the two lines, thickened (upwards along its normal) into a solid
     const shell = r.loft([openWire(r, l.a, l.ea), openWire(r, l.b, l.eb)], { ruled: false }, true);
@@ -273,9 +300,45 @@ export function holeCutter(r: R, h: NonNullable<BodySpec['holes']>[number]): Sha
   let pen = r.draw(pts[0]);
   for (const p of pts.slice(1)) pen = pen.lineTo(p);
   const plane = new r.Plane([0, 0, 0], [1, 0, 0], [0, -1, 0]);
-  let cutter = pen.close().sketchOnPlane(plane).revolve([0, 0, 1], { origin: [0, 0, 0] }) as Shape;
-  // hole axis in OCC coordinates: into the material (−normal); world → OCC: (x, −z, y)
+  const cutter = pen.close().sketchOnPlane(plane).revolve([0, 0, 1], { origin: [0, 0, 0] }) as Shape;
+  return onHoleAxis(cutter, h);
+}
+
+/** Hole axis in OCC coordinates: into the material (−normal); world → OCC: (x, −z, y). */
+function holeAxis(h: NonNullable<BodySpec['holes']>[number]): [number, number, number] {
   const d = [-h.normal.x, h.normal.z, -h.normal.y];
+  const len = Math.hypot(d[0], d[1], d[2]) || 1;
+  return [d[0] / len, d[1] / len, d[2] / len];
+}
+
+/**
+ * Helical groove of an ISO metric internal thread (60°, flats P/8 at the root and P/4 at the crest),
+ * swept along a helix from the face down to `length`, starting a little outside the face.
+ */
+export function threadCutter(r: R, h: NonNullable<BodySpec['holes']>[number], length: number): Shape | null {
+  const g = h.threadGeo;
+  if (!g || !(length > g.pitch)) return null;
+  const P = g.pitch;
+  const rMin = h.diameter / 2;
+  const rMaj = g.major / 2;
+  const over = 0.15 * P; // reaches into the drilled hole so the groove opens cleanly
+  const tan30 = Math.tan(Math.PI / 6);
+  const halfMin = (rMaj - rMin) * tan30 + P / 16 + over * tan30;
+  const prof = r
+    .draw([rMin - over, -halfMin])
+    .lineTo([rMaj, -P / 16])
+    .lineTo([rMaj, P / 16])
+    .lineTo([rMin - over, halfMin])
+    .close()
+    .sketchOnPlane(new r.Plane([0, 0, -P], [1, 0, 0], [0, -1, 0])) as Replicad.Sketch;
+  const helix = r.makeHelix(P, length + P, rMin - over, [0, 0, -P], [0, 0, 1]);
+  const groove = r.genericSweep((prof as unknown as { wire: Replicad.Wire }).wire, helix, { frenet: true }, false) as Shape;
+  return onHoleAxis(groove, h);
+}
+
+/** Turns a cutter built around +Z (from the origin into the material) onto the hole's point and axis. */
+function onHoleAxis(cutter: Shape, h: NonNullable<BodySpec['holes']>[number]): Shape {
+  const d = holeAxis(h);
   const len = Math.hypot(d[0], d[1], d[2]) || 1;
   const dz = d[2] / len;
   const axis: [number, number, number] = [-d[1], d[0], 0];
@@ -348,7 +411,7 @@ export async function inspectImport(r: R, imp: NonNullable<BodySpec['imported']>
   return { min: [a[0], a[2], -b[1]], max: [b[0], b[2], -a[1]], volume };
 }
 
-export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: KernelError[] } {
+export function buildShape(r: R, spec: BodySpec, opts: { cosmeticThreads?: boolean } = {}): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
   const fromFile = spec.imported ? imported.get(spec.imported.hash) : undefined;
   if (spec.imported && !fromFile) throw new Error('import not loaded');
@@ -411,10 +474,21 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: b.id, code: 'kernel' });
     }
   }
-  // standard holes: one revolved cutter each (drill, countersink cone or counterbore step)
+  // standard holes: one revolved cutter each (drill, countersink cone or counterbore step), then the thread
   for (const h of spec.holes ?? []) {
     try {
       shape = shape.cut(holeCutter(r, h)) as Shape;
+      if (h.threadGeo && !opts.cosmeticThreads) {
+        // thread length: the blind depth, or as far as the body reaches along the axis (at most 100 mm)
+        const ax = holeAxis(h);
+        const p = [h.point.x, -h.point.z, h.point.y];
+        const [lo, hi] = shape.boundingBox.bounds;
+        let reach = 0;
+        for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) reach = Math.max(reach, (x - p[0]) * ax[0] + (y - p[1]) * ax[1] + (z - p[2]) * ax[2]);
+        const len = Math.min(h.depth ?? reach, reach, 0.1);
+        const groove = threadCutter(r, h, len);
+        if (groove) shape = shape.cut(groove) as Shape;
+      }
     } catch {
       errors.push({ featureId: h.id, code: 'kernel' });
     }
@@ -613,8 +687,8 @@ export function buildBody(r: R, spec: BodySpec): BodyResult {
 }
 
 /** The body where the assembly puts it: turn about the part centre (z, then y, then x), then move. World → OCC is (x, −z, y). */
-function placed(r: R, spec: BodySpec): Shape {
-  let shape = buildShape(r, spec).shape;
+function placed(r: R, spec: BodySpec, opts: { cosmeticThreads?: boolean } = {}): Shape {
+  let shape = buildShape(r, spec, opts).shape;
   const p = spec.place;
   if (!p) return shape;
   const c: [number, number, number] = [p.center[0], -p.center[2], p.center[1]];
@@ -695,7 +769,8 @@ export function bodyProps(r: R, spec: BodySpec): import('../core/measure').Kerne
 
 /** STEP (text) or binary STL of all bodies. Units: meters in FORMA → millimeters in the file. */
 export async function exportBodies(r: R, specs: BodySpec[], format: 'step' | 'stl'): Promise<ArrayBuffer> {
-  const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);
+  // drawings show threads by the ISO 6410 symbol (thin circle), not as helices
+  const shapes = specs.map((s) => placed(r, s, { cosmeticThreads: true }).scale(1000, [0, 0, 0]) as Shape);
   if (!shapes.length) throw new Error('empty');
   const compound = shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
   const blob = format === 'step' ? compound.blobSTEP() : compound.blobSTL({ binary: true, tolerance: 0.05, angularTolerance: 0.1 }) // mm;
@@ -732,7 +807,8 @@ const PROJECTION: Record<Exclude<DrawingViewName, 'iso' | 'section'>, string> = 
 
 /** Hidden-line projections of all bodies (OpenCascade HLR) for technical drawings. */
 export function projectBodies(r: R, specs: BodySpec[], views: DrawingViewName[] = ['front', 'top', 'left', 'iso'], cut?: SectionCut): ProjectedView[] {
-  const shapes = specs.map((s) => placed(r, s).scale(1000, [0, 0, 0]) as Shape);
+  // drawings show threads by the ISO 6410 symbol (thin circle), not as helices
+  const shapes = specs.map((s) => placed(r, s, { cosmeticThreads: true }).scale(1000, [0, 0, 0]) as Shape);
   if (!shapes.length) return [];
   // middles of the bodies, read before the compound takes the shapes over
   const mid = (sh: Shape) => {

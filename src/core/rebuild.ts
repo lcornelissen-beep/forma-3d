@@ -3,6 +3,7 @@ import { solidBox } from './bom';
 import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceNormal3, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoldFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { expandPolyline, isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { flangeProfile, sheetSection } from './sheetmetal';
+import { guidedSections } from './loftGuide';
 import { frameMembers, memberPoint, type Frame } from './frames';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
@@ -103,7 +104,7 @@ export interface SolidShape {
   /** smoothed with subdivision (push/pull bodies without CAD-kernel modifiers) */
   subd?: { levels: number; crease: boolean; rings?: number; moves?: CageMoves };
   /** loft between two sketches: exact chains and their heights */
-  loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[]; thickness?: number };
+  loft?: { a: Chain; ea: number; b: Chain; eb: number; outlineB: Vec2[]; thickness?: number; guided?: import('./loftGuide').GuidedSections };
   /** other bodies combined into this one, in history order */
   booleans: { feature: BooleanFeature; tool: SolidShape }[];
   /** assembly part moved/turned (display, STEP/STL, drawings) */
@@ -131,6 +132,7 @@ export type RebuildErrorCode =
   | 'open-profile'
   | 'sheet-geometry'
   | 'sheet-flange'
+  | 'loft-guide'
   | 'frame-geometry'
   | 'self-intersecting'
   | 'fillet-target'
@@ -555,15 +557,30 @@ export function rebuild(doc: FormaDocument): RebuildResult {
         res.errors.push({ featureId: f.id, code: 'loft-profiles' });
         continue;
       }
+      const [lo, hi] = ea < eb ? [a!, b!] : [b!, a!];
+      // guide curve: an open line on a vertical plane, from the lower to the upper profile
+      let guided: import('./loftGuide').GuidedSections | null = null;
+      if (f.type === 'loft' && f.guide && !surf) {
+        const g = sketches.get(f.guide);
+        const face = g?.f.face;
+        const world = g && face && !face.tilt && !g.shape.closed ? g.shape.points.map((p) => faceToWorld(face, p)) : null;
+        guided = world ? guidedSections(lo.shape.points, Math.min(ea, eb), hi.shape.points, Math.max(ea, eb), world.map((w) => ({ p: { x: w.x, y: w.z }, h: w.y }))) : null;
+        if (!guided) {
+          res.errors.push({ featureId: f.id, code: 'loft-guide' });
+          continue;
+        }
+        consumed.add(f.guide);
+      }
       consumed.add(a!.f.id);
       consumed.add(b!.f.id);
-      const [lo, hi] = ea < eb ? [a!, b!] : [b!, a!];
+      // footprint: the widest section
+      const widest = guided ? guided.sections.reduce((m, s) => (Math.abs(signedArea(s.pts)) > Math.abs(signedArea(m)) ? s.pts : m), lo.shape.points) : lo.shape.points;
       const solid: SolidShape = {
         ...base,
         profileId: lo.f.id,
         profileType: lo.f.type,
-        outline: lo.shape.points,
-        loft: { a: sketchChain(lo.f), ea: Math.min(ea, eb), b: sketchChain(hi.f), eb: Math.max(ea, eb), outlineB: hi.shape.points, ...(surf ? { thickness: f.thickness } : {}) },
+        outline: widest,
+        loft: { a: sketchChain(lo.f), ea: Math.min(ea, eb), b: sketchChain(hi.f), eb: Math.max(ea, eb), outlineB: hi.shape.points, ...(surf ? { thickness: f.thickness } : {}), ...(guided ? { guided } : {}) },
         y0: Math.min(ea, eb),
         y1: Math.max(ea, eb),
       };

@@ -335,6 +335,8 @@ export interface LoftFeature {
   tool: string;
   /** two open lines: the surface between them, thickened by this much (m) */
   thickness?: number;
+  /** guide curve: an open line drawn on a vertical plane from the lower to the upper profile */
+  guide?: string;
   params?: Record<string, ParamExpr>;
   material?: string;
 }
@@ -486,6 +488,8 @@ export interface HoleFeature {
   angle?: number;
   /** thread size for the label, e.g. 'M6' */
   thread?: string;
+  /** thread holes: cut the helical thread as real geometry (slower; drawings keep the ISO 6410 symbol) */
+  modelled?: boolean;
   /** ISO 286 fit shown in drawings, e.g. 'H7' */
   fit?: import('./fits').Fit;
   params?: Record<string, ParamExpr>;

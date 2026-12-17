@@ -8,7 +8,7 @@ import { niceRound } from './draft';
 
 export interface Fix {
   /** i18n key of the button text */
-  key: 'fix.upto' | 'fix.flange' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
+  key: 'fix.upto' | 'fix.flange' | 'fix.guide' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
   /** length shown in the button (m) */
   length?: number;
   count?: number;
@@ -86,6 +86,7 @@ export function fixFor(doc: FormaDocument, featureId: string, code: RebuildError
     const flanges = (sh.flanges ?? []).filter((x) => x.piece >= 0 && x.piece < pieces).map((x) => (x.length - sh.radius - sh.thickness > 1e-6 ? x : { ...x, length: min }));
     return { key: 'fix.flange', patch: { sheet: { ...sh, flanges } } };
   }
+  if (f.type === 'loft' && code === 'loft-guide') return { key: 'fix.guide', patch: { guide: undefined } };
   if (f.type === 'pushpull' && code === 'upto-target') return { key: 'fix.upto', patch: { upTo: undefined } };
   if (f.type === 'sweep' && code === 'sweep-twist') return { key: 'fix.twist', patch: { twist: undefined, scale: undefined } };
   if (f.type === 'hole' && code === 'hole-size') {

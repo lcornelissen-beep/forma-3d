@@ -1807,14 +1807,16 @@ export function addLoft(): boolean {
     commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
     return true;
   }
-  const sks = res.sketches.filter((x) => state.selection.includes(x.id) && x.fillable);
+  const sks = res.sketches.filter((x) => state.selection.includes(x.id) && x.fillable && !x.face);
   if (sks.length !== 2 || Math.abs(sks[0].elevation - sks[1].elevation) < 1e-6) {
     toast(t('toast.loft.noProfiles'), 'error');
     return false;
   }
   const [lo, hi] = sks[0].elevation < sks[1].elevation ? sks : [sks[1], sks[0]];
   const n = state.doc.features.filter((f) => f.type === 'loft').length + 1;
-  const f: Feature = { id: newId('loft'), type: 'loft', name: `${t('feature.loft')} ${n}`, target: lo.id, tool: hi.id };
+  // a selected open line on a vertical plane guides the loft
+  const guide = state.doc.features.find((g) => state.selection.includes(g.id) && g.type === 'polyline' && !g.closed && !!g.face && !g.face.tilt);
+  const f: Feature = { id: newId('loft'), type: 'loft', name: `${t('feature.loft')} ${n}`, target: lo.id, tool: hi.id, ...(guide ? { guide: guide.id } : {}) };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
   return true;
 }

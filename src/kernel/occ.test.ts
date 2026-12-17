@@ -754,3 +754,58 @@ describe('sheet metal in the kernel', () => {
     expect((v1 - v0) / ((ring + flange) * 0.1)).toBeCloseTo(1, 1);
   });
 });
+
+describe('modelled threads', () => {
+  it('an M6 thread hole cut as a helix: less volume than the tap hole alone, drawings stay plain', () => {
+    const docOf = (modelled: boolean) =>
+      ({
+        ...emptyDocument(),
+        features: [
+          { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 0.02, h: 0.02 },
+          { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.01 },
+          { id: 'h', type: 'hole', name: 'H', target: 'p', point: { x: 0.01, y: 0.01, z: 0.01 }, normal: { x: 0, y: 1, z: 0 }, kind: 'thread', diameter: 0.005, thread: 'M6', ...(modelled ? { modelled: true } : {}) },
+        ],
+      }) as FormaDocument;
+    const plainSpec = allBodySpecs(docOf(false))[0];
+    const threadSpec = allBodySpecs(docOf(true))[0];
+    expect(threadSpec.holes![0].threadGeo).toEqual({ major: 0.006, pitch: 0.001 });
+    expect(plainSpec.holes![0].threadGeo).toBeUndefined();
+    const plain = buildBody(replicad, plainSpec);
+    const t0 = Date.now();
+    const threaded = buildBody(replicad, threadSpec);
+    const ms = Date.now() - t0;
+    expect(threaded.errors).toEqual([]);
+    const v0 = volume(plain.mesh!);
+    const v1 = volume(threaded.mesh!);
+    // block 20×20×10 minus Ø5 → minus the groove (about the ring between Ø5 and Ø6 half filled)
+    expect(v0).toBeCloseTo(0.02 * 0.02 * 0.01 - Math.PI * 0.0025 ** 2 * 0.01, 8);
+    const ring = Math.PI * (0.003 ** 2 - 0.0025 ** 2) * 0.01;
+    expect(v0 - v1).toBeGreaterThan(ring * 0.25);
+    expect(v0 - v1).toBeLessThan(ring * 0.75);
+    expect(ms).toBeLessThan(20_000);
+    expect(threaded.mesh!.indices.length).toBeGreaterThan(plain.mesh!.indices.length * 5);
+  }, 60_000);
+});
+
+describe('guided loft in the kernel', () => {
+  it('a vase: two Ø40 circles, a guide bulging to Ø60, more volume than the plain cylinder', () => {
+    const doc = (guide: boolean) =>
+      ({
+        ...emptyDocument(),
+        features: [
+          { id: 'a', type: 'circle', name: 'Kreis 1', cx: 0, cy: 0, r: 0.02 },
+          { id: 'b', type: 'circle', name: 'Kreis 2', cx: 0, cy: 0, r: 0.02, elevation: 0.1 },
+          ...(guide ? [{ id: 'g', type: 'polyline', name: 'Führung', points: [{ x: 0.02, y: 0 }, { x: 0.03, y: 0.05 }, { x: 0.02, y: 0.1 }], closed: false, face: { origin: { x: 0, y: 0 }, u: { x: 1, y: 0 } } }] : []),
+          { id: 'l', type: 'loft', name: 'Loft 1', target: 'a', tool: 'b', ...(guide ? { guide: 'g' } : {}) },
+        ],
+      }) as FormaDocument;
+    const plain = buildBody(replicad, allBodySpecs(doc(false))[0]);
+    const vase = buildBody(replicad, allBodySpecs(doc(true))[0]);
+    expect(vase.errors).toEqual([]);
+    const v0 = volume(plain.mesh!);
+    const v1 = volume(vase.mesh!);
+    expect(v0).toBeCloseTo(Math.PI * 0.02 ** 2 * 0.1, 6);
+    expect(v1).toBeGreaterThan(v0 * 1.4);
+    expect(v1).toBeLessThan(Math.PI * 0.03 ** 2 * 0.1);
+  }, 60_000);
+});

@@ -383,7 +383,7 @@ const de = {
   'props.makeLoft': 'Ausformen (Loft)',
   'props.revolveAngle': 'Drehwinkel (°)',
   'props.revolveNote': 'Die Skizze wird um ihre linke Kante gedreht. Oben in der Draufsicht ist oben am Körper: zeichne die halbe Silhouette wie in einer Vorderansicht.',
-  'props.loftNote': 'Weicher Übergang von der unteren zur oberen Skizze. Die Höhe einer Skizze änderst du in ihren Eigenschaften.',
+  'props.loftNote': 'Weicher Übergang von der unteren zur oberen Skizze. Die Höhe einer Skizze änderst du in ihren Eigenschaften. Eine Führungskurve (offene Linie auf einer senkrechten Ebene, von Skizze zu Skizze) gibt die Form der Seite vor – z. B. für eine Vase.',
   'feature.revolve': 'Drehkörper',
   'feature.loft': 'Ausformung',
   'toast.revolve.noProfile': 'Wähle zuerst eine geschlossene Skizze aus, die noch kein Körper ist.',
@@ -1453,6 +1453,13 @@ const de = {
   'sheet.flange.length': "Länge außen",
   'sheet.flange.flip': "Richtung umkehren",
   'sheet.flange.hint': "Kante oben/unten wählen, dann „Lasche an Kante“.",
+  'hole.modelled': "Gewinde als echte Geometrie",
+  'hole.modelled.title': "Schneidet den Gewindegang als Schraubenlinie (ISO 261, 60°) – für 3D-Druck und STEP. Rechnet länger; Zeichnungen zeigen das Gewinde weiter mit dem Sinnbild nach ISO 6410.",
+  'props.loftGuide': "Führungskurve",
+  'props.loftGuide.none': "keine",
+  'error.loft-guide': "Die Führungskurve passt nicht: Sie muss eine offene Linie auf einer senkrechten Ebene sein und von der unteren bis zur oberen Skizze reichen. Eckige Skizzen brauchen gleich viele Ecken.",
+  'fix.guide': "Ohne Führungskurve",
+  'props.makeLoftGuided': "Loft mit Führungskurve",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -1840,7 +1847,7 @@ const en: Record<MessageKey, string> = {
   'props.makeLoft': 'Loft',
   'props.revolveAngle': 'Angle (°)',
   'props.revolveNote': 'The sketch is turned around its left edge. Up in the top view is up on the body: draw half the silhouette like in a front view.',
-  'props.loftNote': 'Smooth transition from the lower to the upper sketch. Change a sketch’s height in its Properties.',
+  'props.loftNote': 'Smooth transition from the lower to the upper sketch. Change a sketch’s height in its Properties. A guide curve (an open line on a vertical plane, from sketch to sketch) shapes the side – e.g. for a vase.',
   'feature.revolve': 'Revolve',
   'feature.loft': 'Loft',
   'toast.revolve.noProfile': 'First select a closed sketch that is not a body yet.',
@@ -2910,6 +2917,13 @@ const en: Record<MessageKey, string> = {
   'sheet.flange.length': "Outside length",
   'sheet.flange.flip': "Reverse direction",
   'sheet.flange.hint': "Pick a top/bottom edge, then \"Flange on edge\".",
+  'hole.modelled': "Thread as real geometry",
+  'hole.modelled.title': "Cuts the thread as a helix (ISO 261, 60°) – for 3D printing and STEP. Takes longer to compute; drawings keep the ISO 6410 symbol.",
+  'props.loftGuide': "Guide curve",
+  'props.loftGuide.none': "none",
+  'error.loft-guide': "The guide curve does not fit: it must be an open line on a vertical plane reaching from the lower to the upper sketch. Sketches with corners need the same number of corners.",
+  'fix.guide': "Without guide curve",
+  'props.makeLoftGuided': "Loft with guide curve",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

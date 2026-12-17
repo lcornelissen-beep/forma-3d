@@ -38,7 +38,7 @@ export interface BodySpec {
   /** weldment members (world coordinates, y up): section swept along each axis, ends cut by mitre planes */
   frame?: { section: Pick<import('../core/frames').Section, 'outer' | 'inner' | 'circle'>; members: import('../core/frames').Member[] };
   /** loft from profile a at height ea to profile b at height eb */
-  loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number; thickness?: number };
+  loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number; thickness?: number; guided?: { sections: { pts: [number, number][]; z: number }[]; smooth: boolean } };
   y0: number;
   y1: number;
   /** plan prism only: draft angle (degrees) measured from the sketch at height `from` */
@@ -67,7 +67,20 @@ export interface BodySpec {
   place?: import('../core/placement').Placement;
 }
 
-export type HoleSpec = Omit<import('../core/model').HoleFeature, 'type' | 'name' | 'target' | 'params' | 'thread'>;
+export type HoleSpec = Omit<import('../core/model').HoleFeature, 'type' | 'name' | 'target' | 'params' | 'thread' | 'modelled'> & {
+  /** modelled ISO metric thread: nominal (major) diameter and pitch (m) */
+  threadGeo?: { major: number; pitch: number };
+};
+
+/** ISO 261 coarse pitches (m) by size. */
+export const THREAD_PITCH: Record<string, number> = { M3: 0.0005, M4: 0.0007, M5: 0.0008, M6: 0.001, M8: 0.00125, M10: 0.0015, M12: 0.00175, M16: 0.002, M20: 0.0025 };
+
+/** Major diameter and pitch of a metric thread label like "M8" (null when unknown). */
+export function threadGeometry(size?: string): { major: number; pitch: number } | null {
+  const m = /^M(\d+(?:\.\d+)?)$/.exec(size ?? '');
+  const pitch = size ? THREAD_PITCH[size] : undefined;
+  return m && pitch ? { major: Number(m[1]) / 1000, pitch } : null;
+}
 
 export type PatternSpec = Omit<import('../core/model').PatternFeature, 'type' | 'name' | 'target' | 'params'>;
 
@@ -123,7 +136,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
           },
         }
       : {}),
-    ...(solid.loft ? { loft: { a: loftProfile(doc, solid.profileId, solid.loft.a), ea: solid.loft.ea, b: { kind: 'poly' as const, ...solid.loft.b }, eb: solid.loft.eb, ...(solid.loft.thickness ? { thickness: solid.loft.thickness } : {}) } } : {}),
+    ...(solid.loft ? { loft: { a: loftProfile(doc, solid.profileId, solid.loft.a), ea: solid.loft.ea, b: { kind: 'poly' as const, ...solid.loft.b }, eb: solid.loft.eb, ...(solid.loft.thickness ? { thickness: solid.loft.thickness } : {}), ...(solid.loft.guided ? { guided: { smooth: solid.loft.guided.smooth, sections: solid.loft.guided.sections.map((x) => ({ z: x.z, pts: x.pts.map((p) => [p.x, p.y] as [number, number]) })) } } : {}) } } : {}),
     y0: solid.y0,
     y1: solid.y1,
     ...(solid.draft ? { draft: solid.draft } : {}),
@@ -137,7 +150,12 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     ...(solid.mold ? { mold: { id: solid.mold.id, parting: solid.mold.parting, margin: solid.mold.margin, shrink: solid.mold.shrink, gap: solid.mold.gap } } : {}),
     ...(solid.splits?.length ? { splits: solid.splits.map((s) => ({ id: s.id, axis: s.axis, offset: s.offset, keep: s.keep, gap: s.gap ?? 0 })) } : {}),
     ...(solid.holes?.length
-      ? { holes: solid.holes.map((h) => ({ id: h.id, point: h.point, normal: h.normal, kind: h.kind, diameter: h.diameter, depth: h.depth, headDiameter: h.headDiameter, headDepth: h.headDepth, angle: h.angle })) }
+      ? {
+          holes: solid.holes.map((h) => {
+            const g = h.kind === 'thread' && h.modelled ? threadGeometry(h.thread) : null;
+            return { id: h.id, point: h.point, normal: h.normal, kind: h.kind, diameter: h.diameter, depth: h.depth, headDiameter: h.headDiameter, headDepth: h.headDepth, angle: h.angle, ...(g && g.major > h.diameter ? { threadGeo: g } : {}) };
+          }),
+        }
       : {}),
     booleans: solid.booleans.flatMap((b) => {
       const body = bodySpec(doc, b.tool);

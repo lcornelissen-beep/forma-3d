@@ -607,6 +607,12 @@ function HoleEditor({ hole }: { hole: import('../core/model').HoleFeature }) {
       {(hole.kind === 'countersink' || hole.kind === 'counterbore') && (
         <LengthField testId="prop-hole-head" label={t('hole.head')} value={hole.headDiameter ?? 0} onCommit={(v) => v > hole.diameter && editFeature(hole.id, { headDiameter: v })} />
       )}
+      {hole.kind === 'thread' && (
+        <label className="check" title={t('hole.modelled.title')}>
+          <input type="checkbox" data-testid="hole-modelled" checked={!!hole.modelled} onChange={(e) => editFeature(hole.id, { modelled: e.target.checked || undefined })} />
+          {t('hole.modelled')}
+        </label>
+      )}
       {hole.kind !== 'thread' && <FitSelect value={hole.fit} fits={[...HOLE_FITS]} d={hole.diameter} onChange={(fit) => editFeature(hole.id, { fit })} />}
       {hole.kind === 'counterbore' && <LengthField testId="prop-hole-head-depth" label={t('hole.headDepth')} value={hole.headDepth ?? 0} onCommit={(v) => v > 0 && editFeature(hole.id, { headDepth: v })} />}
       <div className="field">
@@ -1176,6 +1182,16 @@ export function PropertiesPanel() {
             <p className="muted small">{t('props.combineHint')}</p>
           </>
         )}
+        {(() => {
+          // two profiles plus at most one guide curve (open line on a vertical plane)
+          const sks = selection.map((id) => findFeature(doc, id)).filter((x) => isSketch(x) && !pushPullFor(doc, x!.id));
+          const guides = sks.filter((x) => x?.type === 'polyline' && !x.closed && x.face && !x.face.tilt);
+          return sks.length === 3 && guides.length === 1 && sks.length === selection.length;
+        })() && (
+          <div className="chips">
+            <button className="chip" data-testid="make-loft" onClick={() => addLoft()}><Icon.loft /> {t('props.makeLoftGuided')}</button>
+          </div>
+        )}
         {selection.filter((id) => isSketch(findFeature(doc, id)) && !pushPullFor(doc, id)).length === 2 && (
           <div className="chips">
             <button className="chip" data-testid="make-loft" onClick={() => addLoft()}><Icon.loft /> {t('props.makeLoft')}</button>
@@ -1269,6 +1285,17 @@ export function PropertiesPanel() {
         <h2>{t('props.title')}</h2>
         <NameField feature={f} />
         {f.type === 'loft' && f.thickness !== undefined && <LengthField testId="prop-surface-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />}
+        {f.type === 'loft' && f.thickness === undefined && (
+          <label className="field">
+            <span>{t('props.loftGuide')}</span>
+            <select data-testid="loft-guide" value={f.guide ?? ''} onChange={(e) => editFeature(f.id, { guide: e.target.value || undefined })}>
+              <option value="">{t('props.loftGuide.none')}</option>
+              {doc.features.filter((x) => x.type === 'polyline' && !x.closed && x.face && !x.face.tilt).map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {f.type === 'revolve' && <CountField label={t('props.revolveAngle')} testId="prop-angle" value={f.angle} onCommit={(angle) => angle > 0 && angle <= 360 && editFeature(f.id, { angle })} />}
         {f.type === 'revolve' && (
           <>
