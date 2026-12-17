@@ -6,7 +6,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, triMesh, type EdgeGraph, type TriMesh } from './subpick';
-import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './materials';
+import { bodyMaterial, boxProjectUVs, curvatureMaterial, draftMaterial, glassMaterial, pullVector, zebraMaterial } from './materials';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { frameGeometry } from './frameMesh';
@@ -486,7 +486,7 @@ export class Viewport {
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
-    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem) {
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.analysis !== this.last.analysis || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -521,6 +521,7 @@ export class Viewport {
       if (!!sec !== !!this.last.section) this.buildModel(s);
     }
     if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
+    if (force || s.analysis !== this.last.analysis) this.renderer.domElement.setAttribute('data-analysis', s.analysis?.kind ?? '');
     if (!force && s.femOpen !== this.last.femOpen) this.resize();
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
@@ -558,7 +559,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, explode: s.explode };
+    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode };
   }
 
   /**
@@ -1008,9 +1009,11 @@ export class Viewport {
       }
       const off = exploded.get(solid.id);
       if (off) for (const o of objs) o.position.add(new THREE.Vector3(...off));
-      if (s.zebra)
+      const an = s.analysis;
+      const special = s.zebra ? zebraMaterial() : an?.kind === 'draft' ? draftMaterial(pullVector(an.pull), an.minAngle) : an?.kind === 'curvature' ? curvatureMaterial(objs.reduce((b, o) => b.expandByObject(o), new THREE.Box3()).getSize(new THREE.Vector3()).length() || 1) : null;
+      if (special)
         for (const o of objs) o.traverse((c) => {
-          if (c instanceof THREE.Mesh && c.userData.kind === 'solid') c.material = zebraMaterial();
+          if (c instanceof THREE.Mesh && c.userData.kind === 'solid' && !c.userData.fem) c.material = special;
         });
       // with a section plane, back faces show as dark cut surfaces
       if (s.section)

@@ -415,7 +415,30 @@ export interface MoveFaceFeature {
   params?: Record<string, ParamExpr>;
 }
 
-export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature | SplitFeature | MoveFaceFeature;
+/**
+ * Mould (core and cavity) around a body, opened along the height: a block bigger than the part by `margin`,
+ * minus the part (grown by `shrink`), split at the parting height. Faces looking up go with the cavity
+ * (upper half), faces looking down with the core (lower half), so a housing open at the bottom keeps its
+ * inner pin on the core.
+ */
+export interface MoldFeature {
+  id: string;
+  type: 'mold';
+  name: string;
+  /** push/pull id of the part */
+  target: string;
+  /** world height of the parting plane (m) */
+  parting: number;
+  /** wall of the block around the part (m) */
+  margin: number;
+  /** shrinkage allowance of the material (0.005 = 0,5 %) */
+  shrink: number;
+  /** opening: the part and the cavity are lifted this far (0 = closed block) */
+  gap: number;
+  params?: Record<string, ParamExpr>;
+}
+
+export type BodyModifier = FilletFeature | ShellFeature | PatternFeature | HoleFeature | DomeFeature | RibFeature | SplitFeature | MoveFaceFeature | MoldFeature;
 
 /** Standard holes (hole wizard): drilled into a body at a point, along the inward face normal. */
 export type HoleKind = 'simple' | 'countersink' | 'counterbore' | 'thread';

@@ -49,6 +49,7 @@ export function validFeature(f: unknown): f is Feature {
     return typeof o.target === 'string' && (o.kind === 'door' || o.kind === 'window') && [o.segment, o.offset, o.width, o.height, o.sill].every(isNum);
   if (o.type === 'slab') return typeof o.target === 'string' && (o.kind === 'floor' || o.kind === 'ceiling') && isNum(o.thickness);
   if (o.type === 'moveface') return typeof o.target === 'string' && isNum(o.distance) && isVec3(o.point) && isVec3(o.normal);
+  if (o.type === 'mold') return typeof o.target === 'string' && isNum(o.parting) && isNum(o.margin) && isNum(o.shrink) && isNum(o.gap);
   if (o.type === 'split') return typeof o.target === 'string' && (o.axis === 'x' || o.axis === 'y' || o.axis === 'z') && isNum(o.offset) && (o.keep === 'below' || o.keep === 'above' || o.keep === 'both');
   if (o.type === 'shell') return typeof o.target === 'string' && isNum(o.thickness);
   if (o.type === 'dome') return typeof o.target === 'string' && isNum(o.height);

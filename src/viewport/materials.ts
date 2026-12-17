@@ -182,3 +182,113 @@ export function zebraMaterial(): THREE.ShaderMaterial {
   });
   return zebra;
 }
+
+/** World direction of a pull direction name (mould opening). */
+export function pullVector(p: string): THREE.Vector3 {
+  switch (p) {
+    case 'down':
+      return new THREE.Vector3(0, -1, 0);
+    case '+x':
+      return new THREE.Vector3(1, 0, 0);
+    case '-x':
+      return new THREE.Vector3(-1, 0, 0);
+    case '+z':
+      return new THREE.Vector3(0, 0, 1);
+    case '-z':
+      return new THREE.Vector3(0, 0, -1);
+    default:
+      return new THREE.Vector3(0, 1, 0);
+  }
+}
+
+const analysisVertex = `
+  #include <clipping_planes_pars_vertex>
+  varying vec3 vN;
+  varying vec3 vP;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vP = wp.xyz;
+    vN = normalize(mat3(modelMatrix) * normal);
+    vec4 mvPosition = viewMatrix * wp;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <clipping_planes_vertex>
+  }`;
+
+let draft: THREE.ShaderMaterial | null = null;
+
+/**
+ * Draft analysis for moulds: green where a face leans away from the pull direction by at least the
+ * minimum angle (it releases), red where it leans against it (undercut on this side), yellow in between
+ * (vertical walls that need draft). Light shading keeps the shape readable.
+ */
+export function draftMaterial(pull: THREE.Vector3, minAngleDeg: number): THREE.ShaderMaterial {
+  draft ??= new THREE.ShaderMaterial({
+    uniforms: { pull: { value: new THREE.Vector3(0, 1, 0) }, minSin: { value: Math.sin(Math.PI / 180) } },
+    clipping: true,
+    vertexShader: analysisVertex,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      uniform vec3 pull;
+      uniform float minSin;
+      varying vec3 vN;
+      varying vec3 vP;
+      void main() {
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 v = normalize(vP - cameraPosition);
+        float d = dot(n, pull);
+        vec3 c = d >= minSin - 1e-4 ? vec3(0.16, 0.66, 0.33) : d <= -minSin + 1e-4 ? vec3(0.86, 0.2, 0.18) : vec3(0.96, 0.78, 0.12);
+        float shade = 0.55 + 0.45 * max(dot(n, -v), 0.0);
+        gl_FragColor = vec4(pow(c * shade, vec3(1.0 / 2.2)), 1.0);
+      }`,
+  });
+  draft.uniforms.pull.value.copy(pull).normalize();
+  draft.uniforms.minSin.value = Math.sin((Math.max(0, minAngleDeg) * Math.PI) / 180);
+  return draft;
+}
+
+const curvCache = new Map<number, THREE.ShaderMaterial>();
+
+/**
+ * Curvature: how fast the normal turns per length (1 / radius), from screen-space derivatives, coloured
+ * on a log scale from blue (flat) to red (tight radius) relative to the size of the scene.
+ */
+export function curvatureMaterial(size: number): THREE.ShaderMaterial {
+  // one material per body size (rounded), so every body is judged against its own size
+  const key = Number(size.toPrecision(2));
+  const hit = curvCache.get(key);
+  if (hit) return hit;
+  if (curvCache.size > 64) curvCache.clear();
+  const curv = new THREE.ShaderMaterial({
+    uniforms: { size: { value: key } },
+    clipping: true,
+    vertexShader: analysisVertex,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      uniform float size;
+      varying vec3 vN;
+      varying vec3 vP;
+      vec3 ramp(float t) {
+        vec3 a = vec3(0.16, 0.32, 0.86), b = vec3(0.05, 0.7, 0.85), c = vec3(0.22, 0.72, 0.29), d = vec3(0.96, 0.8, 0.1), e = vec3(0.86, 0.14, 0.12);
+        float f = clamp(t, 0.0, 1.0) * 4.0;
+        if (f < 1.0) return mix(a, b, f);
+        if (f < 2.0) return mix(b, c, f - 1.0);
+        if (f < 3.0) return mix(c, d, f - 2.0);
+        return mix(d, e, f - 3.0);
+      }
+      void main() {
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 v = normalize(vP - cameraPosition);
+        float dn = length(dFdx(vN)) + length(dFdy(vN));
+        float dp = length(dFdx(vP)) + length(dFdy(vP));
+        float k = dp > 0.0 ? dn / dp : 0.0;
+        // 1/k = size → 0, 1/k = size / 300 → 1
+        float t = k * size > 1.0 ? log(k * size) / log(300.0) : 0.0;
+        float shade = 0.6 + 0.4 * max(dot(n, -v), 0.0);
+        gl_FragColor = vec4(pow(ramp(t) * shade, vec3(1.0 / 2.2)), 1.0);
+      }`,
+  });
+  curvCache.set(key, curv);
+  return curv;
+}

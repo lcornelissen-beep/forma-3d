@@ -22,7 +22,7 @@ export interface MeshData {
 
 export interface KernelError {
   featureId: string;
-  code: 'fillet-radius' | 'shell-thickness' | 'split-plane' | 'face-move' | 'kernel';
+  code: 'fillet-radius' | 'shell-thickness' | 'split-plane' | 'face-move' | 'mold-geometry' | 'kernel';
 }
 
 export interface BodyResult {
@@ -415,6 +415,13 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
       errors.push({ featureId: s.id, code: 'split-plane' });
     }
   }
+  if (spec.mold) {
+    try {
+      shape = moldShape(r, shape, spec.mold);
+    } catch {
+      errors.push({ featureId: spec.mold.id, code: 'mold-geometry' });
+    }
+  }
   return { shape, errors };
 }
 
@@ -463,6 +470,48 @@ function splitShape(r: R, shape: Shape, s: NonNullable<BodySpec['splits']>[numbe
     above = above.translate(d) as Shape;
   }
   return r.makeCompound([below, above]) as unknown as Shape;
+}
+
+/**
+ * Mould around the part, opened along the height (OCC z). The block is the part's box grown by the margin;
+ * it is split by the parting height, but inside the part's outline the side is decided by the part itself:
+ * everything above a face that looks up belongs to the cavity, everything below a face that looks down to
+ * the core (prisms of those faces). Steep faces (walls) decide nothing; they need draft, which the draft
+ * analysis shows. Result: core, (part,) cavity – lifted apart by the gap.
+ */
+function moldShape(r: R, part: Shape, m: NonNullable<BodySpec['mold']>): Shape {
+  const [a, b] = part.boundingBox.bounds;
+  const c: [number, number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const grown = m.shrink > 0 ? (part.clone().scale(1 + m.shrink, c) as Shape) : part.clone();
+  const [ga, gb] = grown.boundingBox.bounds;
+  // the parting plane runs through the part (or touches its bottom or top)
+  const tol = 1e-6 + (gb[2] - ga[2]) * m.shrink;
+  if (!(m.parting >= ga[2] - tol && m.parting <= gb[2] + tol)) throw new Error('parting outside');
+  const lo: [number, number, number] = [ga[0] - m.margin, ga[1] - m.margin, ga[2] - m.margin];
+  const hi: [number, number, number] = [gb[0] + m.margin, gb[1] + m.margin, gb[2] + m.margin];
+  const H = hi[2] - lo[2] + 1;
+  let below = r.makeBox(lo, [hi[0], hi[1], m.parting]) as unknown as Shape;
+  const ups: Shape[] = [];
+  const downs: Shape[] = [];
+  for (const f of grown.faces) {
+    const n = f.normalAt();
+    if (Math.abs(n.z) < 0.02) continue;
+    const prism = r.basicFaceExtrusion(f, new r.Vector([0, 0, n.z > 0 ? H : -H])) as unknown as Shape;
+    (n.z > 0 ? ups : downs).push(prism);
+  }
+  // core region: below the parting plane without what lies above up-faces, plus what lies below down-faces
+  for (const u of ups) below = below.cut(u) as Shape;
+  for (const d of downs) below = below.fuse(d) as Shape;
+  const block = r.makeBox(lo, hi) as unknown as Shape;
+  const solidBlock = block.cut(grown) as Shape;
+  const core = solidBlock.clone().intersect(below) as Shape;
+  const cavity = solidBlock.cut(below) as Shape;
+  const out: Shape[] = [core];
+  if (m.gap > 0) {
+    out.push(part.translate([0, 0, m.gap]) as Shape);
+    out.push(cavity.translate([0, 0, 2 * m.gap]) as Shape);
+  } else out.push(cavity);
+  return r.makeCompound(out) as unknown as Shape;
 }
 
 /** Plan (x, y) → OCC (x, -y). Rotation angle is counter-clockwise as seen from above in the plan. */

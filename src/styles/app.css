@@ -312,6 +312,16 @@ input.has-formula { border-color: var(--accent); }
 .plane-bar span { padding: 0 var(--space-1); text-transform: uppercase; letter-spacing: 0.06em; }
 .chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .plane-bar .chip { white-space: nowrap; }
+.analysis-bar { top: 108px; text-transform: none; }
+.analysis-bar .plane-field { white-space: nowrap; }
+.analysis-bar > span:first-child { color: var(--text); font-weight: 600; }
+.analysis-bar select { min-height: 24px; font-size: var(--text-xs); padding: 2px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); }
+.plane-bar .an-key { display: inline-flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.an-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.an-dot.ok { background: var(--success); }
+.an-dot.need { background: var(--warning); }
+.an-dot.under { background: var(--danger); }
+.plane-bar .an-scale { width: 120px; height: 8px; padding: 0; border-radius: var(--radius-s); }
 .plane-bar .plane-sep { width: 1px; align-self: stretch; margin: var(--space-1) var(--space-1); background: var(--border); }
 .plane-field { display: flex; align-items: center; gap: var(--space-1); text-transform: none; }
 .plane-field input { width: 64px; min-height: 24px; font-size: var(--text-xs); padding: 2px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); font-family: var(--font-mono); }

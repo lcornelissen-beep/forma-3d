@@ -553,6 +553,7 @@ export const commands: Command[] = [
   { id: 'linearPattern', title: 'cmd.linearPattern', keywords: 'pattern muster reihe linear array anordnung kopieren vervielfältigen rechteckmuster', run: () => store.addPattern('linear') },
   { id: 'pointPattern', title: 'cmd.pointPattern', keywords: 'muster punkte skizzenpunkte punktmuster an punkten kopieren pattern sketch points driven', run: () => store.addPathPattern('points') },
   { id: 'moveFace', title: 'cmd.moveFace', keywords: 'fläche verschieben fläche bewegen direkt bearbeiten versetzen fläche ziehen move face offset face direct edit push pull face', run: () => store.moveFacePicked() },
+  { id: 'mold', title: 'cmd.mold', keywords: 'form formenbau gussform spritzguss werkzeug kern kavität formnest trennebene negativ abformen gießen mould mold core cavity parting injection casting tooling', run: () => store.addMold() },
   { id: 'split', title: 'cmd.split', keywords: 'teilen körper teilen trennen schneiden aufteilen zerschneiden halbieren schnitt split body cut plane divide trim', run: () => store.addSplit() },
   { id: 'curvePattern', title: 'cmd.curvePattern', keywords: 'muster kurve entlang kurve linie pfad kurvenmuster kopieren pattern along curve path', run: () => store.addPathPattern('curve') },
   { id: 'circularPattern', title: 'cmd.circularPattern', keywords: 'pattern muster kreis kreismuster polar circular array rund kopieren drehen', run: () => store.addPattern('circular') },
@@ -668,7 +669,9 @@ export const commands: Command[] = [
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
   { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },
-  { id: 'zebra', title: 'cmd.zebra', keywords: 'zebra streifen krümmung curvature analyse analysis stetigkeit continuity glatt', run: () => store.setState({ zebra: !store.getState().zebra }) },
+  { id: 'zebra', title: 'cmd.zebra', keywords: 'zebra streifen krümmung curvature analyse analysis stetigkeit continuity glatt', run: () => store.setState({ zebra: !store.getState().zebra, analysis: null }) },
+  { id: 'draftAnalysis', title: 'cmd.draftAnalysis', keywords: 'formschräge entformung entformbar hinterschnitt spritzguss guss form auszugsschräge draft analysis undercut mould mold injection', run: () => store.toggleAnalysis('draft') },
+  { id: 'curvatureAnalysis', title: 'cmd.curvatureAnalysis', keywords: 'krümmung radius krümmungsanalyse farben kurvatur curvature analysis radius colour', run: () => store.toggleAnalysis('curvature') },
   {
     id: 'subd', title: 'cmd.subd', keywords: 'subd unterteilung glätten smooth subdivision catmull organisch weich freiform',
     run: () => {
@@ -719,11 +722,11 @@ store.setCommandRunner(runCommand);
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
   { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
   { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'dome', 'rib', 'sheetMetal', 'flatPattern', 'frame', 'cutList'] },
-  { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'union', 'subtract', 'intersect'] },
+  { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
   { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'partCopy', 'stdParts', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
-  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'photo', 'sun', 'theme', 'togglePanels'] },
+  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'exportVideo', 'shareLink'] },
 ];
 

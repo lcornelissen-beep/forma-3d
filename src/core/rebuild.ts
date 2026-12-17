@@ -1,6 +1,6 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceNormal3, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
+import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceNormal3, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoldFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { expandPolyline, isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { sheetSection } from './sheetmetal';
 import { frameMembers, memberPoint, type Frame } from './frames';
@@ -62,6 +62,8 @@ export interface SolidShape {
   moveFaces?: MoveFaceFeature[];
   /** split by planes (applied last) */
   splits?: SplitFeature[];
+  /** mould around the body (replaces it by core, part and cavity) */
+  mold?: MoldFeature;
   patterns: PatternFeature[];
   /** standard holes (hole wizard) */
   holes?: HoleFeature[];
@@ -116,6 +118,7 @@ export type RebuildErrorCode =
   | 'pattern-path'
   | 'dome-height'
   | 'split-plane'
+  | 'mold-geometry'
   | 'upto-target'
   | 'face-move'
   | 'rib-profile'
@@ -182,6 +185,13 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
       else if (!Number.isFinite(f.distance) || f.distance === 0) res.errors.push({ featureId: f.id, code: 'face-move' });
       else (body.moveFaces ??= []).push(f);
+      continue;
+    }
+    if (f.type === 'mold') {
+      const body = bodies.get(f.target);
+      if (!body) res.errors.push({ featureId: f.id, code: 'fillet-target' });
+      else if (!(f.margin > 0) || !(f.shrink >= 0 && f.shrink < 0.2) || !(f.gap >= 0) || !Number.isFinite(f.parting)) res.errors.push({ featureId: f.id, code: 'mold-geometry' });
+      else body.mold = f;
       continue;
     }
     if (f.type === 'split') {
@@ -809,5 +819,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.frame || !!s.imported || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.frame || !!s.imported || !!s.mold || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }

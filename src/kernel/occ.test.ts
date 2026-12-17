@@ -628,3 +628,50 @@ describe('Phase 12a: collision check', () => {
     expect(again.map((c) => [c.a, c.b].sort().join('-')).sort()).toEqual(['a-b', 'a-dd', 'b-dd']);
   });
 });
+
+describe('Phase 16: mould (core and cavity)', () => {
+  const build = (doc: FormaDocument) => {
+    const [spec] = allBodySpecs(doc);
+    return buildBody(replicad, spec);
+  };
+  // a box 4 × 3 × 2 hollowed with 0,1 walls, open at the top: parted at its rim (height 2)
+  const housing = (gap: number) =>
+    plate([
+      { id: 's', type: 'shell', name: 'S', target: 'p', thickness: 0.1 },
+      { id: 'm', type: 'mold', name: 'M', target: 'p', parting: 2, margin: 0.5, shrink: 0, gap },
+    ]);
+  const part = 24 - 3.8 * 2.8 * 1.9;
+  const piece = (m: { positions: Float32Array; indices: Uint32Array }, lo: number, hi: number) => {
+    const keep: number[] = [];
+    for (let i = 0; i < m.indices.length; i += 3) {
+      const y = (m.positions[m.indices[i] * 3 + 1] + m.positions[m.indices[i + 1] * 3 + 1] + m.positions[m.indices[i + 2] * 3 + 1]) / 3;
+      if (y >= lo && y <= hi) keep.push(m.indices[i], m.indices[i + 1], m.indices[i + 2]);
+    }
+    return volume({ positions: m.positions, indices: new Uint32Array(keep) });
+  };
+
+  it('closed: the block minus the part', () => {
+    const r = build(housing(0));
+    expect(r.errors).toEqual([]);
+    expect(volume(r.mesh!)).toBeCloseTo(5 * 4 * 3 - part, 2);
+  });
+
+  it('opened: core below, part, cavity on top with the inner pin', () => {
+    const r = build(housing(10));
+    expect(r.errors).toEqual([]);
+    const m = r.mesh!;
+    // core: block below the rim without the inside of the housing
+    expect(piece(m, -1, 3)).toBeCloseTo(5 * 4 * 2.5 - part - 3.8 * 2.8 * 1.9, 2);
+    expect(piece(m, 9, 13)).toBeCloseTo(part, 2);
+    // cavity: the lid plus the pin that fills the housing
+    expect(piece(m, 19, 23)).toBeCloseTo(5 * 4 * 0.5 + 3.8 * 2.8 * 1.9, 2);
+  });
+
+  it('shrinkage grows the hollow, a parting plane outside the block is an error', () => {
+    const grown = build(plate([{ id: 'm', type: 'mold', name: 'M', target: 'p', parting: 0, margin: 0.5, shrink: 0.01, gap: 0 }]));
+    // the part grows about its centre (4,04 × 3,03 × 2,02), the block keeps its wall around it
+    expect(volume(grown.mesh!)).toBeCloseTo(5.04 * 4.03 * 3.02 - 24 * 1.01 ** 3, 2);
+    const bad = build(plate([{ id: 'm', type: 'mold', name: 'M', target: 'p', parting: 9, margin: 0.5, shrink: 0, gap: 0 }]));
+    expect(bad.errors.map((e) => e.code)).toContain('mold-geometry');
+  });
+});

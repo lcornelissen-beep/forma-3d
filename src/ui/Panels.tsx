@@ -13,7 +13,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -1386,6 +1386,26 @@ export function PropertiesPanel() {
         <p className="muted small">{t('props.splitHint')}</p>
       </aside>
     );
+  if (f.type === 'mold')
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <LengthField testId="prop-mold-parting" label={t('props.moldParting')} value={f.parting} bind={{ featureId: f.id, key: 'parting' }} />
+        <LengthField testId="prop-mold-margin" label={t('props.moldMargin')} value={f.margin} bind={{ featureId: f.id, key: 'margin' }} />
+        <label className="field">
+          <span>{t('props.moldShrink')}</span>
+          <select data-testid="prop-mold-shrink" value={String(f.shrink)} onChange={(e) => editFeature(f.id, { shrink: Number(e.target.value) })}>
+            {[0, 0.002, 0.005, 0.01, 0.015, 0.02].map((v) => (
+              <option key={v} value={String(v)}>{`${String(Math.round(v * 1000) / 10).replace('.', lang === 'de' ? ',' : '.')} %`}{v === 0.005 ? ` (${t('props.moldShrinkTypical')})` : ''}</option>
+            ))}
+          </select>
+        </label>
+        <LengthField testId="prop-mold-gap" label={t('props.moldGap')} value={f.gap} bind={{ featureId: f.id, key: 'gap' }} />
+        <p className="muted small">{t('props.moldHint')}</p>
+        <button className="btn small" data-testid="mold-draft" onClick={() => toggleAnalysis('draft')}>{t('cmd.draftAnalysis')}</button>
+      </aside>
+    );
   if (f.type === 'dome' || f.type === 'rib')
     return (
       <aside className="panel right floating" data-testid="properties">
@@ -1516,6 +1536,7 @@ export function PropertiesPanel() {
           <button className="chip" data-testid="make-linear" onClick={() => addPattern('linear')}><Icon.pattern /> {t('props.makeLinear')}</button>
           <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
           <button className="chip" data-testid="make-split" onClick={() => addSplit()}><Icon.split /> {t('cmd.split')}</button>
+          <button className="chip" data-testid="make-mold" onClick={() => addMold()}><Icon.mold /> {t('cmd.mold')}</button>
           <button className="chip" data-testid="make-study" onClick={() => openStudy()}>{t('fem.open')}</button>
         </div>
       )}
@@ -2407,6 +2428,8 @@ export function HistoryPanel() {
                                               ? fmt(f.thickness)
                                               : f.type === 'split'
                                                 ? `${f.axis.toUpperCase()} ${fmt(f.offset)}`
+                                                : f.type === 'mold'
+                                                ? `${t('mold.parting')} ${fmt(f.parting)}`
                                                 : f.type === 'moveface'
                                                   ? `${f.distance > 0 ? '+' : ''}${fmt(f.distance)}`
                                                   : f.type === 'pushpull' && f.frame
@@ -2416,7 +2439,7 @@ export function HistoryPanel() {
                                                   : f.type === 'pushpull' && f.upTo
                                                     ? `→ ${findFeature(doc, f.upTo)?.name ?? '?'}`
                                                     : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, moveface: Icon.pushpull, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, mold: Icon.mold, moveface: Icon.pushpull, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <Fragment key={f.id}>
             {doc.rollback === fi && <RollbackBar listRef={listRef} />}

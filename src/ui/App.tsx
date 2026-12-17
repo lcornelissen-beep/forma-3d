@@ -9,6 +9,7 @@ import { Icon } from './icons';
 import { PdfImportDialog } from './PdfImportDialog';
 import { AssistantPanel } from './AssistantPanel';
 import { SimulationPanel } from './SimulationPanel';
+import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
 import { describeChange } from '../core/undoNames';
@@ -636,6 +637,7 @@ export function App() {
           <Tutorial />
           <PlaneBar />
           <SelectBar />
+          <AnalysisBar />
           <ActionBar />
           <div className="bottom">
             <HintBar />

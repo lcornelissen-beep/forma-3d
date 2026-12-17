@@ -71,6 +71,14 @@ export interface FemSummary {
   material: string;
 }
 
+export interface AnalysisState {
+  kind: 'draft' | 'curvature';
+  /** pull direction of the mould (world axis, up = height) */
+  pull: 'up' | 'down' | '+x' | '-x' | '+z' | '-z';
+  /** smallest draft angle that counts as enough (degrees) */
+  minAngle: number;
+}
+
 export interface FemRunState {
   status: 'idle' | 'running' | 'done' | 'error';
   progress: number;
@@ -161,6 +169,8 @@ export interface AppState {
   section: { axis: 'x' | 'y' | 'z'; pos: number } | null;
   /** zebra stripes on bodies (surface continuity / curvature check) */
   zebra: boolean;
+  /** colour analysis on bodies: draft angle against the pull direction, or curvature */
+  analysis: AnalysisState | null;
   /** thickness/height for new walls (last used) */
   wallDefaults: { thickness: number; height: number };
   /** rectangle tool draws a room: walls around the area plus floor slab and ceiling */
@@ -279,6 +289,7 @@ export function createInitialState(): AppState {
     quickAt: null,
     section: null,
     zebra: false,
+    analysis: null,
     wallDefaults: { thickness: 0.24, height: 2.55 },
     roomMode: false,
     roomAuto: true,
@@ -852,7 +863,7 @@ export function editDimension(featureId: string, ref: DimRef, text: string): boo
 export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
-  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome' || f.type === 'split' || f.type === 'moveface') return bodyIdOf(doc, f.target);
+  if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome' || f.type === 'split' || f.type === 'mold' || f.type === 'moveface') return bodyIdOf(doc, f.target);
   if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
     const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
@@ -1017,6 +1028,38 @@ export function addSplit(): boolean {
     offset,
     keep: 'both',
     gap: face ? 0 : niceRound(height * 0.25),
+  };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
+  return true;
+}
+
+/**
+ * Mould for the selected body: block 10 % of its size around it (at least 5 mm), parted at the open rim
+ * (top of a hollowed body, else its bottom), 0,5 % shrinkage, opened so the halves and the part show.
+ */
+export function addMold(): boolean {
+  const target = selectedBody();
+  if (!target) return false;
+  const solid = rebuild(state.doc).solids.find((s) => s.id === target);
+  if (!solid) return false;
+  if (state.doc.features.some((f) => f.type === 'mold' && f.target === target)) {
+    toast(t('toast.mold.exists'), 'error');
+    return false;
+  }
+  const xs = solid.outline.map((p) => p.x);
+  const zs = solid.outline.map((p) => p.y);
+  const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), solid.y1 - solid.y0);
+  const margin = Math.max(0.005, niceRound(size * 0.1));
+  const f: Feature = {
+    id: newId('mold'),
+    type: 'mold',
+    name: nextName(state.doc, 'mold', t('feature.mold')),
+    target,
+    // a hollowed body is open at the top: part there, so the inner pin goes with the cavity
+    parting: Math.round((state.doc.features.some((x) => x.type === 'shell' && bodyIdOf(state.doc, x.target) === target) ? solid.y1 : solid.y0) * 1e4) / 1e4,
+    margin,
+    shrink: 0.005,
+    gap: niceRound((solid.y1 - solid.y0 + 2 * margin) * 0.8),
   };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id], tool: 'select' });
   return true;
@@ -1967,4 +2010,10 @@ export function trimSketchAt(id: string, p: Vec2): boolean {
 
 export function removeView(id: string) {
   commit({ ...state.doc, views: (state.doc.views ?? []).filter((v) => v.id !== id) });
+}
+
+/** Turns a colour analysis on (or off when it is already on); zebra stripes go off. */
+export function toggleAnalysis(kind: AnalysisState['kind']) {
+  const cur = getState().analysis;
+  setState({ zebra: false, analysis: cur?.kind === kind ? null : { kind, pull: cur?.pull ?? 'up', minAngle: cur?.minAngle ?? 1 } });
 }
