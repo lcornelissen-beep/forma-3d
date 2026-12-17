@@ -438,6 +438,7 @@ export class Viewport {
       },
       /** triangles of all bodies (tests) */
       buildMs: () => this.lastBuildMs,
+      drawingSnaps: () => getState().drawingSheet?.snaps ?? [],
       /** draw calls and GPU geometries of the last frame */
       renderInfo: () => ({ calls: this.renderer.info.render.calls, geometries: this.renderer.info.memory.geometries, objects: this.model.children.length }),
       triangles: () => {

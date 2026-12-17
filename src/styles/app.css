@@ -254,6 +254,7 @@ input.has-formula { border-color: var(--accent); }
 .sheet-info { display: flex; flex-direction: column; gap: var(--space-1); max-height: calc(100vh - 260px); overflow-y: auto; font-size: var(--text-xs); }
 .sheet-info .field { grid-template-columns: 1fr; gap: 2px; }
 .rev-row { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-1); align-items: center; }
+.rev-row.dim-row { grid-template-columns: auto 1fr auto auto; }
 .rev-add { display: flex; gap: var(--space-1); }
 .rev-add input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text); padding: 0 var(--space-2); font-size: var(--text-xs); }
 .rev-add input:focus { outline: none; border-color: var(--accent); }
@@ -534,3 +535,11 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .macro-api { margin: 0; display: grid; gap: var(--space-1); font-size: var(--text-xs); }
 .macro-api dt code { font-family: var(--font-mono); color: var(--text); }
 .macro-api dd { margin: 0 0 var(--space-1); color: var(--text-muted); }
+
+/* hand-set dimensions on the drawing sheet */
+.sheet-canvas { position: relative; }
+.sheet-canvas.dim-mode .drawing-sheet { cursor: crosshair; outline: 2px solid var(--accent); }
+.sheet-snap { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid var(--accent); pointer-events: none; }
+.sheet-snap.first { background: var(--accent); }
+.sheet-dim-hint { position: absolute; left: 50%; top: var(--space-2); transform: translateX(-50%); margin: 0; padding: 4px 10px; border-radius: var(--radius-s); background: var(--surface-solid); color: var(--text); font-size: var(--text-xs); box-shadow: var(--shadow); pointer-events: none; white-space: nowrap; }
+.gdt-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }

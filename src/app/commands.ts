@@ -377,7 +377,7 @@ export function refreshDrawing() {
   const doc = store.getState().doc;
   const { views, meta, section } = lastDrawing;
   const sheet = buildSheet(views, { ...meta, title: doc.name || 'FORMA', info: doc.sheet });
-  store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, ...(section ? { section: true } : {}) } });
+  store.setState({ drawingSheet: { svg: sheet.svg, scale: sheet.scaleLabel, snaps: sheet.snaps, ...(section ? { section: true } : {}) } });
 }
 
 /** Technical drawing; with `section` the front view becomes section A-A through the middle (hatched). */

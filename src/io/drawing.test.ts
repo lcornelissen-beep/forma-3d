@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { projectBodies } from '../kernel/occ';
 import { allBodySpecs } from '../kernel/spec';
 import { emptyDocument, type FormaDocument } from '../core/model';
-import { buildSheet, centerlines, dimText, noteText, scaleLabel } from './drawing';
+import { buildSheet, centerlines, dimText, noteText, scaleLabel, tolText, viewSnaps } from './drawing';
 import { drawingAxes } from '../core/axes';
 import { rebuild } from '../core/rebuild';
 import { dxfBytes, sheetToDxf } from './sheetDxf';
@@ -151,6 +151,34 @@ describe('technical drawing', () => {
     expect(sheet.svg).toContain('class="revisions"');
     expect(sheet.svg).toContain('class="surface"');
     writeFileSync('test-results/drawing-titleblock.svg', sheet.svg);
+  });
+
+  it('snaps to corners and hole centres; manual dimensions and GD&T frames end up on the sheet', () => {
+    const views = projectBodies(replicad as never, allBodySpecs(part()));
+    const top = views.find((v) => v.view === 'top')!;
+    const snaps = viewSnaps(top);
+    const xs = snaps.map((p) => p[0]);
+    const ys = snaps.map((p) => p[1]);
+    const x0 = Math.min(...xs);
+    const y0 = Math.min(...ys);
+    // the Ø60 hole's centre sits 100 mm from the left edge
+    expect(snaps.some((p) => Math.abs(p[0] - x0 - 100) < 0.05)).toBe(true);
+    expect(snaps.some((p) => Math.abs(p[0] - x0) < 1e-6 && Math.abs(p[1] - y0) < 1e-6)).toBe(true);
+    const info = {
+      dims: [{ view: 'top' as const, a: [x0, y0] as [number, number], b: [x0 + 100, y0 + 50] as [number, number], dir: 'h' as const, off: -8 }],
+      notes: [
+        { kind: 'datum' as const, view: 'top' as const, p: [x0, y0] as [number, number], letter: 'A' },
+        { kind: 'gdt' as const, view: 'top' as const, p: [x0 + 100, y0 + 50] as [number, number], sym: 'position' as const, value: 0.05, datum: 'A' },
+      ],
+    };
+    const sheet = buildSheet(views, { title: 'Lagerbock', date: '17.12.2026', lang: 'de', info });
+    expect(sheet.svg).toContain('class="dimension manual"');
+    expect(sheet.svg).toContain('data-datum="A"');
+    expect(sheet.svg).toContain('data-gdt="position"');
+    expect(sheet.svg).toContain('Ø0,05');
+    expect(sheet.snaps!.some((s) => s.view === 'top')).toBe(true);
+    expect(tolText(0.005, 'de')).toBe('0,005');
+    expect(tolText(0.1, 'en')).toBe('0.1');
   });
 
   it('item balloons point at the parts in the isometric view', () => {

@@ -2,6 +2,8 @@ import type { ProjectedView } from '../kernel/occ';
 import type { BomRow } from '../core/bom';
 import { hatchPattern, sectionFill } from './hatch';
 import { deviationText, fitDeviations } from '../core/fits';
+import type { GdtSym, SheetDim, SheetNote } from '../core/model';
+import { pathPolylines } from './sheetDxf';
 
 /** Axis of a round feature (hole, pocket, cylinder) for centerlines; world meters (x, y up, z = plan y). */
 export interface DrawingAxis {
@@ -50,6 +52,8 @@ export interface SheetMeta {
 
 export interface SheetResult {
   svg: string;
+  /** points to snap hand-set dimensions to: paper position and the point in its view (view mm) */
+  snaps?: { view: SheetDim['view']; x: number; y: number; vx: number; vy: number }[];
   /** paper : model, e.g. 1/20 */
   scale: number;
   scaleLabel: string;
@@ -78,6 +82,12 @@ export const f = (n: number) => (Math.round(n * 100) / 100).toString();
 export function dimText(mm: number, lang: 'de' | 'en'): string {
   const v = Math.round(mm * 10) / 10;
   const s = Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return lang === 'de' ? s.replace('.', ',') : s;
+}
+
+/** Tolerance values: up to three decimals, trailing zeros dropped (0,02 / 0,005). */
+export function tolText(mm: number, lang: 'de' | 'en'): string {
+  const s = String(Math.round(mm * 1000) / 1000);
   return lang === 'de' ? s.replace('.', ',') : s;
 }
 
@@ -452,6 +462,125 @@ function projectionSymbol(x: number, y: number): string {
   );
 }
 
+function circumcentre(a: [number, number], b: [number, number], c: [number, number]): [number, number] | null {
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  if (Math.abs(d) < 1e-12) return null;
+  const a2 = a[0] * a[0] + a[1] * a[1];
+  const b2 = b[0] * b[0] + b[1] * b[1];
+  const c2 = c[0] * c[0] + c[1] * c[1];
+  return [(a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d, (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d];
+}
+
+/**
+ * Points of a view that dimensions snap to (view mm): ends of lines, corners where the outline turns,
+ * and centres of circles.
+ */
+export function viewSnaps(v: ProjectedView): [number, number][] {
+  const out: [number, number][] = [];
+  const seen = new Set<string>();
+  const add = (p: [number, number]) => {
+    const k = `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(p);
+    }
+  };
+  for (const d of [...v.visible, ...v.hidden])
+    for (const pl of pathPolylines(d)) {
+      const pts = pl.pts;
+      if (pts.length < 2) continue;
+      // an arc or a circle (sampled): its centre, through the first, middle and last point
+      if (pts.length >= 6) {
+        const c = circumcentre(pts[0], pts[Math.floor(pts.length / 3)], pts[Math.floor((2 * pts.length) / 3)]);
+        if (c) {
+          const r = Math.hypot(pts[0][0] - c[0], pts[0][1] - c[1]);
+          if (pts.every((p) => Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - r) < r * 0.01)) {
+            add(c);
+            add(pts[0]);
+            add(pts[pts.length - 1]);
+            continue;
+          }
+        }
+      }
+      if (!pl.closed) {
+        add(pts[0]);
+        add(pts[pts.length - 1]);
+      }
+      for (let i = pl.closed ? 0 : 1; i < (pl.closed ? pts.length : pts.length - 1); i++) {
+        const p = pts[(i + pts.length - 1) % pts.length];
+        const q = pts[i];
+        const r = pts[(i + 1) % pts.length];
+        const a1 = Math.atan2(q[1] - p[1], q[0] - p[0]);
+        const a2 = Math.atan2(r[1] - q[1], r[0] - q[0]);
+        let d = Math.abs(a2 - a1);
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        if (d > (25 * Math.PI) / 180) add(q);
+      }
+    }
+  return out;
+}
+
+/** ISO 1101 symbol drawn as lines in a 6 mm cell around (cx, cy). */
+function gdtSymbol(sym: GdtSym, cx: number, cy: number): string {
+  const c = (r: number) => `<circle cx="${f(cx)}" cy="${f(cy)}" r="${r}"/>`;
+  const p = (d: string) => `<path d="${d}"/>`;
+  const X = (d: number) => f(cx + d);
+  const Y = (d: number) => f(cy + d);
+  switch (sym) {
+    case 'flatness': return p(`M ${X(-2.2)} ${Y(1)} L ${X(-1)} ${Y(-1)} L ${X(2.2)} ${Y(-1)} L ${X(1)} ${Y(1)} Z`);
+    case 'straightness': return p(`M ${X(-2.2)} ${Y(0)} H ${X(2.2)}`);
+    case 'circularity': return c(1.8);
+    case 'cylindricity': return c(1.4) + p(`M ${X(-2.4)} ${Y(2)} L ${X(-0.6)} ${Y(-2)} M ${X(0.6)} ${Y(2)} L ${X(2.4)} ${Y(-2)}`);
+    case 'parallelism': return p(`M ${X(-1.8)} ${Y(2)} L ${X(-0.6)} ${Y(-2)} M ${X(0.6)} ${Y(2)} L ${X(1.8)} ${Y(-2)}`);
+    case 'perpendicularity': return p(`M ${X(-2.2)} ${Y(2)} H ${X(2.2)} M ${X(0)} ${Y(2)} V ${Y(-2.2)}`);
+    case 'position': return c(1.4) + p(`M ${X(-2.3)} ${Y(0)} H ${X(2.3)} M ${X(0)} ${Y(-2.3)} V ${Y(2.3)}`);
+    case 'concentricity': return c(0.9) + c(1.9);
+    case 'runout': return p(`M ${X(-1.6)} ${Y(2.2)} L ${X(1.4)} ${Y(-1.8)}`) + `<path d="M ${X(1.9)} ${Y(-2.4)} L ${X(0.4)} ${Y(-1.9)} L ${X(1.4)} ${Y(-0.9)} Z" fill="#000"/>`;
+  }
+}
+
+/** Tolerance frame (ISO 1101) with a leader to its point, or a datum feature symbol, on the sheet. */
+export function sheetNote(n: SheetNote, v: ProjectedView, s: number, ox: number, oy: number, lang: 'de' | 'en'): string {
+  const px = ox + (n.p[0] - v.box[0]) * s;
+  const py = oy + (n.p[1] - v.box[1]) * s;
+  if (n.kind === 'datum') {
+    // filled triangle on the edge, a short stem up, the letter in a square
+    const tri = `<path d="M ${f(px - 1.6)} ${f(py)} L ${f(px + 1.6)} ${f(py)} L ${f(px)} ${f(py - 2.6)} Z" fill="#000"/>`;
+    return `<g class="datum" data-datum="${esc(n.letter)}" stroke="#000" stroke-width="0.25" fill="none">${tri}<path d="M ${f(px)} ${f(py - 2.6)} V ${f(py - 6)}"/><rect x="${f(px - 3)}" y="${f(py - 12)}" width="6" height="6"/><text x="${f(px)}" y="${f(py - 7.8)}" text-anchor="middle" class="mid" stroke="none" fill="#000">${esc(n.letter)}</text></g>`;
+  }
+  const value = (n.sym === 'position' || n.sym === 'concentricity' ? 'Ø' : '') + tolText(n.value, lang);
+  const vw = Math.max(8, 2.5 + value.length * 1.7);
+  const cells = [6, vw, ...(n.datum ? [6] : [])];
+  const w = cells.reduce((a, b) => a + b, 0);
+  const fx = px + 6;
+  const fy = py - 14;
+  const out: string[] = [`<path d="M ${f(px)} ${f(py)} L ${f(fx)} ${f(fy + 6)}"/>`, `<path d="M ${f(px)} ${f(py)} l 1.2 -2.6 l -2.4 0.6 z" fill="#000"/>`, `<rect x="${f(fx)}" y="${f(fy)}" width="${f(w)}" height="6"/>`];
+  let x = fx;
+  for (const cw of cells.slice(0, -1)) {
+    x += cw;
+    out.push(`<path d="M ${f(x)} ${f(fy)} V ${f(fy + 6)}"/>`);
+  }
+  out.push(gdtSymbol(n.sym, fx + 3, fy + 3));
+  out.push(`<text x="${f(fx + 6 + vw / 2)}" y="${f(fy + 4.3)}" text-anchor="middle" class="mid" stroke="none" fill="#000">${esc(value)}</text>`);
+  if (n.datum) out.push(`<text x="${f(fx + 6 + vw + 3)}" y="${f(fy + 4.3)}" text-anchor="middle" class="mid" stroke="none" fill="#000">${esc(n.datum)}</text>`);
+  return `<g class="gdt" data-gdt="${n.sym}" stroke="#000" stroke-width="0.25" fill="none">${out.join('')}</g>`;
+}
+
+/** Hand-set dimension on the sheet: view placement (origin, scale) turns view mm into paper mm. */
+export function sheetDim(d: SheetDim, v: ProjectedView, s: number, ox: number, oy: number, lang: 'de' | 'en'): string {
+  const P = (p: [number, number]) => [ox + (p[0] - v.box[0]) * s, oy + (p[1] - v.box[1]) * s] as const;
+  let [x1, y1] = P(d.a);
+  let [x2, y2] = P(d.b);
+  if (d.dir === 'h') {
+    if (x2 < x1) [x1, y1, x2, y2] = [x2, y2, x1, y1];
+    const line = d.off < 0 ? Math.min(y1, y2) + d.off : Math.max(y1, y2) + d.off;
+    return dimension(x1, y1, x2, y2, line - y1, dimText(Math.abs(d.b[0] - d.a[0]), lang), false).replace('class="dimension"', 'class="dimension manual"');
+  }
+  if (y2 < y1) [x1, y1, x2, y2] = [x2, y2, x1, y1];
+  const line = d.off < 0 ? Math.min(x1, x2) + d.off : Math.max(x1, x2) + d.off;
+  return dimension(x1, y1, x2, y2, line - x1, dimText(Math.abs(d.b[1] - d.a[1]), lang), true).replace('class="dimension"', 'class="dimension manual"');
+}
+
 export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult {
   const t = L[meta.lang];
   const get = (n: ProjectedView['view']) => views.find((v) => v.view === n);
@@ -511,6 +640,21 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   parts.push(dimension(fx, fyAligned, fx + fw, fyAligned, -9, dimText(fr.w, meta.lang), false));
   parts.push(dimension(fx, fyAligned, fx, fyAligned + fh, -9, dimText(fr.h, meta.lang), true));
   parts.push(dimension(lx, ly, lx + lf.w * scale, ly, -9, dimText(lf.w, meta.lang), false));
+  // dimensions set by hand, and the points they can snap to
+  const placed = { front: [front, fx, fyAligned], top: [top, tx, ty], left: [left, lx, ly] } as const;
+  for (const d of meta.info?.dims ?? []) {
+    const [v, x, y] = placed[d.view];
+    parts.push(sheetDim(d, v, scale, x, y, meta.lang));
+  }
+  for (const n of meta.info?.notes ?? []) {
+    const [v, x, y] = placed[n.view];
+    parts.push(sheetNote(n, v, scale, x, y, meta.lang));
+  }
+  const snaps: NonNullable<SheetResult['snaps']> = [];
+  for (const name of ['front', 'top', 'left'] as const) {
+    const [v, x, y] = placed[name];
+    for (const [vx, vy] of viewSnaps(v)) snaps.push({ view: name, x: x + (vx - v.box[0]) * scale, y: y + (vy - v.box[1]) * scale, vx, vy });
+  }
   // model dimensions of holes and round bodies: callouts and positions where they are seen end-on
   const axes = meta.axes ?? [];
   if (axes.length) {
@@ -638,5 +782,5 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     title +
     note +
     `</svg>`;
-  return { svg, scale, scaleLabel: scaleLabel(scale) };
+  return { svg, scale, scaleLabel: scaleLabel(scale), snaps };
 }

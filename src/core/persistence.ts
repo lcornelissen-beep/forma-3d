@@ -1,4 +1,5 @@
 import type { Feature, FormaDocument, Part, SheetInfo, Study, StudyFace, StudyLoad } from './model';
+import { GDT_SYMS } from './model';
 
 export const AUTOSAVE_KEY = 'forma.autosave.v1';
 
@@ -185,6 +186,20 @@ export function deserialize(text: string): FormaDocument {
     if (Array.isArray(sh.revisions)) {
       const revs = sh.revisions.filter((r) => !!r && typeof r.index === 'string' && typeof r.date === 'string' && typeof r.text === 'string' && (r.by === undefined || typeof r.by === 'string')).slice(0, 30);
       if (revs.length) out.revisions = revs;
+    }
+    if (Array.isArray(sh.dims)) {
+      const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]);
+      const dims = sh.dims.filter((d) => !!d && (d.view === 'front' || d.view === 'top' || d.view === 'left') && pt(d.a) && pt(d.b) && (d.dir === 'h' || d.dir === 'v') && isNum(d.off)).slice(0, 200);
+      if (dims.length) out.dims = dims;
+    }
+    if (Array.isArray(sh.notes)) {
+      const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]);
+      const letter = (v: unknown) => typeof v === 'string' && /^[A-Z]$/.test(v);
+      const notes = sh.notes
+        .filter((n) => !!n && (n.view === 'front' || n.view === 'top' || n.view === 'left') && pt(n.p))
+        .filter((n) => (n.kind === 'gdt' && GDT_SYMS.includes(n.sym) && isNum(n.value) && n.value > 0 && (n.datum === undefined || letter(n.datum))) || (n.kind === 'datum' && letter(n.letter)))
+        .slice(0, 100);
+      if (notes.length) out.notes = notes;
     }
     if (Object.keys(out).length) doc.sheet = out;
   }

@@ -690,6 +690,31 @@ export interface SheetInfo {
   ra?: number;
   /** change list, oldest first; the last index is the current revision */
   revisions?: { index: string; date: string; text: string; by?: string }[];
+  /** single dimensions set by hand on the drawing */
+  dims?: SheetDim[];
+  /** geometric tolerances (ISO 1101 frames) and datum features placed on views */
+  notes?: SheetNote[];
+}
+
+export type GdtSym = 'flatness' | 'straightness' | 'circularity' | 'cylindricity' | 'parallelism' | 'perpendicularity' | 'position' | 'concentricity' | 'runout';
+export const GDT_SYMS: GdtSym[] = ['flatness', 'straightness', 'circularity', 'cylindricity', 'parallelism', 'perpendicularity', 'position', 'concentricity', 'runout'];
+
+/** A tolerance frame or a datum feature (letter in a box on a triangle), at a point of a view (view mm). */
+export type SheetNote =
+  | { kind: 'gdt'; view: SheetDim['view']; p: [number, number]; sym: GdtSym; value: number; datum?: string }
+  | { kind: 'datum'; view: SheetDim['view']; p: [number, number]; letter: string };
+
+/**
+ * A dimension set by hand on the drawing sheet: between two points of one view (view millimetres, SVG
+ * orientation), horizontal or vertical, its line `off` paper millimetres beyond the outer point
+ * (negative = above / left).
+ */
+export interface SheetDim {
+  view: 'front' | 'top' | 'left';
+  a: [number, number];
+  b: [number, number];
+  dir: 'h' | 'v';
+  off: number;
 }
 
 export interface Storey {

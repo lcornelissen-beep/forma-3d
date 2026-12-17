@@ -201,7 +201,9 @@ export interface AppState {
   /** smooth the noisy first samples of the photo view */
   photoDenoise: boolean;
   /** technical drawing sheet shown in the drawing dialog */
-  drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean } | null;
+  /** tolerance frame or datum waiting to be placed on the drawing by a click */
+  sheetPlace: { kind: 'gdt'; sym: import('./model').GdtSym; value: number; datum?: string } | { kind: 'datum'; letter: string } | null;
+  drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean; snaps?: import('../io/drawing').SheetResult['snaps'] } | null;
   /** architect's PDF plan waiting in the import dialog */
   pdfPlan: { name: string; data: ArrayBuffer } | null;
   /** exploded view of the assembly, 0 = assembled … 1 = fully exploded */
@@ -319,6 +321,7 @@ export function createInitialState(): AppState {
     photoEnv: 'sky',
     photoDenoise: true,
     drawingSheet: null,
+    sheetPlace: null,
     pdfPlan: null,
     explode: 0,
     bom: null,

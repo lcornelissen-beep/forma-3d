@@ -18,7 +18,8 @@ import { useT } from './useT';
 import { describeChange } from '../core/undoNames';
 import { STD_KINDS, STD_SIZES, defaultLength, stdLengths, type StdKind } from '../core/stdparts';
 import type { MessageKey } from '../i18n';
-import type { SheetInfo } from '../core/model';
+import { GDT_SYMS, type GdtSym, type SheetInfo, type SheetNote } from '../core/model';
+import { dimText, tolText, type SheetResult } from '../io/drawing';
 
 function ViewportHost() {
   const ref = useRef<HTMLDivElement>(null);
@@ -158,8 +159,13 @@ function ZebraToggle() {
 function DrawingDialog() {
   const t = useT();
   const sheet = useStore((s) => s.drawingSheet);
+  const [dimMode, setDimMode] = useState(false);
+  const place = useStore((s) => s.sheetPlace);
   if (!sheet) return null;
-  const close = () => setState({ drawingSheet: null });
+  const close = () => {
+    setDimMode(false);
+    setState({ drawingSheet: null, sheetPlace: null });
+  };
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet.svg)}`;
   return (
     <div className="overlay overlay-top" onMouseDown={close}>
@@ -169,7 +175,7 @@ function DrawingDialog() {
           <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
         ) : (
           <div className="drawing-body">
-            <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
+            <SheetCanvas url={url} snaps={dimMode || place ? sheet.snaps ?? [] : []} dimMode={dimMode} />
             <SheetInfoForm />
           </div>
         )}
@@ -180,12 +186,81 @@ function DrawingDialog() {
               {t(sheet.section ? 'drawing.asView' : 'drawing.asSection')}
             </button>
           )}
+          {sheet.kind !== 'arch' && (
+            <button className={`btn ${dimMode ? 'primary' : ''}`} onClick={() => { setDimMode(!dimMode); setState({ sheetPlace: null }); }} aria-pressed={dimMode} data-testid="drawing-dim" title={t('drawing.dim.title')}>
+              {t('drawing.dim')}
+            </button>
+          )}
           <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
           <button className="btn" onClick={downloadDrawingDxf} data-testid="drawing-dxf">{t('drawing.dxf')}</button>
           <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+type Snap = NonNullable<SheetResult['snaps']>[number];
+
+/**
+ * The drawing sheet; in dimension mode two clicks on points of one view (they snap to corners, line ends
+ * and circle centres) add a horizontal or vertical dimension.
+ */
+function SheetCanvas({ url, snaps, dimMode }: { url: string; snaps: Snap[]; dimMode: boolean }) {
+  const t = useT();
+  const [first, setFirst] = useState<Snap | null>(null);
+  const [hover, setHover] = useState<Snap | null>(null);
+  useEffect(() => {
+    if (!dimMode) setFirst(null);
+  }, [dimMode]);
+  const paper = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * 420, y: ((e.clientY - r.top) / r.height) * 297 };
+  };
+  const nearest = (p: { x: number; y: number }) => {
+    let best: Snap | null = null;
+    let bd = 6;
+    for (const s of snaps) {
+      if (first && s.view !== first.view) continue;
+      const d = Math.hypot(s.x - p.x, s.y - p.y);
+      if (d < bd) {
+        bd = d;
+        best = s;
+      }
+    }
+    return best;
+  };
+  const place = useStore((st) => st.sheetPlace);
+  const active = dimMode || !!place;
+  const click = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!active) return;
+    const s = nearest(paper(e));
+    if (!s) return;
+    if (place) {
+      const notes = getState().doc.sheet?.notes ?? [];
+      const note: SheetNote = place.kind === 'gdt' ? { kind: 'gdt', view: s.view, p: [s.vx, s.vy], sym: place.sym, value: place.value, ...(place.datum ? { datum: place.datum } : {}) } : { kind: 'datum', view: s.view, p: [s.vx, s.vy], letter: place.letter };
+      setState({ sheetPlace: null });
+      updateSheetInfo({ notes: [...notes, note] });
+      refreshDrawing();
+      return;
+    }
+    if (!first) return setFirst(s);
+    const dx = Math.abs(s.vx - first.vx);
+    const dy = Math.abs(s.vy - first.vy);
+    if (Math.max(dx, dy) < 1e-6) return;
+    const dims = getState().doc.sheet?.dims ?? [];
+    updateSheetInfo({ dims: [...dims, { view: first.view, a: [first.vx, first.vy], b: [s.vx, s.vy], dir: dx >= dy ? 'h' : 'v', off: -8 }] });
+    refreshDrawing();
+    setFirst(null);
+  };
+  const pct = (s: { x: number; y: number }) => ({ left: `${(s.x / 420) * 100}%`, top: `${(s.y / 297) * 100}%` });
+  return (
+    <div className={`sheet-canvas ${active ? 'dim-mode' : ''}`} onClick={click} onMouseMove={(e) => active && setHover(nearest(paper(e)))} onMouseLeave={() => setHover(null)} data-testid="sheet-canvas">
+      <img className="drawing-sheet" src={url} alt={t('drawing.title')} draggable={false} />
+      {active && hover && <span className="sheet-snap hover" style={pct(hover)} />}
+      {first && <span className="sheet-snap first" style={pct(first)} data-testid="sheet-dim-first" />}
+      {active && <p className="sheet-dim-hint">{t(place ? 'drawing.place' : first ? 'drawing.dim.second' : 'drawing.dim.first')}</p>}
     </div>
   );
 }
@@ -257,6 +332,20 @@ function SheetInfoForm() {
           ))}
         </select>
       </label>
+      {(info.dims ?? []).length > 0 && (
+        <>
+          <div className="section-label">{t('sheet.dims')}</div>
+          {(info.dims ?? []).map((d, i) => (
+            <div key={i} className="rev-row dim-row" data-testid={`sheet-dim-${i}`}>
+              <strong>{d.dir === 'h' ? '↔' : '↕'}</strong>
+              <span>{t(`sheet.view.${d.view}` as MessageKey)} · {dimText(Math.abs(d.dir === 'h' ? d.b[0] - d.a[0] : d.b[1] - d.a[1]), lang)} mm</span>
+              <button className="icon-btn ghost small" aria-label={t('sheet.dimFlip')} title={t('sheet.dimFlip')} onClick={() => set({ dims: (info.dims ?? []).map((x, k) => (k === i ? { ...x, off: -x.off } : x)) })} data-testid={`sheet-dim-flip-${i}`}>⇅</button>
+              <button className="icon-btn ghost small" aria-label={t('history.delete')} title={t('history.delete')} onClick={() => set({ dims: (info.dims ?? []).filter((_, k) => k !== i) })} data-testid={`sheet-dim-del-${i}`}><Icon.trash /></button>
+            </div>
+          ))}
+        </>
+      )}
+      <GdtForm />
       <div className="section-label">{t('sheet.revisions')}</div>
       {revs.map((r, i) => (
         <div key={i} className="rev-row" data-testid={`sheet-rev-${i}`}>
@@ -270,6 +359,65 @@ function SheetInfoForm() {
         <button className="chip" onClick={addRevision} disabled={!change.trim()} data-testid="sheet-change-add">{t('sheet.changeAdd')}</button>
       </div>
     </div>
+  );
+}
+
+/** Geometric tolerances (ISO 1101): pick symbol, value and datum, then click a point on the sheet. */
+const GDT_CHARS: Record<GdtSym, string> = { flatness: '⏥', straightness: '—', circularity: '○', cylindricity: '⌭', parallelism: '∥', perpendicularity: '⊥', position: '⌖', concentricity: '◎', runout: '↗' };
+
+function GdtForm() {
+  const t = useT();
+  const notes = useStore((s) => s.doc.sheet?.notes) ?? [];
+  const lang = useStore((s) => s.lang);
+  const place = useStore((s) => s.sheetPlace);
+  const [sym, setSym] = useState<GdtSym>('flatness');
+  const [value, setValue] = useState('0,05');
+  const [datum, setDatum] = useState('');
+  const letters = notes.filter((n): n is Extract<SheetNote, { kind: 'datum' }> => n.kind === 'datum').map((n) => n.letter);
+  const nextLetter = String.fromCharCode(65 + letters.length);
+  const v = Number(value.replace(',', '.'));
+  const remove = (i: number) => {
+    updateSheetInfo({ notes: notes.filter((_, k) => k !== i) });
+    refreshDrawing();
+  };
+  return (
+    <>
+      <div className="section-label">{t('sheet.gdt')}</div>
+      <label className="field">
+        <span>{t('sheet.gdt.sym')}</span>
+        <select data-testid="gdt-sym" value={sym} onChange={(e) => setSym(e.target.value as GdtSym)}>
+          {GDT_SYMS.map((k) => (
+            <option key={k} value={k}>{t(`gdt.${k}` as MessageKey)}</option>
+          ))}
+        </select>
+      </label>
+      <div className="gdt-row">
+        <label className="field">
+          <span>{t('sheet.gdt.value')}</span>
+          <input data-testid="gdt-value" inputMode="decimal" value={value} aria-invalid={!(v > 0)} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+        </label>
+        <label className="field">
+          <span>{t('sheet.gdt.datum')}</span>
+          <select data-testid="gdt-datum" value={datum} onChange={(e) => setDatum(e.target.value)}>
+            <option value="">–</option>
+            {letters.map((l) => (
+              <option key={l} value={l}>{l}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="chips">
+        <button className={`chip ${place?.kind === 'gdt' ? 'on' : ''}`} disabled={!(v > 0)} data-testid="gdt-place" onClick={() => setState({ sheetPlace: place?.kind === 'gdt' ? null : { kind: 'gdt', sym, value: v, ...(datum ? { datum } : {}) } })}>{t('sheet.gdt.place')}</button>
+        <button className={`chip ${place?.kind === 'datum' ? 'on' : ''}`} disabled={letters.length >= 26} data-testid="gdt-datum-place" onClick={() => setState({ sheetPlace: place?.kind === 'datum' ? null : { kind: 'datum', letter: nextLetter } })}>{t('sheet.gdt.datumPlace', { l: nextLetter })}</button>
+      </div>
+      {notes.map((n, i) => (
+        <div key={i} className="rev-row" data-testid={`gdt-${i}`}>
+          <strong>{n.kind === 'datum' ? n.letter : GDT_CHARS[n.sym]}</strong>
+          <span>{n.kind === 'datum' ? t('sheet.gdt.datumName', { l: n.letter }) : `${t(`gdt.${n.sym}` as MessageKey)} ${tolText(n.value, lang)}${n.datum ? ` | ${n.datum}` : ''}`}</span>
+          <button className="icon-btn ghost small" aria-label={t('history.delete')} title={t('history.delete')} onClick={() => remove(i)} data-testid={`gdt-del-${i}`}><Icon.trash /></button>
+        </div>
+      ))}
+    </>
   );
 }
 
