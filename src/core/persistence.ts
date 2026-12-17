@@ -1,4 +1,4 @@
-import type { Feature, FormaDocument, Part, SheetInfo } from './model';
+import type { Feature, FormaDocument, Part, SheetInfo, Study, StudyFace, StudyLoad } from './model';
 
 export const AUTOSAVE_KEY = 'forma.autosave.v1';
 
@@ -185,6 +185,19 @@ export function deserialize(text: string): FormaDocument {
       if (revs.length) out.revisions = revs;
     }
     if (Object.keys(out).length) doc.sheet = out;
+  }
+  const st = o.study as Study | undefined;
+  if (st && typeof st === 'object' && typeof st.body === 'string' && Array.isArray(st.fixtures) && Array.isArray(st.loads)) {
+    const v3 = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(isNum);
+    const face = (f: StudyFace) => !!f && Array.isArray(f.tris) && f.tris.length % 9 === 0 && f.tris.length > 0 && f.tris.every(isNum) && v3(f.center) && (f.normal === undefined || v3(f.normal)) && isNum(f.area);
+    const dirs = ['down', 'up', 'normal', '+x', '-x', '+z', '-z'];
+    doc.study = {
+      body: st.body,
+      ...(typeof st.material === 'string' ? { material: st.material } : {}),
+      ...(st.fineness === 'coarse' || st.fineness === 'medium' || st.fineness === 'fine' ? { fineness: st.fineness } : {}),
+      fixtures: st.fixtures.filter(face),
+      loads: st.loads.filter((l: StudyLoad) => face(l) && isNum(l.force) && dirs.includes(l.dir)),
+    };
   }
   return doc;
 }

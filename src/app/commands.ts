@@ -623,6 +623,7 @@ export const commands: Command[] = [
   { id: 'flatPattern', title: 'cmd.flatPattern', keywords: 'abwicklung zuschnitt laser biegelinie flat pattern unfold blank dxf blech', run: () => void downloadFlatPattern() },
   { id: 'frame', title: 'cmd.frame', keywords: 'schweißkonstruktion schweissen rahmen gestell profil stahlbau rohr vierkantrohr ipe träger winkel weldment frame structure member tube beam', run: () => void store.addFrame() },
   { id: 'cutList', title: 'cmd.cutList', keywords: 'zuschnittsliste zuschnitt sägeliste schnittliste cut list stückliste profile länge gehrung', run: () => void downloadCutList() },
+  { id: 'simulate', title: 'cmd.simulate', keywords: 'festigkeit fem simulation statik spannung belastung durchbiegung verformung sicherheit tragfähigkeit stress analysis strength load deflection safety factor', run: () => void store.openStudy() },
   { id: 'sweep', title: 'cmd.sweep', keywords: 'sweep pfad path rohr pipe handlauf gesims extrude along entlang', run: () => void store.addSweep() },
   { id: 'loft', title: 'cmd.loft', keywords: 'loft ausformen ausformung übergang skin blend verbinden', run: () => void store.addLoft() },
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
@@ -721,7 +722,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'partCopy', 'stdParts', 'collisions', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'partCopy', 'stdParts', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'exportVideo', 'shareLink'] },
 ];

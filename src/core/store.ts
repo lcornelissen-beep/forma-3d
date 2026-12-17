@@ -56,6 +56,30 @@ export interface SubElement {
 
 export type PickFilter = 'body' | 'face' | 'edge' | 'vertex';
 
+export interface FemSummary {
+  maxDisp: number;
+  maxVm: number;
+  safety: number;
+  iterations: number;
+  converged: boolean;
+  cells: number;
+  fixedNodes: number;
+  loadedNodes: number;
+  reaction: [number, number, number];
+  h: number;
+  yield: number;
+  material: string;
+}
+
+export interface FemRunState {
+  status: 'idle' | 'running' | 'done' | 'error';
+  progress: number;
+  summary?: FemSummary;
+  error?: string;
+  /** show the deformed shape (exaggerated) */
+  deform: boolean;
+}
+
 export interface AppState {
   doc: FormaDocument;
   /** what a click in the selection tool picks: whole bodies, or their faces, edges or corners */
@@ -155,6 +179,9 @@ export interface AppState {
   mate: { partId: string; a: { body: string; point: [number, number, number]; normal: [number, number, number] } | null } | null;
   /** AI assistant side panel */
   assistantOpen: boolean;
+  /** strength check (FEM) panel and the state of its run */
+  femOpen: boolean;
+  fem: FemRunState;
   /** all side panels hidden so the model gets the whole screen */
   panelsHidden: boolean;
   /** list of undo steps (Ctrl+Alt+Z) */
@@ -252,6 +279,8 @@ export function createInitialState(): AppState {
     collisions: null,
     stdParts: false,
     assistantOpen: false,
+    femOpen: false,
+    fem: { status: 'idle', progress: 0, deform: true },
     panelsHidden: false,
     undoListOpen: false,
     helpTopic: null,
@@ -1501,6 +1530,68 @@ export function addFrame(): boolean {
   }
   commit(next, { selection: [f.id], tool: 'select', draft: null });
   return true;
+}
+
+/** Opens the strength check for the selected body (or the one already studied). */
+export function openStudy(): boolean {
+  const res = rebuild(state.doc);
+  const body = res.solids.find((x) => !x.copyOf && (state.selection.includes(x.id) || state.subSel.some((e) => e.body === x.id)))?.id ?? (res.solids.some((x) => x.id === state.doc.study?.body) ? state.doc.study?.body : undefined) ?? (res.solids.filter((x) => !x.copyOf).length === 1 ? res.solids[0].id : undefined);
+  if (!body) {
+    toast(t('fem.noBody'), 'error');
+    return false;
+  }
+  if (state.doc.study?.body !== body) {
+    const material = res.solids.find((x) => x.id === body)?.material;
+    commit({ ...state.doc, study: { body, fixtures: [], loads: [], ...(material ? { material } : {}) } });
+  }
+  setState({ femOpen: true, assistantOpen: false, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
+  return true;
+}
+
+export function closeStudy() {
+  setState({ femOpen: false, pickFilter: 'body', subSel: [], hint: null });
+}
+
+/** The face picked on the studied body (to hold or load it). */
+function pickedStudyFace(): import('./model').StudyFace | null {
+  const st = state.doc.study;
+  const f = state.subSel.find((e) => e.kind === 'face' && e.body === st?.body && e.tris?.length);
+  if (!f?.tris || !f.center) return null;
+  return { tris: f.tris.map((v) => Math.round(v * 1e7) / 1e7), center: f.center, area: f.area ?? 0, ...(f.normal ? { normal: f.normal } : {}) };
+}
+
+export function addFixture(): boolean {
+  const st = state.doc.study;
+  const face = pickedStudyFace();
+  if (!st || !face) {
+    toast(t('fem.pickFace'), 'error');
+    return false;
+  }
+  commit({ ...state.doc, study: { ...st, fixtures: [...st.fixtures, face] } }, { subSel: [] });
+  return true;
+}
+
+export function addLoad(force: number, dir: import('./model').LoadDir): boolean {
+  const st = state.doc.study;
+  const face = pickedStudyFace();
+  if (!st || !face || !(Math.abs(force) > 0)) {
+    toast(t(face ? 'fem.forceInvalid' : 'fem.pickFace'), 'error');
+    return false;
+  }
+  commit({ ...state.doc, study: { ...st, loads: [...st.loads, { ...face, force: Math.abs(force), dir }] } }, { subSel: [] });
+  return true;
+}
+
+export function removeStudyItem(kind: 'fixtures' | 'loads', index: number) {
+  const st = state.doc.study;
+  if (!st) return;
+  commit({ ...state.doc, study: { ...st, [kind]: st[kind].filter((_, i) => i !== index) } as import('./model').Study });
+}
+
+export function updateStudy(patch: Partial<import('./model').Study>) {
+  const st = state.doc.study;
+  if (!st) return;
+  commit({ ...state.doc, study: { ...st, ...patch } });
 }
 
 /** Loft between the two selected closed sketches (at different heights). */

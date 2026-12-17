@@ -10,6 +10,8 @@ import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './mat
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { frameGeometry } from './frameMesh';
+import { deformScale, femColor, femView, type FemView } from '../core/femState';
+import type { Study } from '../core/model';
 import { explodeOffsets } from '../core/bom';
 import { isPlaced, placementMatrix } from '../core/placement';
 import { PhotoRenderer } from './photo';
@@ -484,7 +486,7 @@ export class Viewport {
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
-    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.explode !== this.last.explode) {
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -519,6 +521,7 @@ export class Viewport {
       if (!!sec !== !!this.last.section) this.buildModel(s);
     }
     if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
+    if (!force && s.femOpen !== this.last.femOpen) this.resize();
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage' && s.draft?.kind !== 'partMove') this.controls.enabled = true;
@@ -798,6 +801,8 @@ export class Viewport {
 
   /** Solid as THREE objects: exact CAD-kernel mesh when needed and ready, otherwise a fast preview. */
   private solidObjects(solid: SolidShape, s: AppState, p: Palette, doc: FormaDocument): THREE.Object3D[] {
+    const fv = s.femOpen ? femView(s.doc) : null;
+    if (fv && fv.body === solid.id && !solid.copyOf) return [this.femObject(fv, s)];
     if (!needsKernel(solid)) return [this.plainSolid(solid, s, p)];
     const spec = bodySpec(doc, solid);
     const res = spec ? kernel.get(spec) : null;
@@ -822,6 +827,59 @@ export class Viewport {
         tool.renderOrder = 3;
       }
       out.push(tool);
+    }
+    return out;
+  }
+
+  /** FEM result on the body: von Mises as colours, the shape deformed (exaggerated) if asked. World coordinates. */
+  private femObject(fv: FemView, s: AppState): THREE.Object3D {
+    const k = s.fem.deform ? deformScale(fv) : 0;
+    const n = fv.positions.length / 3;
+    const pos = new Float32Array(n * 3);
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < 3; c++) pos[i * 3 + c] = fv.positions[i * 3 + c] + fv.vertDisp[i * 3 + c] * k;
+      // the scale is in sRGB, vertex colours are linear
+      const c = femColor(fv.vertVm[i] / fv.maxVm);
+      for (let q = 0; q < 3; q++) col[i * 3 + q] = Math.pow(c[q], 2.2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(new THREE.BufferAttribute(fv.indices, 1));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 }));
+    mesh.userData = { kind: 'solid', id: fv.body, profileId: fv.body, fillable: false, world: true, fem: true };
+    return mesh;
+  }
+
+  /** Supports (green) and loads (orange, with an arrow) of the strength check. */
+  private studyMarkers(study: Study, size: number, faint: boolean): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    const faceMesh = (tris: number[], color: number) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris), 3));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: faint ? 0.18 : 0.6, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.renderOrder = 4;
+      m.raycast = () => {};
+      m.userData = { kind: 'femMarker', world: true };
+      return m;
+    };
+    for (const f of study.fixtures) out.push(faceMesh(f.tris, 0x22a06b));
+    const len = Math.max(size * 0.18, 1e-3);
+    for (const l of study.loads) {
+      out.push(faceMesh(l.tris, 0xf08c00));
+      const v = loadDirection(l);
+      const dir = new THREE.Vector3(...v).normalize();
+      const tip = new THREE.Vector3(...l.center);
+      const arrow = new THREE.ArrowHelper(dir, tip.clone().sub(dir.clone().multiplyScalar(len)), len, 0xf08c00, len * 0.3, len * 0.16);
+      arrow.renderOrder = 5;
+      arrow.traverse((o) => {
+        o.raycast = () => {};
+        if ((o as THREE.Mesh).material) ((o as THREE.Mesh).material as THREE.Material).depthTest = false;
+      });
+      arrow.userData = { kind: 'femMarker', world: true };
+      out.push(arrow);
     }
     return out;
   }
@@ -944,7 +1002,7 @@ export class Viewport {
       if (solid.place) {
         // assembly part moved/turned: the whole body moves, its shape stays
         const m = new THREE.Matrix4().fromArray(placementMatrix(solid.place));
-        for (const o of objs) o.applyMatrix4(m);
+        for (const o of objs) if (!o.userData.world) o.applyMatrix4(m);
       }
       const off = exploded.get(solid.id);
       if (off) for (const o of objs) o.position.add(new THREE.Vector3(...off));
@@ -962,6 +1020,15 @@ export class Viewport {
           }
       if (layers.locked.has(solid.profileId)) for (const o of objs) o.traverse((c) => (c.userData = { ...c.userData, locked: true }));
       this.model.add(...objs);
+    }
+
+    if (s.femOpen && s.doc.study) {
+      const box = new THREE.Box3();
+      this.model.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.userData.kind === 'solid') box.expandByObject(o);
+      });
+      const size = box.isEmpty() ? 1 : box.getSize(new THREE.Vector3()).length();
+      this.model.add(...this.studyMarkers(s.doc.study, size, !!femView(s.doc)));
     }
 
     for (const sk of res.sketches) {
@@ -2242,6 +2309,10 @@ export class Viewport {
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // with the strength-check panel open, the picture moves left so the body is not hidden under it
+    const shift = getState().femOpen && w > 900 ? Math.min(180, w * 0.12) : 0;
+    if (shift) this.camera.setViewOffset(w, h, shift, 0, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.lineMaterials.forEach((m) => m.resolution.set(w, h));
     this.subGroup.traverse((o) => {
@@ -2476,4 +2547,26 @@ function inPlacedPart(doc: FormaDocument, id: string): boolean {
   const body = bodyIdOf(doc, id) ?? (isSketch(findFeature(doc, id)) ? bodyIdOf(doc, pushPullFor(doc, id)?.id ?? '') : undefined);
   const part = body ? doc.parts?.find((p) => p.bodies.includes(body)) : undefined;
   return !!part && isPlaced(part.move, part.turn);
+}
+
+/** Direction of a study load in world coordinates. */
+function loadDirection(l: import('../core/model').StudyLoad): [number, number, number] {
+  switch (l.dir) {
+    case 'down':
+      return [0, -1, 0];
+    case 'up':
+      return [0, 1, 0];
+    case '+x':
+      return [1, 0, 0];
+    case '-x':
+      return [-1, 0, 0];
+    case '+z':
+      return [0, 0, 1];
+    case '-z':
+      return [0, 0, -1];
+    case 'normal': {
+      const n = l.normal ?? [0, 1, 0];
+      return [-n[0], -n[1], -n[2]];
+    }
+  }
 }

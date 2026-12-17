@@ -667,3 +667,58 @@ function nearestField(grid: VoxelGrid, res: FemResult, x: number, y: number, z: 
   if (best < 0) return { d: [0, 0, 0], vm: 0 };
   return { d: [res.disp[best * 3], res.disp[best * 3 + 1], res.disp[best * 3 + 2]], vm: res.vmNode[best] };
 }
+
+/**
+ * Splits triangles until no edge is longer than `maxEdge` (edges are marked, each triangle splits by its
+ * marked edges, so neighbours stay joined). Stops at `maxTris`. For smooth colours on large faces.
+ */
+export function refineMesh(positions: Float32Array, indices: Uint32Array, maxEdge: number, maxTris = 300000): { positions: Float32Array; indices: Uint32Array } {
+  const pos: number[] = Array.from(positions);
+  let tri: number[] = Array.from(indices);
+  const m2 = maxEdge * maxEdge;
+  const len2 = (a: number, b: number) => (pos[a * 3] - pos[b * 3]) ** 2 + (pos[a * 3 + 1] - pos[b * 3 + 1]) ** 2 + (pos[a * 3 + 2] - pos[b * 3 + 2]) ** 2;
+  for (let pass = 0; pass < 12; pass++) {
+    const mid = new Map<string, number>();
+    const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+    const midOf = (a: number, b: number) => {
+      const k = key(a, b);
+      let m = mid.get(k);
+      if (m === undefined) {
+        m = pos.length / 3;
+        pos.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
+        mid.set(k, m);
+      }
+      return m;
+    };
+    // mark long edges
+    const long = new Set<string>();
+    for (let t = 0; t < tri.length; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const a = tri[t + e], b = tri[t + ((e + 1) % 3)];
+        if (len2(a, b) > m2) long.add(key(a, b));
+      }
+    if (!long.size || tri.length / 3 > maxTris / 4) break;
+    const out: number[] = [];
+    for (let t = 0; t < tri.length; t += 3) {
+      const [a, b, c] = [tri[t], tri[t + 1], tri[t + 2]];
+      const ab = long.has(key(a, b)), bc = long.has(key(b, c)), ca = long.has(key(c, a));
+      const n = +ab + +bc + +ca;
+      if (n === 0) out.push(a, b, c);
+      else if (n === 3) {
+        const x = midOf(a, b), y = midOf(b, c), z = midOf(c, a);
+        out.push(a, x, z, x, b, y, z, y, c, x, y, z);
+      } else if (n === 1) {
+        if (ab) { const x = midOf(a, b); out.push(a, x, c, x, b, c); }
+        else if (bc) { const y = midOf(b, c); out.push(a, b, y, a, y, c); }
+        else { const z = midOf(c, a); out.push(a, b, z, z, b, c); }
+      } else {
+        // two edges: split both, three triangles
+        if (!ab) { const y = midOf(b, c), z = midOf(c, a); out.push(a, b, y, a, y, z, z, y, c); }
+        else if (!bc) { const x = midOf(a, b), z = midOf(c, a); out.push(a, x, z, x, b, c, x, c, z); }
+        else { const x = midOf(a, b), y = midOf(b, c); out.push(a, x, c, x, b, y, x, y, c); }
+      }
+    }
+    tri = out;
+  }
+  return { positions: Float32Array.from(pos), indices: Uint32Array.from(tri) };
+}

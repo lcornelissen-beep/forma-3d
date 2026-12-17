@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brickStiffness, sampleField, solveStatic, voxelize, type FemFace } from './fem';
+import { brickStiffness, refineMesh, sampleField, solveStatic, voxelize, type FemFace } from './fem';
 
 /** Triangles of an axis-aligned box (outward winding). */
 function boxTris(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number[] {
@@ -60,5 +60,25 @@ describe('voxel FEM', () => {
     expect(res.maxVm / sigma).toBeGreaterThan(0.95);
     expect(res.maxVm / sigma).toBeLessThan(1.3);
     expect(res.safety).toBeCloseTo(235e6 / res.maxVm, 6);
+  });
+});
+
+describe('display mesh refinement', () => {
+  it('splits long edges without cracks', () => {
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
+    const idx = new Uint32Array([0, 1, 2, 0, 2, 3]);
+    const r = refineMesh(pos, idx, 0.3);
+    // area stays 1, every edge short
+    let area = 0;
+    for (let t = 0; t < r.indices.length; t += 3) {
+      const [a, b, c] = [r.indices[t], r.indices[t + 1], r.indices[t + 2]].map((i) => [r.positions[i * 3], r.positions[i * 3 + 1]]);
+      area += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeLessThanOrEqual(0.3 + 1e-9);
+    }
+    expect(area).toBeCloseTo(1, 9);
+    // the shared diagonal is split once: midpoints are shared, no duplicate positions
+    const keys = new Set<string>();
+    for (let i = 0; i < r.positions.length; i += 3) keys.add(`${r.positions[i].toFixed(6)},${r.positions[i + 1].toFixed(6)}`);
+    expect(keys.size).toBe(r.positions.length / 3);
   });
 });

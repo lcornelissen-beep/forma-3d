@@ -615,6 +615,34 @@ export interface FormaDocument {
   rollback?: number;
   /** title block and notes of the technical drawing */
   sheet?: SheetInfo;
+  /** strength check (FEM) of one body: supports and loads on picked faces */
+  study?: Study;
+}
+
+/** A face picked for a study: its triangles (world, 9 numbers each), centre, normal if flat, area. */
+export interface StudyFace {
+  tris: number[];
+  center: [number, number, number];
+  normal?: [number, number, number];
+  area: number;
+}
+
+export type LoadDir = 'down' | 'up' | 'normal' | '+x' | '-x' | '+z' | '-z';
+
+export interface StudyLoad extends StudyFace {
+  /** newtons */
+  force: number;
+  dir: LoadDir;
+}
+
+export interface Study {
+  body: string;
+  /** material for the check (missing = the body's own, or steel) */
+  material?: string;
+  fixtures: StudyFace[];
+  loads: StudyLoad[];
+  /** mesh size: number of bricks */
+  fineness?: 'coarse' | 'medium' | 'fine';
 }
 
 /** Title block fields (DIN EN ISO 7200), general tolerance (ISO 2768-1) and surface (ISO 1302) of the drawing. */

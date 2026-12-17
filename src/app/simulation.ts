@@ -1,0 +1,121 @@
+import * as store from '../core/store';
+import { rebuild, needsKernel } from '../core/rebuild';
+import { bodySpec } from '../kernel/spec';
+import { kernel } from '../kernel/client';
+import { subdMeshData } from '../core/subd';
+import { placeMesh, placementMatrix } from '../core/placement';
+import { femMaterial, type FemLoad } from '../core/fem';
+import { setFemView } from '../core/femState';
+import type { StudyLoad } from '../core/model';
+import type { FemReply, FemRequest } from '../kernel/femWorker';
+
+let worker: Worker | null = null;
+
+export const FINENESS = { coarse: 3000, medium: 10000, fine: 25000 } as const;
+
+/** World force vector of a load: down/up along height, ± x / z, or into the face. */
+export function loadVector(l: StudyLoad): [number, number, number] {
+  const F = l.force;
+  switch (l.dir) {
+    case 'down':
+      return [0, -F, 0];
+    case 'up':
+      return [0, F, 0];
+    case '+x':
+      return [F, 0, 0];
+    case '-x':
+      return [-F, 0, 0];
+    case '+z':
+      return [0, 0, F];
+    case '-z':
+      return [0, 0, -F];
+    case 'normal': {
+      const n = l.normal ?? [0, 1, 0];
+      return [-n[0] * F, -n[1] * F, -n[2] * F];
+    }
+  }
+}
+
+/** Runs the strength check of the study in a worker; the result is shown on the body. */
+export async function runStudy(): Promise<boolean> {
+  const st0 = store.getState();
+  const study = st0.doc.study;
+  if (!study || !study.fixtures.length || !study.loads.length) {
+    store.toast(store.t('fem.needBoth'), 'error');
+    return false;
+  }
+  const doc = st0.doc;
+  const solid = rebuild(doc).solids.find((x) => x.id === study.body);
+  if (!solid) {
+    store.toast(store.t('fem.noBody'), 'error');
+    return false;
+  }
+  store.setState({ fem: { ...st0.fem, status: 'running', progress: 0, error: undefined, summary: undefined } });
+  try {
+    let positions: Float32Array;
+    let indices: Uint32Array;
+    if (solid.subd && !needsKernel(solid)) {
+      const m = subdMeshData(solid.outline, solid.y0, solid.y1, solid.subd);
+      positions = m.positions.slice();
+      indices = m.indices.slice();
+    } else {
+      const spec = bodySpec(doc, solid);
+      const res = spec ? await kernel.meshNow(spec) : null;
+      if (!res?.mesh) throw new Error('mesh');
+      positions = res.mesh.positions.slice();
+      indices = res.mesh.indices.slice();
+    }
+    if (solid.place) placeMesh(placementMatrix(solid.place), positions);
+    const tris = new Float32Array(indices.length * 3);
+    for (let i = 0; i < indices.length; i++) for (let k = 0; k < 3; k++) tris[i * 3 + k] = positions[indices[i] * 3 + k];
+    const mat = femMaterial(study.material ?? solid.material);
+    const req: FemRequest = {
+      tris,
+      positions,
+      indices,
+      target: FINENESS[study.fineness ?? 'medium'],
+      material: mat.m,
+      fixtures: study.fixtures.map((f) => ({ tris: f.tris })),
+      loads: study.loads.map((l): FemLoad => ({ tris: l.tris, force: loadVector(l) })),
+    };
+    worker?.terminate();
+    worker = new Worker(new URL('../kernel/femWorker.ts', import.meta.url), { type: 'module' });
+    const reply = await new Promise<FemReply>((resolve, reject) => {
+      worker!.onmessage = (e: MessageEvent<FemReply>) => {
+        if (e.data.type === 'progress') store.setState({ fem: { ...store.getState().fem, progress: e.data.progress ?? 0 } });
+        else resolve(e.data);
+      };
+      worker!.onerror = (e) => reject(new Error(e.message));
+      worker!.postMessage(req, [tris.buffer]);
+    });
+    worker.terminate();
+    worker = null;
+    if (reply.type === 'error' || !reply.summary || !reply.vertDisp || !reply.vertVm || !reply.positions || !reply.indices) throw new Error(reply.error ?? 'fem');
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < positions.length; i++) {
+      lo[i % 3] = Math.min(lo[i % 3], positions[i]);
+      hi[i % 3] = Math.max(hi[i % 3], positions[i]);
+    }
+    const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    // only show it if nothing changed meanwhile
+    if (store.getState().doc !== doc) {
+      store.setState({ fem: { ...store.getState().fem, status: 'idle', progress: 0 } });
+      return false;
+    }
+    setFemView({ doc, body: solid.id, positions: reply.positions, indices: reply.indices, vertDisp: reply.vertDisp, vertVm: reply.vertVm, maxVm: Math.max(reply.summary.maxVm, 1e-9), maxDisp: reply.summary.maxDisp, size });
+    store.setState({ fem: { ...store.getState().fem, status: 'done', progress: 1, summary: { ...reply.summary, yield: mat.m.yield, material: mat.id } } });
+    return true;
+  } catch (e) {
+    worker?.terminate();
+    worker = null;
+    store.setState({ fem: { ...store.getState().fem, status: 'error', error: e instanceof Error ? e.message : String(e) } });
+    return false;
+  }
+}
+
+export function cancelStudy() {
+  worker?.terminate();
+  worker = null;
+  store.setState({ fem: { ...store.getState().fem, status: 'idle', progress: 0 } });
+}
