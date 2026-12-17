@@ -394,6 +394,8 @@ input.has-formula { border-color: var(--accent); }
 .msg.action.failed { color: var(--warning); }
 .msg.error { align-self: stretch; max-width: none; border: 1px solid var(--danger); color: var(--danger); font-size: var(--text-s); }
 .msg.thinking { color: var(--text-muted); animation: blink 1.4s ease-in-out infinite; }
+.msg.thinking .small { font-size: var(--text-xs); }
+.msg.thinking .block { display: block; margin-top: var(--space-1); }
 .assistant-input { display: flex; gap: var(--space-2); align-items: flex-end; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
 .assistant-input textarea { flex: 1; resize: none; min-height: 40px; max-height: 140px; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text); font: inherit; }
 .assistant-input .btn { height: 40px; }

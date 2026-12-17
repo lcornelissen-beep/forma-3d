@@ -343,6 +343,8 @@ export interface AssistantHost {
   afterTool?(name: string, out: ToolOutcome): void;
   /** chat output as it happens */
   emit(entry: ChatEntry): void;
+  /** the answer being written right now (shown live; '' when it moved into the chat) */
+  live?(text: string): void;
 }
 
 /** Runs one tool call against the app: applies it, commits, shows it in the chat. */
@@ -369,7 +371,7 @@ export async function runTurn(
   history: BetaMessageParam[],
   userText: string,
   host: AssistantHost,
-  opts: { attachments?: BetaContentBlockParam[]; effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' } = {},
+  opts: { attachments?: BetaContentBlockParam[]; effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; signal?: AbortSignal } = {},
 ): Promise<void> {
   // big attachments (plan images) are cached: the tool loop sends them again with every step
   // only the newest attachment keeps its cache mark (the API allows four marks per request)
@@ -390,7 +392,7 @@ export async function runTurn(
       ],
       tools: TOOLS,
       messages: history,
-    });
+    }, opts.signal ? { signal: opts.signal } : undefined);
     // pass the content back unchanged (thinking blocks included)
     history.push({ role: 'assistant', content: response.content as BetaContentBlock[] });
     const text = response.content.filter((b): b is Extract<BetaContentBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();

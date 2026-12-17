@@ -1566,6 +1566,10 @@ const de = {
   'ai.error.large': "Die Anfrage ist zu groß. Wähle einen kleineren Ausschnitt oder stelle eine kürzere Frage.",
   'ai.deniedNote': "Claude über dein Konto ist für diese Seite abgelehnt. Mit einem eigenen Schlüssel geht es trotzdem.",
   'ai.onAccount': "Läuft über dein Claude-Konto.",
+  'ai.writing': "Schreibt …",
+  'ai.stop': "Stopp",
+  'ai.error.stopped': "Angehalten. Was Claude bis dahin gebaut hat, bleibt (Strg+Z macht es rückgängig).",
+  'ai.longHint': "Große Aufgaben wie ein ganzer Plan dauern oft 1 bis 4 Minuten.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -3136,6 +3140,10 @@ const en: Record<MessageKey, string> = {
   'ai.error.large': "The request is too large. Pick a smaller frame or ask a shorter question.",
   'ai.deniedNote': "Claude on your account was declined for this page. Your own key still works.",
   'ai.onAccount': "Runs on your Claude account.",
+  'ai.writing': "Writing …",
+  'ai.stop': "Stop",
+  'ai.error.stopped': "Stopped. What Claude built so far stays (Ctrl+Z undoes it).",
+  'ai.longHint': "Big tasks like a whole plan often take 1 to 4 minutes.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

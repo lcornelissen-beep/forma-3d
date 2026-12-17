@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // Inside claude.ai the page gets `window.claude`: here a stand-in plays Claude's part. This checks what
@@ -72,4 +73,49 @@ test('AI on the Claude account: no key, builds with tools, saves through claude.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => (window as any).__saved.map((s: any) => s.filename))).toEqual([expect.stringMatching(/\.forma\.json$/)]);
+});
+
+test('plan reading on the Claude account: lighter request, the answer shows while it is written, Stop ends it', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.__calls = [];
+    const sample = (input: any, opts: any) =>
+      new Promise((_resolve, reject) => {
+        w.__calls.push({ images: opts.images?.length ?? 0, last: input[input.length - 1].content, tier: opts.modelTier });
+        setTimeout(() => opts.onText({ text: 'Ich lese zuerst die Außenwände.', delta: 'Ich lese zuerst die Außenwände.' }), 300);
+        opts.signal.addEventListener('abort', () => reject({ code: 'cancelled', message: 'stopped', text: 'Ich lese zuerst die Außenwände.' }));
+      });
+    (sample as any).limits = async () => ({ maxPromptBytes: 262144, images: { maxCount: 8, maxInputBytes: 2e7, mediaTypes: ['image/jpeg'] }, tools: { maxCount: 16 } });
+    w.claude = { use: async (name: string) => (name === 'sample' ? sample : null) };
+  });
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.arch', 'm');
+  });
+  await page.reload();
+  await page.getByTestId('ws-arch').click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import-pdf').click()]);
+  await chooser.setFiles(path.join(import.meta.dirname, 'fixtures', 'plan-sheet.pdf'));
+  await expect(page.getByTestId('pdf-scale')).toHaveValue('100', { timeout: 30_000 });
+  // no key asked: reading starts right away on the account
+  await page.getByTestId('pdf-ai').click();
+  await expect(page.getByTestId('pdf-ai-key')).toHaveCount(0);
+  await expect(page.getByTestId('ai-live')).toContainText('Ich lese zuerst die Außenwände.', { timeout: 30_000 });
+  await expect(page.getByTestId('ai-busy')).toContainText('Schreibt');
+  const call = await page.evaluate(() => (window as any).__calls[0]);
+  expect(call.tier).toBe('default');
+  expect(call.images).toBeGreaterThanOrEqual(2);
+  expect(call.images).toBeLessThanOrEqual(5);
+  expect(call.last).toContain('at most three rounds');
+  await page.screenshot({ path: 'test-results/claude-account-plan.png' });
+  // Stop ends it, the partial answer stays, the chat is ready again
+  await page.getByTestId('ai-stop').click();
+  await expect(page.getByTestId('ai-error')).toContainText('Angehalten');
+  await expect(page.getByTestId('ai-answer').last()).toContainText('Ich lese zuerst die Außenwände.');
+  await expect(page.getByTestId('ai-busy')).toHaveCount(0);
+  await expect(page.getByTestId('ai-send')).toBeVisible();
 });

@@ -18,12 +18,22 @@ let history: BetaMessageParam[] = [];
 /** the same conversation as text, for the Claude-account path */
 let turns: SampleMessage[] = [];
 let busy = false;
-let snap = { entries: chat, busy };
+/** the answer being written (account path streams it) */
+let live = '';
+/** when the running question was sent (ms), 0 when idle */
+let since = 0;
+let controller: AbortController | null = null;
+let snap = { entries: chat, busy, live, since };
 const listeners = new Set<() => void>();
 const changed = () => {
-  snap = { entries: chat, busy };
+  snap = { entries: chat, busy, live, since };
   listeners.forEach((l) => l());
 };
+
+/** Stops the running question. What Claude already changed stays (undo with Ctrl+Z). */
+export function stopAsking() {
+  controller?.abort();
+}
 
 export function readKey(): string {
   try {
@@ -108,6 +118,11 @@ function host(): AssistantHost {
       if (name === 'add_features') runCommand('zoomFit');
     },
     emit: push,
+    live: (text) => {
+      if (text === live) return;
+      live = text;
+      changed();
+    },
   };
 }
 
@@ -125,29 +140,39 @@ export async function ask(text: string, opts: AskOptions = {}): Promise<boolean>
   const sample = key ? null : await cap<SampleFn>('sample');
   if (!key && !sample) return false;
   push({ role: 'user', text: opts.shown ?? q });
+  const ctl = new AbortController();
+  controller = ctl;
   busy = true;
+  since = Date.now();
+  live = '';
   changed();
   try {
     if (sample) {
       try {
-        await runSampleTurn(sample, turns, q, host(), { attachments: opts.attachments, complex: opts.effort === 'high' || opts.effort === 'xhigh' || opts.effort === 'max' });
+        // the account path has only a few rounds per answer: the balanced model answers in time, the plan comes lighter
+        await runSampleTurn(sample, turns, q, host(), { attachments: opts.attachments, signal: ctl.signal });
       } catch (e) {
         const kind = sampleErrorKind(e);
         if (kind === 'denied') markDenied();
-        if (kind !== 'cancelled') push({ role: 'error', text: kind });
+        const part = (e as { text?: string } | null)?.text?.trim();
+        if (part && live) push({ role: 'assistant', text: live });
+        push({ role: 'error', text: kind === 'cancelled' ? 'stopped' : kind });
       }
       return true;
     }
     const { client, sdk } = await createClient(key);
     try {
-      await runTurn(client, history, q, host(), { attachments: opts.attachments, effort: opts.effort });
+      await runTurn(client, history, q, host(), { attachments: opts.attachments, effort: opts.effort, signal: ctl.signal });
     } catch (e) {
-      push({ role: 'error', text: errorKind(e, sdk) });
+      push({ role: 'error', text: ctl.signal.aborted ? 'stopped' : errorKind(e, sdk) });
       // a failed turn leaves no half answer behind: start the next one cleanly
       while (history.length && history[history.length - 1].role === 'user') history.pop();
     }
   } finally {
     busy = false;
+    live = '';
+    since = 0;
+    controller = null;
     changed();
   }
   return true;

@@ -28,6 +28,8 @@ export interface PlanReadInput {
   titles: ViewTitle[];
   /** wall candidates inside the plan frame, in toMeters coordinates */
   walls: DetectedWall[];
+  /** only a few tool rounds per answer (Claude account inside claude.ai): build in big steps */
+  fewRounds?: boolean;
 }
 
 const image = (dataUrl: string): BetaContentBlockParam => ({
@@ -63,7 +65,9 @@ export function planReadRequest(i: PlanReadInput): { question: string; attachmen
     `Steps:`,
     `1. From the overview, find the views, the storey of the floor plan, and in the sections the storey height, floor build-up, roof pitch, eaves and ridge heights.`,
     `2. Build the exterior walls along their axis (closed wall, justify center, real thickness, height ${m2(i.wallHeight)} m unless the section says otherwise, elevation ${m2(i.elevation)} m), then the interior walls, then doors and windows from their notation (width over height, sill/BRH), then the floor slab, and the roof if this is the top storey. Use the texts with positions (dimension chains, room names) to place things exactly.`,
-    `3. Use one add_features call per step so the user can watch the house grow.`,
+    i.fewRounds
+      ? `3. You have only a few tool rounds, so keep thinking short and build in at most three rounds: (a) all walls with their doors and windows in ONE add_features call, (b) the slab and the roof in one add_features call, (c) run_command zoomFit. Do not wait for perfection: a good first model the user can correct beats running out of rounds.`
+      : `3. Use one add_features call per step so the user can watch the house grow.`,
     `4. Finish with a short list: what you built, what you assumed, and what the user should check.`,
   ].join('\n');
   return { question, attachments: att };

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getState, setState, useStore } from '../core/store';
 import { KEY_STORAGE } from '../ai/assistant';
-import { ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, stopSpeaking, useSession } from '../ai/session';
+import { ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, stopAsking, stopSpeaking, useSession } from '../ai/session';
 import { capNow, useClaudeHost } from '../app/claudeHost';
 import type { MessageKey } from '../i18n';
 import { Icon } from './icons';
@@ -15,6 +15,7 @@ const ERROR_TEXT: Record<string, MessageKey> = {
   overloaded: 'ai.error.overloaded',
   refusal: 'ai.error.refusal',
   steps: 'ai.error.steps',
+  stopped: 'ai.error.stopped',
   denied: 'ai.error.denied',
   session: 'ai.error.session',
   tools: 'ai.error.tools',
@@ -67,7 +68,15 @@ export function AssistantPanel() {
   const [key, setKey] = useState(readKey);
   const [keyDraft, setKeyDraft] = useState('');
   const [editingKey, setEditingKey] = useState(false);
-  const { entries, busy } = useSession();
+  const { entries, busy, live, since } = useSession();
+  // seconds since the question was sent, so a long plan reading visibly goes on
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+  const seconds = busy && since ? Math.max(0, Math.round((now - since) / 1000)) : 0;
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
   const [speakOn, setSpeakOn] = useState(readSpeak);
@@ -80,7 +89,7 @@ export function AssistantPanel() {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [entries, busy]);
+  }, [entries, busy, live]);
   useEffect(() => {
     if (open && key) inputRef.current?.focus();
   }, [open, key]);
@@ -268,7 +277,14 @@ export function AssistantPanel() {
                 <div key={i} className="msg error" role="alert" data-testid="ai-error">{t(ERROR_TEXT[e.text] ?? 'ai.error.other')}</div>
               ),
             )}
-            {busy && <div className="msg bot thinking" data-testid="ai-busy">{t('ai.thinking')}</div>}
+            {busy && live && <div className="msg bot" data-testid="ai-live">{live}</div>}
+            {busy && (
+              <div className="msg bot thinking" data-testid="ai-busy">
+                {t(live ? 'ai.writing' : 'ai.thinking')}
+                {seconds >= 5 && <span className="small"> · {seconds} s</span>}
+                {seconds >= 30 && !live && <span className="small block">{t('ai.longHint')}</span>}
+              </div>
+            )}
           </div>
           <form
             className="assistant-input"
@@ -294,7 +310,11 @@ export function AssistantPanel() {
             {(dictation || Rec) && (
               <button type="button" className={`btn icon-only${listening ? ' listening' : ''}`} onClick={listen} disabled={busy} aria-pressed={listening} title={t(listening ? 'ai.micStop' : 'ai.mic')} aria-label={t(listening ? 'ai.micStop' : 'ai.mic')} data-testid="ai-mic"><Icon.mic /></button>
             )}
-            <button type="submit" className="btn primary" disabled={busy || !text.trim()} data-testid="ai-send">{t('ai.send')}</button>
+            {busy ? (
+              <button type="button" className="btn" onClick={stopAsking} data-testid="ai-stop">{t('ai.stop')}</button>
+            ) : (
+              <button type="submit" className="btn primary" disabled={!text.trim()} data-testid="ai-send">{t('ai.send')}</button>
+            )}
           </form>
           <p className="assistant-foot">{account ? `${t('ai.onAccount')} ` : ''}{t('ai.undoNote')}</p>
         </>

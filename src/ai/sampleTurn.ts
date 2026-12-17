@@ -120,6 +120,7 @@ export async function runSampleTurn(
   const flush = (upTo: string) => {
     const part = upTo.slice(shown).trim();
     shown = upTo.length;
+    host.live?.('');
     if (part) host.emit({ role: 'assistant', text: part });
   };
   const tools: SampleTool[] = TOOLS.map((t) => ({
@@ -141,6 +142,7 @@ export async function runSampleTurn(
     signal: opts.signal,
     onText: ({ text }) => {
       streamed = text;
+      host.live?.(text.slice(shown).trim());
     },
   });
   flush(res.text);

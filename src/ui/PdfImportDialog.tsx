@@ -6,7 +6,8 @@ import { chainWalls, detectWalls, metersPerPoint, toMeters, wallsFromPlan, type 
 import { readPdfPage, type PdfPage } from '../io/pdfImport';
 import { normRect, segmentsIn, suggestPlanRegion, tiles, viewTitles, wallClusters, type Rect } from '../io/planRegions';
 import { planReadRequest } from '../io/planRead';
-import { ask, canAsk } from '../ai/session';
+import { ask, canAsk, readKey } from '../ai/session';
+import { hostState } from '../app/claudeHost';
 import { KEY_STORAGE } from '../ai/assistant';
 import { formatLength, parseLength } from '../core/units';
 import { useT } from './useT';
@@ -104,16 +105,18 @@ export function PdfImportDialog() {
       return;
     }
     setReading(true);
+    // on the Claude account every round re-sends all images and only a few rounds are allowed: send fewer
+    const light = !readKey() && hostState().sample;
     try {
       const mpp = metersPerPoint(scale);
       const long = Math.max(page.width, page.height);
       const overview = await page.renderRegion({ x0: 0, y0: 0, x1: page.width, y1: page.height }, 1500 / long);
-      const grid = tiles(frame, 2.2, 1500, 6);
+      const grid = tiles(frame, 2.2, 1500, light ? 4 : 6);
       const planTiles = [];
       for (const r of grid.rects) planTiles.push({ rect: r, image: await page.renderRegion(r, grid.pxPerPt) });
       const sectionTiles = [];
       for (const sec of sections) {
-        const g = tiles(sec, 1.8, 1500, 2);
+        const g = tiles(sec, 1.8, 1500, light ? 1 : 2);
         const list = [];
         for (const r of g.rects) list.push({ rect: r, image: await page.renderRegion(r, g.pxPerPt) });
         sectionTiles.push(list);
@@ -131,6 +134,7 @@ export function PdfImportDialog() {
         texts: page.texts,
         titles,
         walls,
+        fewRounds: light,
       });
       close();
       setState({ assistantOpen: true, workspace: 'arch' });
