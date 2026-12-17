@@ -220,6 +220,9 @@ function minViewDistance(scale: number): number {
 
 
 const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
+/** from this many equal bodies on, copies are drawn instanced */
+const INSTANCE_MIN = 4;
+
 export class Viewport {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -434,6 +437,9 @@ export class Viewport {
         return [v.x, v.y, v.z];
       },
       /** triangles of all bodies (tests) */
+      buildMs: () => this.lastBuildMs,
+      /** draw calls and GPU geometries of the last frame */
+      renderInfo: () => ({ calls: this.renderer.info.render.calls, geometries: this.renderer.info.memory.geometries, objects: this.model.children.length }),
       triangles: () => {
         let n = 0;
         this.model.traverse((o) => {
@@ -588,7 +594,8 @@ export class Viewport {
   private clearGroup(g: THREE.Group) {
     g.traverse((o) => {
       const m = o as THREE.Mesh;
-      m.geometry?.dispose();
+      if (!m.geometry?.userData.shared) m.geometry?.dispose();
+      if (o instanceof THREE.InstancedMesh) o.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat?.dispose();
@@ -939,13 +946,30 @@ export class Viewport {
     return out;
   }
 
+  /** one GPU geometry per kernel result: copies of a part and every rebuild reuse it (not disposed in clearGroup) */
+  private kernelGeos = new WeakMap<MeshData, { geo: THREE.BufferGeometry; edges: THREE.BufferGeometry }>();
+
+  private kernelGeometry(m: MeshData, uvs: boolean) {
+    let g = this.kernelGeos.get(m);
+    if (!g) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
+      geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
+      geo.computeBoundingSphere();
+      const edges = new THREE.BufferGeometry();
+      edges.setAttribute('position', new THREE.BufferAttribute(m.edges, 3));
+      geo.userData.shared = edges.userData.shared = true;
+      g = { geo, edges };
+      this.kernelGeos.set(m, g);
+    }
+    if (uvs && !g.geo.attributes.uv) boxProjectUVs(g.geo);
+    return g;
+  }
+
   private kernelSolid(solid: SolidShape, m: MeshData, s: AppState, p: Palette) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
-    geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    const { geo, edges: eg } = this.kernelGeometry(m, !!solid.material);
     const hovered = this.hover?.kind === 'solid' && (this.hover.id === solid.id || solid.cuts.some((c) => c.id === this.hover?.id));
-    if (solid.material) boxProjectUVs(geo);
     const mat = bodyMaterial(solid.material, { base: p.solid, accent: p.accent, hover: p.hover }, this.isSolidSelected(solid, s) ? 'selected' : hovered ? 'hover' : 'normal');
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
@@ -962,10 +986,53 @@ export class Viewport {
       box: solid.box ?? null,
       cuts: solid.cuts.filter((c) => !c.exact).map((c) => ({ id: c.id, profileId: c.profileId, y0: c.y0 })),
     };
-    const eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', new THREE.BufferAttribute(m.edges, 3));
     mesh.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: p.edge })));
     return mesh;
+  }
+
+  /**
+   * Draws equal bodies (copies of a part) as one InstancedMesh plus one merged edge line, so a large
+   * assembly costs a few draw calls instead of three per copy. The single meshes stay in the scene,
+   * invisible, for picking, bounds and the photo renderer.
+   */
+  private drawInstanced(list: THREE.Mesh[]) {
+    const first = list[0];
+    const geo = first.geometry;
+    if (list.some((m) => m.geometry !== geo)) return;
+    const inst = new THREE.InstancedMesh(geo, first.material, list.length);
+    const edgeGeo = (first.children[0] as THREE.LineSegments | undefined)?.geometry;
+    const edgePos = edgeGeo?.attributes.position;
+    const lines = edgePos ? new Float32Array(edgePos.count * 3 * list.length) : null;
+    const v = new THREE.Vector3();
+    list.forEach((m, i) => {
+      m.updateMatrix();
+      inst.setMatrixAt(i, m.matrix);
+      m.visible = false;
+      if (lines && edgePos) {
+        const base = i * edgePos.count * 3;
+        for (let k = 0; k < edgePos.count; k++) {
+          v.fromBufferAttribute(edgePos, k).applyMatrix4(m.matrix);
+          lines[base + k * 3] = v.x;
+          lines[base + k * 3 + 1] = v.y;
+          lines[base + k * 3 + 2] = v.z;
+        }
+      }
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    inst.castShadow = inst.receiveShadow = true;
+    inst.userData = { kind: 'instanced', count: list.length };
+    inst.raycast = () => {};
+    // the shared geometry belongs to the kernel cache; the instanced mesh must not dispose it
+    this.model.add(inst);
+    if (lines) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(lines, 3));
+      const edges = new THREE.LineSegments(g, ((first.children[0] as THREE.LineSegments).material as THREE.Material).clone());
+      edges.userData = { kind: 'instanced' };
+      edges.raycast = () => {};
+      this.model.add(edges);
+    }
   }
 
   /** Kernel errors of the committed model → store (shown in the timeline), plus a busy flag. */
@@ -1009,7 +1076,16 @@ export class Viewport {
     this.sun.shadow.bias = -0.0005 * Math.min(1, r / 10);
   }
 
+  /** duration of the last scene build in ms (exposed for performance tests) */
+  private lastBuildMs = 0;
+
   private buildModel(s: AppState) {
+    const t0 = performance.now();
+    this.buildModelInner(s);
+    this.lastBuildMs = performance.now() - t0;
+  }
+
+  private buildModelInner(s: AppState) {
     queueMicrotask(() => {
       this.fitShadow();
       this.updateSelBox();
@@ -1027,6 +1103,10 @@ export class Viewport {
     const outside = (y: number) => !!st && (y < st.elevation - 1e-6 || y >= st.elevation + st.height - 1e-6);
     const exploded = explodeOffsets(doc, res.solids, s.explode);
     const bedY = res.solids.length ? Math.min(...res.solids.map((x) => x.y0)) : 0;
+    // large assemblies: copies of a part body are drawn as one instanced mesh (see drawInstanced)
+    const copied = new Set(res.solids.flatMap((x) => (x.copyOf ? [x.copyOf] : [])));
+    const batchable = copied.size > 0 && !s.zebra && !s.analysis && !s.section && !s.femOpen && !exploded.size;
+    const batches = new Map<string, THREE.Mesh[]>();
     for (const solid of res.solids) {
       if (layers.hidden.has(solid.profileId)) continue;
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
@@ -1056,8 +1136,18 @@ export class Viewport {
             o.add(cap);
           }
       if (layers.locked.has(solid.profileId)) for (const o of objs) o.traverse((c) => (c.userData = { ...c.userData, locked: true }));
+      const key = solid.copyOf ?? solid.id;
+      if (batchable && copied.has(key) && this.hover?.id !== key && !this.isSolidSelected(solid, s)) {
+        for (const o of objs)
+          if (o instanceof THREE.Mesh && o.userData.kind === 'solid' && o.userData.kernel && o.children.every((c) => c instanceof THREE.LineSegments && !(c instanceof LineSegments2))) {
+            const list = batches.get(key) ?? [];
+            list.push(o);
+            batches.set(key, list);
+          }
+      }
       this.model.add(...objs);
     }
+    for (const list of batches.values()) if (list.length >= INSTANCE_MIN) this.drawInstanced(list);
 
     if (s.camOpen && s.doc.cam?.length) this.model.add(...this.camLines(s));
 
@@ -2324,7 +2414,10 @@ export class Viewport {
     const exporter = new GLTFExporter();
     const solids = new THREE.Group();
     this.model.children.forEach((c) => {
-      if (c.userData.kind === 'solid') solids.add(c.clone(false));
+      if (c.userData.kind !== 'solid') return;
+      const copy = c.clone(false);
+      copy.visible = true; // copies drawn instanced keep an invisible single mesh
+      solids.add(copy);
     });
     exporter.parse(
       solids,
