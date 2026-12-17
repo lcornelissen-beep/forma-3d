@@ -3,6 +3,7 @@ import { questionWords } from '../ui/help';
 import { rememberRecent } from '../io/recent';
 import { listVersions, saveVersion } from '../io/versions';
 import { openMacros } from './macros';
+import { installApp } from './pwa';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
 import { allRoofFaces, roofFacesText } from '../core/roofFaces';
@@ -701,6 +702,7 @@ export const commands: Command[] = [
     run: () => store.setState({ explode: store.getState().explode > 0 ? 0 : 0.6 }),
   },
   { id: 'macros', title: 'cmd.macros', keywords: 'makro makros skript script programmieren api code javascript automatisieren schleife macro automation', run: () => openMacros() },
+  { id: 'installApp', title: 'cmd.installApp', keywords: 'installieren app offline desktop startmenü dock ohne internet install pwa standalone', run: () => void installApp() },
   { id: 'saveVersion', title: 'cmd.saveVersion', keywords: 'version speichern stand revision freigabe sichern snapshot release revision save checkpoint', run: () => void saveVersionNow() },
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },

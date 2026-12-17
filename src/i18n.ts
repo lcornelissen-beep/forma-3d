@@ -1385,6 +1385,14 @@ const de = {
   'help.macros.body': "Unter „Makros“ schreibst du kleine JavaScript-Skripte, die das Modell bauen: forma.box(200, 80, 10) legt einen Block an, forma.subtract(a, b) zieht ab, Schleifen machen Reihen und Raster. Längen sind mm. Ein Lauf ist ein Rückgängig-Schritt. Beispiele (Lochplatte, Flansch, Regal) sind dabei; deine Makros bleiben in diesem Browser gespeichert.",
   'help.versions.title': "Versionen speichern und vergleichen",
   'help.versions.body': "Links unter „Versionen“ speicherst du den Stand mit Namen (z. B. Rev A). „Vergleichen“ zeigt, welche Schritte seitdem neu, entfernt oder geändert sind. „Freigeben“ schützt eine Version vor dem Löschen. „Zurückholen“ lädt sie wieder, mit Rückgängig kommst du zurück.",
+  'cmd.installApp': "Als App installieren",
+  'pwa.ready': "FORMA ist jetzt auch ohne Internet nutzbar.",
+  'pwa.updated': "Neue FORMA-Version geladen. Sie gilt ab dem nächsten Neuladen.",
+  'pwa.installed': "FORMA ist als App installiert.",
+  'pwa.already': "FORMA läuft bereits als App.",
+  'pwa.manual': "Im Browsermenü „App installieren“ bzw. „Zum Dock/Startbildschirm hinzufügen“ wählen.",
+  'help.offline.title': "Ohne Internet arbeiten",
+  'help.offline.body': "Nach dem ersten Öffnen speichert der Browser FORMA komplett. Danach startet es auch ohne Internet; deine Modelle liegen ohnehin im Browser. Mit „Als App installieren“ bekommt FORMA ein eigenes Fenster und ein Symbol im Startmenü oder Dock. Nur der KI-Assistent braucht Internet.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2774,6 +2782,14 @@ const en: Record<MessageKey, string> = {
   'help.macros.body': "Under \"Macros\" you write small JavaScript scripts that build the model: forma.box(200, 80, 10) adds a block, forma.subtract(a, b) cuts, loops make rows and grids. Lengths are mm. A run is one undo step. Examples (plate with holes, flange, shelf) are included; your macros stay saved in this browser.",
   'help.versions.title': "Save and compare versions",
   'help.versions.body': "On the left under \"Versions\" you save the current state with a name (e.g. Rev A). \"Compare\" shows which steps are new, removed or changed since. \"Release\" protects a version from deletion. \"Restore\" loads it again; undo brings you back.",
+  'cmd.installApp': "Install as app",
+  'pwa.ready': "FORMA now works without internet too.",
+  'pwa.updated': "New FORMA version loaded. It applies from the next reload.",
+  'pwa.installed': "FORMA is installed as an app.",
+  'pwa.already': "FORMA is already running as an app.",
+  'pwa.manual': "Choose \"Install app\" or \"Add to Dock/Home Screen\" in the browser menu.",
+  'help.offline.title': "Working without internet",
+  'help.offline.body': "After the first visit the browser stores all of FORMA. From then on it also starts without internet; your models are kept in the browser anyway. \"Install as app\" gives FORMA its own window and an icon in the start menu or dock. Only the AI assistant needs internet.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };
