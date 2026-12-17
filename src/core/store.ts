@@ -15,6 +15,7 @@ import { parseDims, parseLength, type LengthUnit } from './units';
 import type { MeasurePick } from './measure';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
+import { SECTIONS } from './frames';
 import { importDxf, type ImportedSketch } from '../io/dxf';
 import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
@@ -1468,10 +1469,34 @@ export function addSheetMetal(): boolean {
   let len = 0;
   for (let i = 1; i < sk.points.length; i++) len += dist(sk.points[i - 1], sk.points[i]);
   const thickness = Math.min(0.002, niceRound(len * 0.02)) || 0.0001;
-  const f: Feature = { id: newId('pp'), type: 'pushpull', name: nextName(state.doc, 'pushpull', t('feature.sheet')), target: sk.id, distance: niceRound(len * 0.4) || 1, sheet: { thickness, radius: thickness } };
+  const f: Feature = { id: newId('pp'), type: 'pushpull', name: `${t('feature.sheet')} ${state.doc.features.filter((x) => x.type === 'pushpull' && x.sheet).length + 1}`, target: sk.id, distance: niceRound(len * 0.4) || 1, sheet: { thickness, radius: thickness } };
   const next = { ...state.doc, features: [...state.doc.features, f] };
   if (rebuild(next).errors.some((e) => e.featureId === f.id)) {
     toast(t('toast.sheet.tooShort'), 'error');
+    return false;
+  }
+  commit(next, { selection: [f.id], tool: 'select', draft: null });
+  return true;
+}
+
+/** Weldment from the selected line: a steel section along each straight piece, mitred at the corners. */
+export function addFrame(): boolean {
+  const sk = state.doc.features.find((f) => state.selection.includes(f.id) && f.type === 'polyline');
+  if (!sk || sk.type !== 'polyline' || sk.smooth || (sk.bulges ?? []).some((b) => Math.abs(b) > 1e-9) || pushPullFor(state.doc, sk.id)) {
+    toast(t('toast.frame.noLine'), 'error');
+    return false;
+  }
+  // section about 1/20 of the longest piece, from the square tubes
+  let longest = 0;
+  const segs = sk.closed ? sk.points.length : sk.points.length - 1;
+  for (let i = 0; i < segs; i++) longest = Math.max(longest, dist(sk.points[i], sk.points[(i + 1) % sk.points.length]));
+  const want = (longest * 1000) / 20;
+  const tubes = SECTIONS.filter((x) => x.kind === 'shs');
+  const section = tubes.reduce((a, b) => (Math.abs(b.dims[0] - want) < Math.abs(a.dims[0] - want) ? b : a)).id;
+  const f: Feature = { id: newId('pp'), type: 'pushpull', name: `${t('feature.frame')} ${state.doc.features.filter((x) => x.type === 'pushpull' && x.frame).length + 1}`, target: sk.id, distance: 0.01, frame: { section } };
+  const next = { ...state.doc, features: [...state.doc.features, f] };
+  if (rebuild(next).errors.some((e) => e.featureId === f.id)) {
+    toast(t('toast.frame.bad'), 'error');
     return false;
   }
   commit(next, { selection: [f.id], tool: 'select', draft: null });

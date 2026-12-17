@@ -9,6 +9,7 @@ import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, triMesh, type Edg
 import { bodyMaterial, boxProjectUVs, glassMaterial, zebraMaterial } from './materials';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
+import { frameGeometry } from './frameMesh';
 import { explodeOffsets } from '../core/bom';
 import { isPlaced, placementMatrix } from '../core/placement';
 import { PhotoRenderer } from './photo';
@@ -695,7 +696,11 @@ export class Viewport {
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
     let geo: THREE.BufferGeometry;
-    if (solid.sweep) {
+    if (solid.frame) {
+      geo = frameGeometry(solid.frame);
+      boxProjectUVs(geo);
+      mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
+    } else if (solid.sweep) {
       const sw = solid.sweep;
       const curve = new THREE.CatmullRomCurve3(sw.pathPoints.map((q) => new THREE.Vector3(q.x, sw.elevation, q.y)), sw.closed, 'centripetal');
       geo = new THREE.TubeGeometry(curve, Math.max(16, sw.pathPoints.length * 4), Math.max(0.01, sw.radius), 16, sw.closed);
@@ -1982,7 +1987,9 @@ export class Viewport {
       }
       const ft = findFeature(s.doc, hit.profileId)?.type;
       const ht = hit.kind === 'solid' ? findFeature(s.doc, hit.id)?.type : undefined;
-      if (ft === 'wall' || ft === 'roof' || ft === 'stair' || ht === 'revolve' || ht === 'loft' || ht === 'sweep') {
+      const ppHit = hit.kind === 'solid' ? findFeature(s.doc, hit.id) : undefined;
+      const special = ppHit?.type === 'pushpull' && !!ppHit.frame;
+      if (ft === 'wall' || ft === 'roof' || ft === 'stair' || ht === 'revolve' || ht === 'loft' || ht === 'sweep' || special) {
         setState({ hint: ft === 'wall' ? 'hint.pushpull.wall' : 'hint.pushpull.props', selection: [ht ? hit.id : hit.profileId] });
         return;
       }

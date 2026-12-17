@@ -456,3 +456,6 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .mate-row > span { grid-column: 1 / 2; }
 .mate-row .field { grid-column: 1 / -1; }
 .mate-row.broken > span { color: var(--warning); }
+.cut-list table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.cut-list th { text-align: left; font-weight: 500; color: var(--text-muted); padding: 2px var(--space-1) 2px 0; }
+.cut-list td { padding: 2px var(--space-1) 2px 0; border-top: 1px solid var(--border); }

@@ -1,8 +1,9 @@
 import { isPlaced, type Placement, type V3 } from './placement';
 import { solidBox } from './bom';
-import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
+import { activeFeatures, elevationOf, findFeature, type PolylineFeature, faceNormal, faceNormal3, faceToWorld, isSketch, type SketchFace, type HoleFeature, type BooleanFeature, type FilletFeature, type PatternFeature, type ShellFeature, type SplitFeature, type MoveFaceFeature, type WallFeature, type FormaDocument, type SketchFeature, type Vec2, type CageMoves } from './model';
 import { expandPolyline, isSimplePolygon, outlineOf, signedArea } from './sketch';
 import { sheetSection } from './sheetmetal';
+import { frameMembers, memberPoint, type Frame } from './frames';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
 import { roofInfills, roofPieces, roofProfile, sideFootprint, sideHeights, stairParts, type SideProfile } from './arch';
@@ -68,6 +69,8 @@ export interface SolidShape {
   profile?: Chain;
   /** sheet metal: thickness, radius, flat length and bends (for the flat pattern) */
   sheet?: import('./model').SheetSpec & { flatLength: number; bends: import('./sheetmetal').SheetBend[] };
+  /** weldment: steel members along a line (exact in the kernel, mitres included) */
+  frame?: Frame;
   /** set for walls: id of the wall feature */
   wall?: boolean;
   /** material id */
@@ -124,6 +127,7 @@ export type RebuildErrorCode =
   | 'degenerate-circle'
   | 'open-profile'
   | 'sheet-geometry'
+  | 'frame-geometry'
   | 'self-intersecting'
   | 'fillet-target'
   | 'fillet-radius'
@@ -558,6 +562,43 @@ export function rebuild(doc: FormaDocument): RebuildResult {
       res.errors.push({ featureId: f.id, code: 'missing-target' });
       continue;
     }
+    if (f.frame) {
+      // weldment: one steel member per straight piece of the line, mitred or butt-jointed at the corners
+      const sk = target.f;
+      const straight = sk.type === 'polyline' && !sk.smooth && !(sk.bulges ?? []).some((b) => Math.abs(b) > 1e-9);
+      const world = sk.type === 'polyline' ? sk.points.map((p) => (sk.face ? faceToWorld(sk.face, p) : { x: p.x, y: elevationOf(sk), z: p.y })) : [];
+      const frame = straight && sk.type === 'polyline' && !consumed.has(f.target) ? frameMembers(world, sk.closed, f.frame, sk.face ? faceNormal3(sk.face) : { x: 0, y: 1, z: 0 }) : null;
+      if (!frame) {
+        res.errors.push({ featureId: f.id, code: 'frame-geometry' });
+        continue;
+      }
+      consumed.add(f.target);
+      // bounding box of all member corners (plan outline + heights) for zoom, collisions and the BOM
+      const corners = frame.members.flatMap((m) => [-1, 1].flatMap((sx) => [-1, 1].flatMap((sy) => [0, m.length].map((z) => memberPoint(m, (sx * frame.section.w) / 2, (sy * frame.section.h) / 2, z)))));
+      const xs = corners.map((q) => q.x);
+      const ys = corners.map((q) => q.y);
+      const zs = corners.map((q) => q.z);
+      const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      const solid: SolidShape = {
+        cuts: [],
+        fillets: [],
+        shells: [],
+        patterns: [],
+        booleans: [],
+        id: f.id,
+        profileId: sk.id,
+        profileType: sk.type,
+        material: f.material ?? 'steel',
+        fixed: true,
+        outline: [{ x: x0, y: z0 }, { x: x1, y: z0 }, { x: x1, y: z1 }, { x: x0, y: z1 }],
+        y0: Math.min(...ys),
+        y1: Math.max(...ys),
+        frame,
+      };
+      res.solids.push(solid);
+      bodies.set(solid.id, solid);
+      continue;
+    }
     if (f.sheet) {
       // sheet metal: the open line is one face of a bent sheet, pulled up by the distance
       const sk = target.f;
@@ -768,5 +809,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.imported || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.frame || !!s.imported || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
 }

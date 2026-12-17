@@ -97,6 +97,42 @@ function inradiusOf(p: ProfileSpec): number {
   return Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
 }
 
+type V3 = { x: number; y: number; z: number };
+/** World (x, height, plan y) → OCC (x, −plan y, height). */
+const occ = (v: V3): [number, number, number] => [v.x, -v.z, v.y];
+
+/**
+ * Weldment: every member is its section (with the tube's hole) extruded along its axis, the mitred ends
+ * cut by their planes; all members as one compound.
+ */
+function framed(r: R, fr: NonNullable<BodySpec['frame']>): Shape {
+  const sec = fr.section;
+  // drawing() flips y (plan → OCC); the member plane's local y is the section's up, so flip it back first
+  const flip = (ring: { points: { x: number; y: number }[]; bulges: number[] }): ProfileSpec => ({ kind: 'poly', points: ring.points.map((p) => ({ x: p.x, y: -p.y })), bulges: ring.bulges });
+  const shapes: Shape[] = [];
+  for (const m of fr.members) {
+    const s0 = { x: m.start.x - m.dir.x * m.ext0, y: m.start.y - m.dir.y * m.ext0, z: m.start.z - m.dir.z * m.ext0 };
+    const plane = new r.Plane(occ(s0), occ(m.x), occ(m.dir));
+    let d = sec.circle ? r.drawCircle(sec.circle.r) : drawing(r, flip(sec.outer));
+    if (sec.circle && sec.circle.ri > 0) d = d.cut(r.drawCircle(sec.circle.ri));
+    else if (sec.inner) d = d.cut(drawing(r, flip(sec.inner)));
+    let shape = (d.sketchOnPlane(plane) as Replicad.Sketch).extrude(m.length + m.ext0 + m.ext1) as Shape;
+    const big = 4 * (m.length + m.ext0 + m.ext1) + 1;
+    for (const c of [m.cut0, m.cut1]) {
+      if (!c) continue;
+      // a large block on the outer side of the end plane
+      const n = c.normal;
+      const helper = Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+      const xd = { x: helper.y * n.z - helper.z * n.y, y: helper.z * n.x - helper.x * n.z, z: helper.x * n.y - helper.y * n.x };
+      const cutPlane = new r.Plane(occ(c.point), occ(xd), occ(n));
+      const block = (r.drawRectangle(big, big).sketchOnPlane(cutPlane) as Replicad.Sketch).extrude(big) as Shape;
+      shape = shape.cut(block) as Shape;
+    }
+    shapes.push(shape);
+  }
+  return shapes.length === 1 ? shapes[0] : (r.makeCompound(shapes) as unknown as Shape);
+}
+
 /** Vertical profile (u, height) swept along w = (−u.y, u.x) in plan. OCC: plan (x, y) → (x, −y, height). */
 function sweptSide(r: R, side: NonNullable<BodySpec['side']>): Shape {
   const pts = side.points;
@@ -284,6 +320,8 @@ export function buildShape(r: R, spec: BodySpec): { shape: Shape; errors: Kernel
     ? (fromFile.clone() as Shape)
     : spec.mesh
     ? meshSolid(r, spec.mesh)
+    : spec.frame
+    ? framed(r, spec.frame)
     : spec.side
     ? sweptSide(r, spec.side)
     : spec.revolve

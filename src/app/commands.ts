@@ -16,6 +16,7 @@ import { placeMesh, placementMatrix } from '../core/placement';
 import { buildSheet } from '../io/drawing';
 import { dxfBytes, sheetToDxf } from '../io/sheetDxf';
 import { flatPatternSvg } from '../io/flatPattern';
+import { cutList, cutListCsv } from '../core/frames';
 import { buildArchSheet } from '../io/elevations';
 import { drawingAxes } from '../core/axes';
 import { bomCsv, bomRows, liveParts, solidBox, type BomRow } from '../core/bom';
@@ -447,6 +448,23 @@ export function downloadFlatPattern(): boolean {
   return true;
 }
 
+/** Cut list of all weldments (or the selected one) as CSV: section, quantity, length, mitre angles, weight. */
+export function downloadCutList(): boolean {
+  const st = store.getState();
+  const frames = rebuild(st.doc).solids.filter((x) => x.frame);
+  const picked = frames.filter((x) => st.selection.includes(x.id));
+  const use = picked.length ? picked : frames;
+  if (!use.length) {
+    store.toast(store.t('toast.frame.none'), 'error');
+    return false;
+  }
+  const csv = cutListCsv(cutList(use.map((x) => x.frame!), st.lang), st.lang);
+  const name = `${fileBase()}-zuschnittsliste.csv`;
+  download('\ufeff' + csv, name, 'text/csv');
+  store.toast(store.t('toast.exportedCad', { name }));
+  return true;
+}
+
 /** Prints the sheet (the browser's print dialog also saves PDF). */
 export function printDrawing() {
   const sheet = store.getState().drawingSheet;
@@ -603,6 +621,8 @@ export const commands: Command[] = [
   { id: 'tool.spline', title: 'cmd.spline', keywords: 'spline kurve curve bezier nurbs freiform glatt smooth', shortcut: 'S', run: () => store.setTool('line', 'line', false, true) },
   { id: 'sheetMetal', title: 'cmd.sheetMetal', keywords: 'blech blechteil kantteil abkanten biegen winkel profil sheet metal bend flange flansch bracket halter', run: () => void store.addSheetMetal() },
   { id: 'flatPattern', title: 'cmd.flatPattern', keywords: 'abwicklung zuschnitt laser biegelinie flat pattern unfold blank dxf blech', run: () => void downloadFlatPattern() },
+  { id: 'frame', title: 'cmd.frame', keywords: 'schweißkonstruktion schweissen rahmen gestell profil stahlbau rohr vierkantrohr ipe träger winkel weldment frame structure member tube beam', run: () => void store.addFrame() },
+  { id: 'cutList', title: 'cmd.cutList', keywords: 'zuschnittsliste zuschnitt sägeliste schnittliste cut list stückliste profile länge gehrung', run: () => void downloadCutList() },
   { id: 'sweep', title: 'cmd.sweep', keywords: 'sweep pfad path rohr pipe handlauf gesims extrude along entlang', run: () => void store.addSweep() },
   { id: 'loft', title: 'cmd.loft', keywords: 'loft ausformen ausformung übergang skin blend verbinden', run: () => void store.addLoft() },
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
@@ -697,7 +717,7 @@ store.setCommandRunner(runCommand);
 /** Groups for browsing every function (palette with nothing typed, "All functions" button). */
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
   { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
-  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'dome', 'rib', 'sheetMetal', 'flatPattern'] },
+  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'dome', 'rib', 'sheetMetal', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },

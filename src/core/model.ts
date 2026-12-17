@@ -53,6 +53,17 @@ export interface PushPullFeature {
   upTo?: string;
   /** sheet metal from an open line: bent sheet of this thickness, inner bend radius and K-factor (missing = DIN 6935) */
   sheet?: SheetSpec;
+  /** weldment: a steel section along every straight piece of the line (open or closed) */
+  frame?: FrameSpec;
+}
+
+export interface FrameSpec {
+  /** section id from the table in frames.ts, e.g. "shs-40x40x3" */
+  section: string;
+  /** corner joints: mitre (default) or butt (the incoming member runs through) */
+  corner?: 'miter' | 'butt';
+  /** turn of the section around the member axis (degrees) */
+  roll?: number;
 }
 
 export interface SheetSpec {

@@ -52,7 +52,8 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
     }
   }
   const pp = pushPullFor(doc, sketch.id);
-  if (pp) {
+  // a weldment has no height of its own: the section sets it
+  if (pp && !pp.frame) {
     const pts = outlineOf(sketch).points;
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);

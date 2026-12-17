@@ -13,9 +13,10 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, applyFix, moveFacePicked, updateMate, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
+import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
@@ -655,6 +656,71 @@ function SubdField({ pp, kernel }: { pp: PushPullFeature; kernel: boolean }) {
           )}
         </>
       )}
+    </>
+  );
+}
+
+const SECTION_KINDS: SectionKind[] = ['shs', 'rhs', 'chs', 'angle', 'flat', 'ipe', 'upe'];
+
+/** Weldment: steel section, corner joints, turn of the section, cut list. */
+function FrameOptions({ pp }: { pp: PushPullFeature }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const lang = useStore((s) => s.lang);
+  const fr = pp.frame!;
+  const set = (patch: Partial<typeof fr>) => editFeature(pp.id, { frame: { ...fr, ...patch } });
+  const solid = rebuild(doc).solids.find((x) => x.id === pp.id);
+  const rows = solid?.frame ? cutList([solid.frame], lang) : [];
+  const num = (v: number, dp = 0) => (lang === 'de' ? v.toFixed(dp).replace('.', ',') : v.toFixed(dp));
+  const total = rows.reduce((a, r) => a + r.mass * r.qty, 0);
+  return (
+    <>
+      <label className="field">
+        <span>{t('frame.section')}</span>
+        <select data-testid="frame-section" value={fr.section} onChange={(e) => set({ section: e.target.value })}>
+          {SECTION_KINDS.map((k) => (
+            <optgroup key={k} label={t(`frame.kind.${k}` as MessageKey)}>
+              {SECTIONS.filter((x) => x.kind === k).map((x) => (
+                <option key={x.id} value={x.id}>{sectionLabel(x, lang)}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {solid?.frame && (
+        <p className="field-note" data-testid="frame-norm">{t('frame.norm', { norm: solid.frame.def.norm, kgm: num(solid.frame.section.area * 7850, 2) })}</p>
+      )}
+      <div className="field">
+        <span>{t('frame.corner')}</span>
+        <div className="chips" role="group">
+          {(['miter', 'butt'] as const).map((c) => (
+            <button key={c} className={`chip ${(fr.corner ?? 'miter') === c ? 'on' : ''}`} data-testid={`frame-corner-${c}`} onClick={() => set({ corner: c === 'miter' ? undefined : c })}>{t(`frame.corner.${c}`)}</button>
+          ))}
+        </div>
+      </div>
+      <button className="btn small" data-testid="frame-roll" onClick={() => set({ roll: ((fr.roll ?? 0) + 90) % 360 || undefined })}>{t('frame.roll', { deg: fr.roll ?? 0 })}</button>
+      {rows.length > 0 && (
+        <div className="cut-list" data-testid="frame-cutlist">
+          <div className="section-label">{t('frame.cutList')}</div>
+          <table>
+            <thead>
+              <tr><th>{t('frame.qty')}</th><th>{t('frame.length')}</th><th>{t('frame.angles')}</th><th>kg</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} data-testid={`frame-cut-${i}`}>
+                  <td>{r.qty}×</td>
+                  <td>{num(r.length * 1000, 1)}</td>
+                  <td>{r.angles.map((a) => `${num(a)}°`).join(' / ')}</td>
+                  <td>{num(r.mass * r.qty, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="field-note" data-testid="frame-total">{t('frame.total', { kg: num(total, 2), section: rows[0].section })}</p>
+        </div>
+      )}
+      <button className="btn small" data-testid="frame-csv" onClick={() => runCommand('cutList')}>{t('frame.csv')}</button>
     </>
   );
 }
@@ -1433,13 +1499,14 @@ export function PropertiesPanel() {
           </div>
         </>
       )}
-      {pp && (
+      {pp && !pp.frame && (
         <LengthField testId="prop-distance" label={t(pp.sheet ? 'sheet.width' : isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
       )}
       {isBody && !fillet && pp?.sheet && <SheetOptions pp={pp} />}
-      {isBody && !fillet && pp && !pp.sheet && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
+      {isBody && !fillet && pp?.frame && <FrameOptions pp={pp} />}
+      {isBody && !fillet && pp && !pp.sheet && !pp.frame && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
       {isBody && !fillet && <MaterialPicker featureId={pp.id} value={pp.material} />}
-      {isBody && !fillet && !pp.sheet && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
+      {isBody && !fillet && !pp.sheet && !pp.frame && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
       {isBody && !fillet && (
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
@@ -1457,6 +1524,11 @@ export function PropertiesPanel() {
           {sketch.type === 'polyline' && !sketch.closed && !sketch.smooth && !(sketch.bulges ?? []).some((b) => Math.abs(b) > 1e-9) && (
             <button className="chip" data-testid="make-sheet" title={t('props.makeSheetTip')} onClick={() => addSheetMetal()}>{t('props.makeSheet')}</button>
           )}
+        </div>
+      )}
+      {isSketch(sketch) && !pp && sketch.id === f.id && sketch.type === 'polyline' && !sketch.smooth && !(sketch.bulges ?? []).some((b) => Math.abs(b) > 1e-9) && (
+        <div className="chips">
+          <button className="chip" data-testid="make-frame" title={t('props.makeFrameTip')} onClick={() => addFrame()}>{t('props.makeFrame')}</button>
         </div>
       )}
       {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
@@ -2336,6 +2408,10 @@ export function HistoryPanel() {
                                                 ? `${f.axis.toUpperCase()} ${fmt(f.offset)}`
                                                 : f.type === 'moveface'
                                                   ? `${f.distance > 0 ? '+' : ''}${fmt(f.distance)}`
+                                                  : f.type === 'pushpull' && f.frame
+                                                    ? (sectionById(f.frame.section) ? sectionLabel(sectionById(f.frame.section)!, lang) : '?')
+                                                  : f.type === 'pushpull' && f.sheet
+                                                    ? `t ${fmt(f.sheet.thickness)}`
                                                   : f.type === 'pushpull' && f.upTo
                                                     ? `→ ${findFeature(doc, f.upTo)?.name ?? '?'}`
                                                     : fmt(f.distance);

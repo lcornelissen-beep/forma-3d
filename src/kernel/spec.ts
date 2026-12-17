@@ -34,6 +34,8 @@ export interface BodySpec {
   revolve?: { axis: Vec2; chain: { points: Vec2[]; bulges: number[] }; angle: number };
   /** sweep of a centered profile along a path at height `elevation` */
   sweep?: { profile: ProfileSpec; path: { points: Vec2[]; bulges: number[] }; smooth?: Vec2[]; closed: boolean; elevation: number; twist?: number; scale?: number };
+  /** weldment members (world coordinates, y up): section swept along each axis, ends cut by mitre planes */
+  frame?: { section: Pick<import('../core/frames').Section, 'outer' | 'inner' | 'circle'>; members: import('../core/frames').Member[] };
   /** loft from profile a at height ea to profile b at height eb */
   loft?: { a: ProfileSpec; ea: number; b: ProfileSpec; eb: number };
   y0: number;
@@ -102,6 +104,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     id: solid.id,
     profile,
     ...(solid.side ? { side: solid.side } : {}),
+    ...(solid.frame ? { frame: { section: { outer: solid.frame.section.outer, inner: solid.frame.section.inner, circle: solid.frame.section.circle }, members: solid.frame.members } } : {}),
     ...(solid.revolve ? { revolve: { axis: solid.revolve.axis, chain: solid.revolve.chain, angle: solid.revolve.angle } } : {}),
     ...(solid.sweep
       ? {
