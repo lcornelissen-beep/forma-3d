@@ -292,3 +292,36 @@ export function curvatureMaterial(size: number): THREE.ShaderMaterial {
   curvCache.set(key, curv);
   return curv;
 }
+
+let overhang: THREE.ShaderMaterial | null = null;
+
+/**
+ * 3D-print overhangs: red where a face points down steeper than the limit (it needs supports), unless it
+ * lies on the bed; everything else in a calm grey-green.
+ */
+export function overhangMaterial(bedY: number, limitDeg = 45): THREE.ShaderMaterial {
+  overhang ??= new THREE.ShaderMaterial({
+    uniforms: { bedY: { value: 0 }, cosLimit: { value: Math.cos(Math.PI / 4) }, eps: { value: 1e-4 } },
+    clipping: true,
+    vertexShader: analysisVertex,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      uniform float bedY;
+      uniform float cosLimit;
+      uniform float eps;
+      varying vec3 vN;
+      varying vec3 vP;
+      void main() {
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 v = normalize(vP - cameraPosition);
+        bool hangs = -n.y > cosLimit && vP.y > bedY + eps;
+        vec3 c = hangs ? vec3(0.86, 0.2, 0.18) : vec3(0.55, 0.68, 0.6);
+        float shade = 0.55 + 0.45 * max(dot(n, -v), 0.0);
+        gl_FragColor = vec4(pow(c * shade, vec3(1.0 / 2.2)), 1.0);
+      }`,
+  });
+  overhang.uniforms.bedY.value = bedY;
+  overhang.uniforms.cosLimit.value = Math.cos((limitDeg * Math.PI) / 180);
+  return overhang;
+}

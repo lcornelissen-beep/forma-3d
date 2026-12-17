@@ -56,6 +56,11 @@ export function AnalysisBar() {
           <span className="an-key"><i className="an-dot need" />{t('analysis.need')}</span>
           <span className="an-key"><i className="an-dot under" />{t('analysis.under')}</span>
         </>
+      ) : an.kind === 'overhang' ? (
+        <>
+          <span className="an-key"><i className="an-dot under" />{t('analysis.overhang')}</span>
+          <span className="an-key"><i className="an-dot ok" />{t('analysis.printable')}</span>
+        </>
       ) : (
         <>
           <span className="an-key">{t('analysis.flat')}</span>

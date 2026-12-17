@@ -6,7 +6,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, triMesh, type EdgeGraph, type TriMesh } from './subpick';
-import { bodyMaterial, boxProjectUVs, curvatureMaterial, draftMaterial, glassMaterial, pullVector, zebraMaterial } from './materials';
+import { bodyMaterial, boxProjectUVs, curvatureMaterial, draftMaterial, glassMaterial, overhangMaterial, pullVector, zebraMaterial } from './materials';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { frameGeometry } from './frameMesh';
@@ -995,6 +995,7 @@ export class Viewport {
     const st = s.onlyActiveStorey ? storeysOf(doc).find((x) => x.id === s.activeStorey) : undefined;
     const outside = (y: number) => !!st && (y < st.elevation - 1e-6 || y >= st.elevation + st.height - 1e-6);
     const exploded = explodeOffsets(doc, res.solids, s.explode);
+    const bedY = res.solids.length ? Math.min(...res.solids.map((x) => x.y0)) : 0;
     for (const solid of res.solids) {
       if (layers.hidden.has(solid.profileId)) continue;
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
@@ -1010,7 +1011,7 @@ export class Viewport {
       const off = exploded.get(solid.id);
       if (off) for (const o of objs) o.position.add(new THREE.Vector3(...off));
       const an = s.analysis;
-      const special = s.zebra ? zebraMaterial() : an?.kind === 'draft' ? draftMaterial(pullVector(an.pull), an.minAngle) : an?.kind === 'curvature' ? curvatureMaterial(objs.reduce((b, o) => b.expandByObject(o), new THREE.Box3()).getSize(new THREE.Vector3()).length() || 1) : null;
+      const special = s.zebra ? zebraMaterial() : an?.kind === 'draft' ? draftMaterial(pullVector(an.pull), an.minAngle) : an?.kind === 'overhang' ? overhangMaterial(bedY) : an?.kind === 'curvature' ? curvatureMaterial(objs.reduce((b, o) => b.expandByObject(o), new THREE.Box3()).getSize(new THREE.Vector3()).length() || 1) : null;
       if (special)
         for (const o of objs) o.traverse((c) => {
           if (c instanceof THREE.Mesh && c.userData.kind === 'solid' && !c.userData.fem) c.material = special;

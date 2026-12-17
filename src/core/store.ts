@@ -71,8 +71,16 @@ export interface FemSummary {
   material: string;
 }
 
+export interface PrintState {
+  status: 'idle' | 'running' | 'done' | 'error';
+  check?: import('../io/threemf').PrintCheck;
+  /** the model the check was made for (a later change marks it outdated) */
+  doc?: FormaDocument;
+  error?: string;
+}
+
 export interface AnalysisState {
-  kind: 'draft' | 'curvature';
+  kind: 'draft' | 'curvature' | 'overhang';
   /** pull direction of the mould (world axis, up = height) */
   pull: 'up' | 'down' | '+x' | '-x' | '+z' | '-z';
   /** smallest draft angle that counts as enough (degrees) */
@@ -207,6 +215,9 @@ export interface AppState {
   assistantOpen: boolean;
   /** strength check (FEM) panel and the state of its run */
   femOpen: boolean;
+  /** 3D-print panel (size, closed mesh, material, overhangs, 3MF) */
+  printOpen: boolean;
+  print: PrintState;
   fem: FemRunState;
   /** all side panels hidden so the model gets the whole screen */
   panelsHidden: boolean;
@@ -307,6 +318,8 @@ export function createInitialState(): AppState {
     stdParts: false,
     assistantOpen: false,
     femOpen: false,
+    printOpen: false,
+    print: { status: 'idle' },
     fem: { status: 'idle', progress: 0, deform: true },
     panelsHidden: false,
     undoListOpen: false,
