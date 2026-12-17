@@ -9,6 +9,8 @@ import { emptyDocument, type FormaDocument } from '../core/model';
 import { buildSheet, centerlines, dimText, noteText, scaleLabel } from './drawing';
 import { drawingAxes } from '../core/axes';
 import { rebuild } from '../core/rebuild';
+import { dxfBytes, sheetToDxf } from './sheetDxf';
+import { importDxf } from './dxf';
 
 beforeAll(async () => {
   const wasm = fileURLToPath(new URL('../../node_modules/replicad-opencascadejs/dist/replicad_single.wasm', import.meta.url));
@@ -132,6 +134,12 @@ describe('technical drawing', () => {
     const dims = [...sheet.svg.matchAll(/class="dim"[^>]*>([\d,]+)</g)].map((m) => m[1]);
     for (const v of ['15', '50', '85', '30', '45']) expect(dims).toContain(v);
     writeFileSync('test-results/drawing-holes.svg', sheet.svg);
+    // the same sheet as DXF: hole callout as text, centrelines on their own layer, lines readable again
+    const dxf = sheetToDxf(sheet.svg);
+    expect(dxf).toContain('4× %%c8 H7 (+0,015/0)');
+    expect(dxf.match(/\n8\nCENTER\n/g)?.length).toBeGreaterThan(8);
+    expect(importDxf(dxf).length).toBeGreaterThan(10);
+    writeFileSync('test-results/drawing-holes.dxf', dxfBytes(dxf));
   });
 
   it('fills the title block, prints general tolerance, surface and the change list', () => {

@@ -293,3 +293,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 - `FormaDocument.sheet` (`SheetInfo`): Zeichnungsnummer, Werkstoff, Gezeichnet/Geprüft, Allgemeintoleranz ISO 2768-1 (f/m/c/v), Oberfläche Ra (ISO-1302-Sammelangabe neben dem Schriftfeld), Änderungsliste (Index A, B …, Datum, Name). Schriftfeld nach DIN EN ISO 7200 (180 × 44 mm), Änderungstabelle über der Stückliste.
 - Formular rechts im Zeichnungsdialog; Änderungen laufen über `commit()` (Undo) und legen nur das Blatt neu an (`refreshDrawing()` mit den zuletzt berechneten Ansichten, kein neuer Kernel-Lauf).
 - Maßstabswahl: die Draufsicht darf bis unter die Oberkante des Schriftfelds reichen, wenn sie links davon bleibt.
+
+## Technik Phase 13c (Zeichnung als DXF)
+
+- `io/sheetDxf.ts`: liest das von FORMA erzeugte Blatt-SVG (Pfade M/L/H/V/A/C/Q/Z absolut und relativ, rect, circle, text; translate/scale/rotate) und schreibt DXF R12 in Papier-mm, y nach oben. Ebenen VISIBLE, HIDDEN (DASHED), CENTER, CUT, DIM, TEXT, FRAME mit Linientypen; Bögen als Polylinien, Schraffur und weißes Blatt ausgelassen. Text in ANSI_1252 mit %%c/%%d/%%p für Ø/°/±. Gilt für Werkstatt- und Architekturblatt (Knopf „Als DXF speichern“), geprüft mit ezdxf (0 Fehler).

@@ -1,7 +1,7 @@
 import { MeasurePanel } from './MeasurePanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
-import { downloadDrawing, exportBomCsv, openSharedFromUrl, printDrawing, refreshDrawing, registerViewport, runCommand } from '../app/commands';
+import { downloadDrawing, downloadDrawingDxf, exportBomCsv, openSharedFromUrl, printDrawing, refreshDrawing, registerViewport, runCommand } from '../app/commands';
 import { addStandardPart, stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, updateSheetInfo } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
@@ -177,6 +177,7 @@ function DrawingDialog() {
           )}
           <button className="btn" onClick={printDrawing} data-testid="drawing-print">{t('drawing.print')}</button>
           <button className="btn" onClick={downloadDrawing} data-testid="drawing-download">{t('drawing.download')}</button>
+          <button className="btn" onClick={downloadDrawingDxf} data-testid="drawing-dxf">{t('drawing.dxf')}</button>
           <button className="btn primary" onClick={close} data-testid="drawing-close">{t('help.close')}</button>
         </div>
       </div>

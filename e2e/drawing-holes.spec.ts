@@ -59,4 +59,15 @@ test('drawing takes hole sizes, a fit and hole positions from the model', async 
   expect(svg).toContain('data-note="3× Ø8"');
   expect(svg).toContain('class="dimension running"');
   for (const v of ['LP-01', 'S235JR', 'ISO 2768-m', 'Ra 3,2', 'Erstausgabe']) expect(svg).toContain(v);
+
+  // the same sheet as DXF (R12, layers, 8-bit text)
+  const dxfDownload = page.waitForEvent('download');
+  await page.getByTestId('drawing-dxf').click();
+  const dd = await dxfDownload;
+  expect(dd.suggestedFilename()).toMatch(/-zeichnung\.dxf$/);
+  const dxf = readFileSync(await dd.path(), 'latin1');
+  expect(dxf).toContain('AC1009');
+  expect(dxf).toContain('%%c8 H7 (+0,015/0)');
+  expect(dxf).toContain('LP-01');
+  expect(dxf).toMatch(/\n8\nHIDDEN\n/);
 });

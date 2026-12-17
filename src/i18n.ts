@@ -1114,6 +1114,7 @@ const de = {
   'sheet.revisions': "Änderungen",
   'sheet.change': "Was wurde geändert?",
   'sheet.changeAdd': "Eintragen",
+  'drawing.dxf': "Als DXF speichern",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2232,6 +2233,7 @@ const en: Record<MessageKey, string> = {
   'sheet.revisions': "Revisions",
   'sheet.change': "What changed?",
   'sheet.changeAdd': "Add",
+  'drawing.dxf': "Save as DXF",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -14,6 +14,7 @@ import { subdMeshData } from '../core/subd';
 import { meshesToStl } from '../io/stl';
 import { placeMesh, placementMatrix } from '../core/placement';
 import { buildSheet } from '../io/drawing';
+import { dxfBytes, sheetToDxf } from '../io/sheetDxf';
 import { buildArchSheet } from '../io/elevations';
 import { drawingAxes } from '../core/axes';
 import { bomCsv, bomRows, liveParts, solidBox, type BomRow } from '../core/bom';
@@ -414,6 +415,15 @@ export function downloadDrawing() {
   if (!sheet) return;
   const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}.svg`;
   download(sheet.svg, name, 'image/svg+xml');
+  store.toast(store.t('toast.exportedCad', { name }));
+}
+
+/** The drawing sheet as DXF (paper mm, layers per line type) for CAD programs and the workshop. */
+export function downloadDrawingDxf() {
+  const sheet = store.getState().drawingSheet;
+  if (!sheet) return;
+  const name = `${fileBase()}-${sheet.kind === 'arch' ? 'ansichten-schnitt' : 'zeichnung'}.dxf`;
+  download(dxfBytes(sheetToDxf(sheet.svg)).buffer as ArrayBuffer, name, 'application/dxf');
   store.toast(store.t('toast.exportedCad', { name }));
 }
 
