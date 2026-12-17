@@ -757,7 +757,7 @@ const de = {
   'top.docName': 'Projektname',
   'top.views': 'Standardansichten',
   'section.toggle': 'Abschnitt auf- oder zuklappen',
-  'gizmo.label': 'Achsen: ziehen dreht die Ansicht, Klick auf eine Achse richtet sie aus',
+  'gizmo.label': 'Ansichtswürfel: Seite, Kante oder Ecke anklicken richtet die Ansicht aus, ziehen dreht sie',
   'view.back': 'Hinten',
   'view.left': 'Links',
   'view.bottom': 'Unten',
@@ -1513,6 +1513,12 @@ const de = {
   'sketch.onFace': "Fläche von {name}",
   'sketch.end': "Skizze beenden",
   'tip.sketch': "Neue Skizze auf der angeklickten Fläche; die Ansicht dreht sich gerade davor.",
+  'gizmo.top': "Oben",
+  'gizmo.bottom': "Unten",
+  'gizmo.front': "Vorne",
+  'gizmo.back': "Hinten",
+  'gizmo.right': "Rechts",
+  'gizmo.left': "Links",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -2274,7 +2280,7 @@ const en: Record<MessageKey, string> = {
   'top.docName': 'Project name',
   'top.views': 'Standard views',
   'section.toggle': 'Expand or collapse section',
-  'gizmo.label': 'Axes: drag to turn the view, click an axis to face it',
+  'gizmo.label': 'View cube: click a face, edge or corner to line up the view, drag to turn it',
   'view.back': 'Back',
   'view.left': 'Left',
   'view.bottom': 'Bottom',
@@ -3030,6 +3036,12 @@ const en: Record<MessageKey, string> = {
   'sketch.onFace': "face of {name}",
   'sketch.end': "End sketch",
   'tip.sketch': "New sketch on the clicked face; the view turns to face it.",
+  'gizmo.top': "Top",
+  'gizmo.bottom': "Bottom",
+  'gizmo.front': "Front",
+  'gizmo.back': "Back",
+  'gizmo.right': "Right",
+  'gizmo.left': "Left",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

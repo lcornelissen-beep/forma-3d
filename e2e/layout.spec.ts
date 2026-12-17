@@ -81,18 +81,20 @@ test('a loaded house is fitted into the view; the axis triad turns the camera', 
     expect(c.y).toBeLessThan(canvas.height);
   }
 
-  // click the green (Y, up) end of the triad: plan view from above
-  const gizmo = (await page.getByTestId('gizmo').boundingBox())!;
-  const before = await page.evaluate(() => (window as any).__forma.project(5, 0, 4));
-  // in the default iso view Y points straight up from the centre
-  let hit = false;
-  for (let dy = 12; dy <= 36 && !hit; dy += 4) {
-    await page.mouse.click(gizmo.x + gizmo.width / 2, gizmo.y + gizmo.height / 2 - dy);
-    await page.waitForTimeout(500);
-    const now = await page.evaluate(() => (window as any).__forma.project(5, 0, 4));
-    hit = Math.hypot(now.x - before.x, now.y - before.y) > 5;
+  // click the top face of the view cube: plan view from above
+  // (the first seconds after loading the view still fits itself to the model: click again if so)
+  const down = async () => {
+    const cam = await page.evaluate(() => (window as any).__forma.camera());
+    const d = cam.position.map((v: number, i: number) => v - cam.target[i]);
+    return d[1] / Math.hypot(...d);
+  };
+  for (let i = 0; i < 6 && (await down()) < 0.999; i++) {
+    const top = await page.evaluate(() => (window as any).__forma.gizmoPoint('0,1,0'));
+    await page.mouse.click(top.x, top.y);
+    await page.waitForTimeout(900);
   }
-  expect(hit).toBe(true);
+  // the camera now looks straight down
+  expect(await down()).toBeGreaterThan(0.999);
   // from above, the 10 m side runs left-right and the 8 m side up-down
   const a = await page.evaluate(() => (window as any).__forma.project(0, 0, 0));
   const b = await page.evaluate(() => (window as any).__forma.project(10, 0, 0));

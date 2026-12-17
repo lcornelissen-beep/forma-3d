@@ -268,8 +268,8 @@ export class Viewport {
   private last: Partial<AppState> = {};
   private gizmo: HTMLCanvasElement;
   private gizmoQuat = new THREE.Quaternion(0, 0, 0, 0);
-  private gizmoEnds: { view: ViewName | null; x: number; y: number }[] = [];
-  private gizmoHover: ViewName | null = null;
+  private gizmoEnds: { view: string; x: number; y: number; quad?: [number, number][] }[] = [];
+  private gizmoHover: string | null = null;
   /** drag on the axis cross: turns the view (no middle mouse needed) */
   private gizmoDrag: { x: number; y: number; moved: boolean } | null = null;
   private navHint!: HTMLDivElement;
@@ -431,6 +431,7 @@ export class Viewport {
       camera: () => ({ position: this.camera.position.toArray(), target: this.controls.target.toArray() }),
       /** features of the document (tests) */
       features: () => getState().doc.features,
+      gizmoPoint: (key: string) => this.gizmoPoint(key),
       state: () => ({ workPlane: getState().workPlane, sketchOn: getState().sketchOn, tool: getState().tool }),
       /** current selection (tests) */
       selection: () => getState().selection,
@@ -578,6 +579,7 @@ export class Viewport {
       this.gizmo.setAttribute('aria-label', translateUi('gizmo.label'));
       this.gizmo.title = translateUi('gizmo.label');
     }
+    if (force || s.lang !== this.last.lang || s.theme !== this.last.theme) requestAnimationFrame(() => this.drawGizmo(true));
     if (s.fitRequest !== (this.last.fitRequest ?? 0)) {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
@@ -2672,11 +2674,16 @@ export class Viewport {
 
   // ---------- axis triad ----------
 
+  /**
+   * View cube (like SolidWorks / Fusion): the six faces carry their names, and every face is split
+   * 3 × 3 so its middle, edge strips and corners can be clicked – face → straight view, edge → view
+   * between two faces, corner → three-quarter view. Short X/Y/Z arrows stick out of the cube.
+   */
   private drawGizmo(force = false) {
     if (!force && this.gizmoQuat.equals(this.camera.quaternion)) return;
     this.gizmoQuat.copy(this.camera.quaternion);
     const c = this.gizmo;
-    const size = c.clientWidth || 84;
+    const size = c.clientWidth || 104;
     const dpr = window.devicePixelRatio || 1;
     if (c.width !== Math.round(size * dpr)) {
       c.width = Math.round(size * dpr);
@@ -2687,75 +2694,132 @@ export class Viewport {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, size, size);
     const inv = this.camera.quaternion.clone().invert();
-    const r = size / 2 - 12;
-    const style = getComputedStyle(this.gizmo);
-    const col = { x: style.getPropertyValue('--axis-x') || '#e5484d', y: style.getPropertyValue('--axis-y') || '#30a46c', z: style.getPropertyValue('--axis-z') || '#3e9bff' };
-    // same colours as the grid lines: X red, Y (up) green, Z blue
-    const axes: { v: THREE.Vector3; color: string; label: string; view: ViewName | null }[] = [
-      { v: new THREE.Vector3(1, 0, 0), color: col.x, label: 'X', view: 'right' },
-      { v: new THREE.Vector3(0, 1, 0), color: col.y, label: 'Y', view: 'top' },
-      { v: new THREE.Vector3(0, 0, 1), color: col.z, label: 'Z', view: 'front' },
-      { v: new THREE.Vector3(-1, 0, 0), color: col.x, label: '', view: 'left' },
-      { v: new THREE.Vector3(0, -1, 0), color: col.y, label: '', view: null },
-      { v: new THREE.Vector3(0, 0, -1), color: col.z, label: '', view: 'back' },
-    ];
-    const pts = axes
-      .map((a) => ({ ...a, p: a.v.clone().applyQuaternion(inv) }))
-      .sort((a, b) => a.p.z - b.p.z);
-    this.gizmoEnds = [];
+    const k = size / 4.1;
     const cx = size / 2;
-    for (const a of pts) {
-      const x = cx + a.p.x * r;
-      const y = cx - a.p.y * r;
-      const front = a.p.z > -0.2;
-      g.globalAlpha = front ? 1 : 0.45;
-      if (a.label) {
-        g.strokeStyle = a.color;
-        g.lineWidth = 2;
-        g.beginPath();
-        g.moveTo(cx, cx);
-        g.lineTo(x, y);
-        g.stroke();
-      }
-      const hover = a.view !== null && this.gizmoHover === a.view;
+    const S = (w: THREE.Vector3) => {
+      const p = w.clone().applyQuaternion(inv);
+      return { x: cx + p.x * k, y: cx - p.y * k, z: p.z };
+    };
+    const style = getComputedStyle(this.gizmo);
+    const css = (n: string, d: string) => style.getPropertyValue(n).trim() || d;
+    const col = { x: css('--axis-x', '#e5484d'), y: css('--axis-y', '#30a46c'), z: css('--axis-z', '#3e9bff') };
+    const faceFill = css('--surface-solid', '#1e2128');
+    const text = css('--text', '#e6e8ec');
+    const line = css('--border-strong', css('--text-muted', '#8a8f98'));
+    const accent = css('--accent', '#4f8cff');
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const faces = [
+      { n: V(0, 1, 0), u: V(1, 0, 0), v: V(0, 0, -1), key: 'gizmo.top' },
+      { n: V(0, -1, 0), u: V(1, 0, 0), v: V(0, 0, 1), key: 'gizmo.bottom' },
+      { n: V(0, 0, 1), u: V(1, 0, 0), v: V(0, 1, 0), key: 'gizmo.front' },
+      { n: V(0, 0, -1), u: V(-1, 0, 0), v: V(0, 1, 0), key: 'gizmo.back' },
+      { n: V(1, 0, 0), u: V(0, 0, -1), v: V(0, 1, 0), key: 'gizmo.right' },
+      { n: V(-1, 0, 0), u: V(0, 0, 1), v: V(0, 1, 0), key: 'gizmo.left' },
+    ] as const;
+    const axes = [
+      { v: V(1, 0, 0), color: col.x, label: 'X' },
+      { v: V(0, 1, 0), color: col.y, label: 'Y' },
+      { v: V(0, 0, 1), color: col.z, label: 'Z' },
+    ];
+    const drawAxis = (a: (typeof axes)[number]) => {
+      const p0 = S(a.v.clone().multiplyScalar(1));
+      const p1 = S(a.v.clone().multiplyScalar(1.75));
+      g.strokeStyle = a.color;
+      g.lineWidth = 2;
       g.beginPath();
-      g.arc(x, y, a.label ? (hover ? 10 : 8.5) : hover ? 7 : 5, 0, Math.PI * 2);
+      g.moveTo(p0.x, p0.y);
+      g.lineTo(p1.x, p1.y);
+      g.stroke();
       g.fillStyle = a.color;
-      g.fill();
-      if (!a.label) {
-        g.globalAlpha = 0.6;
-        g.fillStyle = '#000';
-        g.beginPath();
-        g.arc(x, y, 3, 0, Math.PI * 2);
-        g.fill();
-      }
-      if (a.label) {
-        g.fillStyle = '#fff';
-        g.font = '600 10px ui-sans-serif, system-ui, sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(a.label, x, y + 0.5);
-      }
-      this.gizmoEnds.push({ view: a.view, x, y });
+      g.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const p2 = S(a.v.clone().multiplyScalar(2.0));
+      g.fillText(a.label, p2.x, p2.y);
+    };
+    // arrows behind the cube first
+    for (const a of axes) if (S(a.v).z < 0) drawAxis(a);
+    this.gizmoEnds = [];
+    const cuts = [-1, -0.55, 0.55, 1];
+    const hoverKey = this.gizmoHover;
+    for (const f of faces) {
+      if (f.n.clone().applyQuaternion(inv).z <= 0.02) continue;
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++) {
+          const corner = (a: number, b: number) => f.n.clone().add(f.u.clone().multiplyScalar(a)).add(f.v.clone().multiplyScalar(b));
+          const quad = [corner(cuts[i], cuts[j]), corner(cuts[i + 1], cuts[j]), corner(cuts[i + 1], cuts[j + 1]), corner(cuts[i], cuts[j + 1])].map(S);
+          // direction of this cell: the face normal plus the neighbouring faces it touches
+          const dir = f.n.clone();
+          if (i !== 1) dir.add(f.u.clone().multiplyScalar(i === 0 ? -1 : 1));
+          if (j !== 1) dir.add(f.v.clone().multiplyScalar(j === 0 ? -1 : 1));
+          const key = `${Math.round(dir.x)},${Math.round(dir.y)},${Math.round(dir.z)}`;
+          g.beginPath();
+          quad.forEach((q, n) => (n ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+          g.closePath();
+          g.globalAlpha = 1;
+          g.fillStyle = hoverKey === key ? accent : faceFill;
+          g.fill();
+          this.gizmoEnds.push({ view: key, x: 0, y: 0, quad: quad.map((q) => [q.x, q.y] as [number, number]) });
+        }
+      // outline of the face
+      const out = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => S(f.n.clone().add(f.u.clone().multiplyScalar(a)).add(f.v.clone().multiplyScalar(b))));
+      g.strokeStyle = line;
+      g.lineWidth = 1;
+      g.beginPath();
+      out.forEach((q, n) => (n ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.closePath();
+      g.stroke();
+      // name on the face, drawn in the face's own plane
+      const o = S(f.n);
+      const ux = S(f.n.clone().add(f.u));
+      const vy = S(f.n.clone().sub(f.v));
+      const sc = 1 / k;
+      g.save();
+      g.setTransform(dpr * (ux.x - o.x) * sc, dpr * (ux.y - o.y) * sc, dpr * (vy.x - o.x) * sc, dpr * (vy.y - o.y) * sc, dpr * o.x, dpr * o.y);
+      g.fillStyle = hoverKey === `${f.n.x},${f.n.y},${f.n.z}` ? '#fff' : text;
+      g.font = `600 ${Math.round(k * 0.42)}px ui-sans-serif, system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(translateUi(f.key as MessageKey), 0, 0);
+      g.restore();
     }
+    for (const a of axes) if (S(a.v).z >= 0) drawAxis(a);
     g.globalAlpha = 1;
   }
 
-  private gizmoViewAt(e: MouseEvent): ViewName | null {
+  /** The cell of the view cube under the mouse, as a direction key "x,y,z". */
+  private gizmoViewAt(e: MouseEvent): string | null {
     const rect = this.gizmo.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    let best: ViewName | null = null;
-    let bestD = 12;
-    // later entries are drawn on top
-    for (const end of this.gizmoEnds) {
-      const d = Math.hypot(end.x - x, end.y - y);
-      if (end.view && d <= bestD) {
-        best = end.view;
-        bestD = d;
-      }
-    }
-    return best;
+    const inside = (q: [number, number][]) => {
+      let c = false;
+      for (let i = 0, j = q.length - 1; i < q.length; j = i++) if (q[i][1] > y !== q[j][1] > y && x < ((q[j][0] - q[i][0]) * (y - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0]) c = !c;
+      return c;
+    };
+    for (const end of this.gizmoEnds) if (end.quad && inside(end.quad)) return end.view;
+    return null;
+  }
+
+  /** Screen point (page) of a view-cube cell, for tests and the help. */
+  gizmoPoint(key: string): { x: number; y: number } | null {
+    this.drawGizmo(true);
+    const cell = this.gizmoEnds.find((e) => e.view === key);
+    if (!cell?.quad) return null;
+    const r = this.gizmo.getBoundingClientRect();
+    const m = cell.quad.reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]);
+    return { x: r.left + m[0], y: r.top + m[1] };
+  }
+
+  /** Looks at the model from a direction (any mix of the main axes). */
+  setViewDir(d: THREE.Vector3) {
+    const dir = d.clone().normalize();
+    if (Math.abs(dir.y) > 0.999) dir.set(0, Math.sign(dir.y), 0.0001).normalize();
+    const box = this.modelBounds();
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3()).length();
+    const dist = Math.max(size * 1.4, minViewDistance(sceneScale(getState())));
+    this.animateTo(center.clone().addScaledVector(dir, dist), center);
   }
 
   private onGizmoDown = (e: PointerEvent) => {
@@ -2806,7 +2870,7 @@ export class Viewport {
   private onGizmoClick = (e: MouseEvent) => {
     if (this.gizmoDrag?.moved) return;
     const v = this.gizmoViewAt(e);
-    if (v) this.setView(v);
+    if (v) this.setViewDir(new THREE.Vector3(...(v.split(',').map(Number) as [number, number, number])));
   };
 }
 
