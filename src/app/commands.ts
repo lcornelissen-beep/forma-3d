@@ -1,6 +1,7 @@
 import type { MessageKey } from '../i18n';
 import { questionWords } from '../ui/help';
 import { rememberRecent } from '../io/recent';
+import { listVersions, saveVersion } from '../io/versions';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
 import { allRoofFaces, roofFacesText } from '../core/roofFaces';
@@ -177,6 +178,20 @@ export function openPdfDialog() {
 }
 
 /** Copies a link that contains the whole model (nothing is uploaded). */
+/** Saves the current model as the next numbered version (same as the Save button in the Versions list). */
+export async function saveVersionNow() {
+  const doc = store.getState().doc;
+  const model = doc.name || 'forma';
+  try {
+    const n = (await listVersions(model)).length + 1;
+    const name = store.t('versions.default', { n });
+    await saveVersion({ id: newId('ver'), model, name, at: Date.now(), data: serialize(doc), steps: doc.features.length });
+    store.toast(store.t('versions.saved', { name }));
+  } catch {
+    store.toast(store.t('versions.failed'), 'error');
+  }
+}
+
 export async function copyShareLink() {
   const doc = store.getState().doc;
   if (!doc.features.length) return store.toast(store.t('share.empty'), 'error');
@@ -684,6 +699,7 @@ export const commands: Command[] = [
     id: 'explode', title: 'cmd.explode', keywords: 'explosionsansicht explode exploded view auseinander baugruppe',
     run: () => store.setState({ explode: store.getState().explode > 0 ? 0 : 0.6 }),
   },
+  { id: 'saveVersion', title: 'cmd.saveVersion', keywords: 'version speichern stand revision freigabe sichern snapshot release revision save checkpoint', run: () => void saveVersionNow() },
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
   { id: 'exportVideo', title: 'cmd.exportVideo', keywords: 'video export film kamerafahrt webm mp4 animation flythrough aufnehmen record', run: () => void exportVideo() },

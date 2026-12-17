@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { VersionsSection } from './VersionsSection';
 import { selectionRect } from '../viewport/Viewport';
 import { Icon } from './icons';
 import { useT } from './useT';
@@ -1828,7 +1829,7 @@ function VarInput({ value, onCommit, testId, invalid, label, placeholder }: { va
 }
 
 /** Collapsible section of the left panel: title with count, actions on the right, state remembered. */
-function PanelSection({ id, title, count, actions, defaultOpen, children, className = '' }: { id: string; title: string; count?: number; actions?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode; className?: string }) {
+export function PanelSection({ id, title, count, actions, defaultOpen, children, className = '' }: { id: string; title: string; count?: number; actions?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode; className?: string }) {
   const t = useT();
   const key = `forma.section.${id}`;
   const [open, setOpen] = useState<boolean>(() => {
@@ -2514,6 +2515,7 @@ export function HistoryPanel() {
       {workspace === 'arch' && <StoreysSection />}
       {workspace === 'arch' && <RoiguardSection />}
       <ViewsSection />
+      <VersionsSection />
       <PartsSection />
       <VariablesSection />
       <LayersSection />
