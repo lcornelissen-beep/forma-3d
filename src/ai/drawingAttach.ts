@@ -4,7 +4,7 @@
  * instructions. Claude then reads it the way a checker does and builds it.
  */
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { ask } from './session';
+import { ask, reportError } from './session';
 
 const MAX_PX = 1800;
 const text = (t: string): BetaContentBlockParam => ({ type: 'text', text: t });
@@ -31,16 +31,38 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Each image stays below this (base64 grows it by a third): small enough for every request path. */
+export const IMAGE_BUDGET = 450_000;
+
 function toJpeg(src: CanvasImageSource, sx: number, sy: number, w: number, h: number, max = MAX_PX): string {
-  const f = Math.min(1, max / Math.max(w, h));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * f));
-  c.height = Math.max(1, Math.round(h * f));
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(src, sx, sy, w, h, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85);
+  let side = max;
+  let url = '';
+  // photos of drawings are large: lower the quality first, then the size, until the image fits the budget
+  for (let step = 0; step < 6; step++) {
+    const f = Math.min(1, side / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * f));
+    c.height = Math.max(1, Math.round(h * f));
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(src, sx, sy, w, h, 0, 0, c.width, c.height);
+    for (const q of [0.85, 0.7, 0.55]) {
+      url = c.toDataURL('image/jpeg', q);
+      if ((url.length * 3) / 4 <= IMAGE_BUDGET) return url;
+    }
+    side *= 0.75;
+  }
+  return url;
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => fail(new Error('read'));
+    r.readAsDataURL(file);
+  });
 }
 
 /** Quadrants of a large sheet, each at full detail (only when the sheet is much bigger than one image). */
@@ -81,16 +103,12 @@ export async function drawingAttachments(file: File): Promise<BetaContentBlockPa
     }
     return out;
   }
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await loadImage(url);
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
-    out.push(text(`Image: the drawing "${file.name}" (photo or scan; it may be skewed, read dimensions from the numbers, not from pixels).`), image(toJpeg(img, 0, 0, w, h)));
-    for (const [k, r] of tileRects(w, h).entries()) out.push(text(`Detail: ${QUAD[k]} quarter.`), image(toJpeg(img, r.x, r.y, r.w, r.h)));
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  // a data URL works everywhere (inside claude.ai blob: images may be blocked)
+  const img = await loadImage(await readAsDataUrl(file));
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  out.push(text(`Image: the drawing "${file.name}" (photo or scan; it may be skewed, read dimensions from the numbers, not from pixels).`), image(toJpeg(img, 0, 0, w, h)));
+  for (const [k, r] of tileRects(w, h).entries()) out.push(text(`Detail: ${QUAD[k]} quarter.`), image(toJpeg(img, r.x, r.y, r.w, r.h)));
   return out;
 }
 
@@ -119,6 +137,13 @@ export function pickDrawing(): Promise<File | null> {
 export async function askAboutDrawing(question: string, shown: (fileName: string) => string): Promise<boolean> {
   const file = await pickDrawing();
   if (!file) return false;
-  const attachments = await drawingAttachments(file);
+  let attachments: BetaContentBlockParam[];
+  try {
+    attachments = await drawingAttachments(file);
+  } catch {
+    // e.g. a HEIC photo the browser cannot open, or a damaged PDF: say so in the chat instead of failing silently
+    reportError('drawing');
+    return false;
+  }
   return ask(question, { attachments, shown: shown(file.name), effort: 'high' });
 }

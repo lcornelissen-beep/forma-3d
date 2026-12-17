@@ -128,4 +128,13 @@ describe('saving inside claude.ai', () => {
     const bytes = new Uint8Array(z.data as ArrayBuffer);
     expect([bytes[0], bytes[1], bytes[2], bytes[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
   });
+
+  it('sends only images that fit the account limits and names the rest', () => {
+    const img = (kb: number) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: 'A'.repeat(Math.round((kb * 1024 * 4) / 3)) } });
+    const out = splitAttachments([{ type: 'text', text: 'Blatt' }, img(300), img(300), img(300)], 5, 700 * 1024, ['image/jpeg', 'image/png']);
+    expect(out.images).toHaveLength(2);
+    expect(out.text).toContain('left out');
+    const png = splitAttachments([img(10)], 5, Infinity, ['image/png']);
+    expect(png.images).toHaveLength(0);
+  });
 });

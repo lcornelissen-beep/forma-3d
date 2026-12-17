@@ -45,23 +45,30 @@ export function instructions(): string {
   return `${SYSTEM}\n${ON_ACCOUNT}\n\n<expert_knowledge>\n${KNOWLEDGE}\n</expert_knowledge>`;
 }
 
-/** Splits API-style attachments into text (with image markers) and image blobs, at most `maxImages`. */
-export function splitAttachments(att: BetaContentBlockParam[], maxImages: number): { text: string; images: Blob[] } {
+/**
+ * Splits API-style attachments into text (with image markers) and image blobs: at most `maxImages`, within
+ * `maxBytes` in all (the account path's limit) and only of the allowed media types. Images left out are named.
+ */
+export function splitAttachments(att: BetaContentBlockParam[], maxImages: number, maxBytes = Infinity, mediaTypes?: string[]): { text: string; images: Blob[] } {
   const parts: string[] = [];
   const images: Blob[] = [];
   let dropped = 0;
+  let used = 0;
   for (const b of att) {
     if (b.type === 'text') parts.push(b.text);
     else if (b.type === 'image' && b.source.type === 'base64') {
-      if (images.length >= maxImages) {
+      const size = Math.floor((b.source.data.length * 3) / 4);
+      const typeOk = !mediaTypes?.length || mediaTypes.includes(b.source.media_type);
+      if (images.length >= maxImages || used + size > maxBytes || !typeOk) {
         dropped++;
-        parts.push('(this image could not be sent: too many images for one request)');
+        parts.push('(this image could not be sent: too many or too large images for one request)');
         continue;
       }
       const bin = atob(b.source.data);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       images.push(new Blob([bytes], { type: b.source.media_type }));
+      used += bytes.length;
       parts.push(`[attached image ${images.length}]`);
     }
   }
@@ -110,7 +117,7 @@ export async function runSampleTurn(
   opts: { attachments?: BetaContentBlockParam[]; complex?: boolean; signal?: AbortSignal } = {},
 ): Promise<void> {
   const limits = await sample.limits().catch(() => null);
-  const { text: attText, images } = splitAttachments(opts.attachments ?? [], limits?.images?.maxCount ?? 0);
+  const { text: attText, images } = splitAttachments(opts.attachments ?? [], limits?.images?.maxCount ?? 0, limits?.images?.maxInputBytes || Infinity, limits?.images?.mediaTypes);
   const content = [stateText(host.snapshot()), attText, images.length ? `${images.length} image${images.length > 1 ? 's are' : ' is'} attached, numbered as marked above.` : '', userText]
     .filter(Boolean)
     .join('\n\n');

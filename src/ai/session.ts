@@ -99,6 +99,11 @@ export async function answerChoice(entry: number, option: number): Promise<boole
   return ask(`${e.question} → ${e.options[option]}`, { shown: e.options[option] });
 }
 
+/** Shows an error in the chat (kind as in the panel's error texts). */
+export function reportError(kind: string) {
+  push({ role: 'error', text: kind });
+}
+
 export function newChat() {
   chat = [];
   history = [];

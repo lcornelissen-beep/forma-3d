@@ -21,6 +21,7 @@ const ERROR_TEXT: Record<string, MessageKey> = {
   session: 'ai.error.session',
   tools: 'ai.error.tools',
   large: 'ai.error.large',
+  drawing: 'ai.error.drawing',
   other: 'ai.error.other',
 };
 
