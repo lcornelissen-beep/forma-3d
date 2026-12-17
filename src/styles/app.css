@@ -521,3 +521,16 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .diff-add { color: var(--success); font-weight: 600; }
 .diff-del { color: var(--danger); font-weight: 600; }
 .diff-chg { color: var(--warning); font-weight: 600; }
+
+/* Makros */
+.macro-panel { width: min(420px, 94vw); }
+.macro-bar { display: flex; align-items: center; gap: var(--space-2); }
+.macro-bar select { flex: 1; min-width: 0; min-height: 30px; font-size: var(--text-s); padding: 4px 6px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface-solid); color: var(--text); }
+.macro-code { flex: none; min-height: 210px; width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-hover); color: var(--text); resize: vertical; tab-size: 2; white-space: pre; }
+.macro-code:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.macro-out { display: flex; flex-direction: column; gap: 2px; }
+.macro-out p { margin: 0; }
+.macro-log { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-muted); white-space: pre-wrap; }
+.macro-api { margin: 0; display: grid; gap: var(--space-1); font-size: var(--text-xs); }
+.macro-api dt code { font-family: var(--font-mono); color: var(--text); }
+.macro-api dd { margin: 0 0 var(--space-1); color: var(--text-muted); }

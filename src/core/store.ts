@@ -217,6 +217,8 @@ export interface AppState {
   femOpen: boolean;
   /** milling panel (2,5D CAM): operations on plan sketches, toolpaths shown in the view */
   camOpen: boolean;
+  /** Makros panel (scripts with the forma interface) */
+  macroOpen: boolean;
   /** 3D-print panel (size, closed mesh, material, overhangs, 3MF) */
   printOpen: boolean;
   print: PrintState;
@@ -322,6 +324,7 @@ export function createInitialState(): AppState {
     femOpen: false,
     printOpen: false,
     camOpen: false,
+    macroOpen: false,
     print: { status: 'idle' },
     fem: { status: 'idle', progress: 0, deform: true },
     panelsHidden: false,
@@ -1619,7 +1622,7 @@ export function openStudy(): boolean {
     const material = res.solids.find((x) => x.id === body)?.material;
     commit({ ...state.doc, study: { body, fixtures: [], loads: [], ...(material ? { material } : {}) } });
   }
-  setState({ femOpen: true, assistantOpen: false, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
+  setState({ femOpen: true, assistantOpen: false, macroOpen: false, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
   return true;
 }
 
@@ -2048,7 +2051,7 @@ export function toggleAnalysis(kind: AnalysisState['kind']) {
 
 /** Opens the milling panel; a selected closed plan sketch gets a first operation (pocket). */
 export function openCam() {
-  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false });
+  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false, macroOpen: false });
   const id = state.selection[0];
   const f = id ? state.doc.features.find((x) => x.id === id) : undefined;
   if (f && isSketch(f) && !f.face && !(state.doc.cam ?? []).some((c) => c.target === f.id)) addCamOp('pocket');

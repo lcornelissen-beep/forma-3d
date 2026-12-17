@@ -47,7 +47,7 @@ export async function runPrintCheck(): Promise<boolean> {
 }
 
 export function openPrint() {
-  store.setState({ printOpen: true, femOpen: false, assistantOpen: false });
+  store.setState({ printOpen: true, femOpen: false, assistantOpen: false, macroOpen: false });
   void runPrintCheck();
 }
 

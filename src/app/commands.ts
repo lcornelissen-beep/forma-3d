@@ -2,6 +2,7 @@ import type { MessageKey } from '../i18n';
 import { questionWords } from '../ui/help';
 import { rememberRecent } from '../io/recent';
 import { listVersions, saveVersion } from '../io/versions';
+import { openMacros } from './macros';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
 import { allRoofFaces, roofFacesText } from '../core/roofFaces';
@@ -699,6 +700,7 @@ export const commands: Command[] = [
     id: 'explode', title: 'cmd.explode', keywords: 'explosionsansicht explode exploded view auseinander baugruppe',
     run: () => store.setState({ explode: store.getState().explode > 0 ? 0 : 0.6 }),
   },
+  { id: 'macros', title: 'cmd.macros', keywords: 'makro makros skript script programmieren api code javascript automatisieren schleife macro automation', run: () => openMacros() },
   { id: 'saveVersion', title: 'cmd.saveVersion', keywords: 'version speichern stand revision freigabe sichern snapshot release revision save checkpoint', run: () => void saveVersionNow() },
   { id: 'saveView', title: 'cmd.saveView', keywords: 'ansicht speichern kamera view save station szene scene bookmark', run: () => { if (viewport) store.addView(viewport.cameraView()); } },
   { id: 'playTour', title: 'cmd.playTour', keywords: 'kamerafahrt abspielen tour flug animation flythrough walkthrough play', run: () => void playTour() },
@@ -746,7 +748,7 @@ export const commands: Command[] = [
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
   { id: 'undoList', title: 'cmd.undoList', keywords: 'verlauf history undo liste rückgängig schritte zurück springen', shortcut: 'Ctrl+Alt+Z', run: () => store.setState({ undoListOpen: !store.getState().undoListOpen }) },
   { id: 'togglePanels', title: 'cmd.togglePanels', keywords: 'panels ausblenden einblenden vollbild fokus hide show fullscreen zen seitenleisten', shortcut: 'Ctrl+.', run: () => store.setState({ panelsHidden: !store.getState().panelsHidden }) },
-  { id: 'assistant', title: 'cmd.assistant', keywords: 'ki ai assistent assistant claude chat frage fragen hilfe ändern automatisch sprache text', shortcut: 'Ctrl+J', run: () => store.setState({ assistantOpen: !store.getState().assistantOpen }) },
+  { id: 'assistant', title: 'cmd.assistant', keywords: 'ki ai assistent assistant claude chat frage fragen hilfe ändern automatisch sprache text', shortcut: 'Ctrl+J', run: () => store.setState({ assistantOpen: !store.getState().assistantOpen, macroOpen: false }) },
   { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
 ];
 
