@@ -13,6 +13,8 @@ import { needsKernel, rebuild } from '../core/rebuild';
 import { subdMeshData } from '../core/subd';
 import { meshesToStl } from '../io/stl';
 import { export3mf, openPrint } from './print';
+import { camResults } from '../core/camDoc';
+import { camGcode } from '../core/cam';
 import { placeMesh, placementMatrix } from '../core/placement';
 import { buildSheet } from '../io/drawing';
 import { dxfBytes, sheetToDxf } from '../io/sheetDxf';
@@ -52,6 +54,20 @@ function download(data: string | ArrayBuffer, name: string, type = 'application/
 
 function fileBase() {
   return (store.getState().doc.name || 'forma').replace(/[^\w\-äöüÄÖÜß ]+/g, '').trim() || 'forma';
+}
+
+/** G-code of all milling operations (.nc). */
+export function exportGcode(): boolean {
+  const doc = store.getState().doc;
+  const ok = camResults(doc).filter((e) => !e.missing && !e.res.error && e.res.paths.length);
+  if (!ok.length) {
+    store.toast(store.t('toast.cam.none'), 'error');
+    return false;
+  }
+  const name = `${fileBase()}.nc`;
+  download(camGcode(ok, doc.name || 'FORMA'), name, 'text/plain');
+  store.toast(store.t('toast.exportedCad', { name }));
+  return true;
 }
 
 export function openFileDialog() {
@@ -694,6 +710,8 @@ export const commands: Command[] = [
   { id: 'exportStep', title: 'cmd.exportStep', keywords: 'export step stp cad solidworks fusion inventor austausch', run: () => void exportCad('step') },
   { id: 'exportStl', title: 'cmd.exportStl', keywords: 'export stl 3d druck print drucker slicer', run: () => void exportCad('stl') },
   { id: 'export3mf', title: 'cmd.export3mf', keywords: 'export 3mf 3d-druck druck print drucker slicer prusa bambu cura farbe', run: () => void export3mf(download, fileBase()) },
+  { id: 'cam', title: 'cmd.cam', keywords: 'fräsen cnc cam fräse tasche kontur g-code gcode nc werkzeugweg bahn router mill milling pocket contour toolpath', run: () => store.openCam() },
+  { id: 'exportGcode', title: 'cmd.exportGcode', keywords: 'g-code gcode nc cnc fräse fräsen export grbl mill', run: () => exportGcode() },
   { id: 'print3d', title: 'cmd.print3d', keywords: '3d-druck drucken drucker druckvorbereitung überhang stützen filament gewicht bett passt print printing printer overhang supports slicer prepare', run: () => openPrint() },
   { id: 'importCad', title: 'cmd.importCad', keywords: 'step stp stl import einlesen laden öffnen solidworks inventor fusion creo catia nx zulieferer bauteil cad modell 3d datei', run: importCadDialog },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
@@ -730,7 +748,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard'] },
   { id: 'assembly', title: 'group.assembly', ids: ['addPart', 'partCopy', 'stdParts', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
-  { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'exportVideo', 'shareLink'] },
+  { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];
 
 /** Every command in its group, the rest under "More". */

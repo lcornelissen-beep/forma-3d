@@ -11,6 +11,7 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { frameGeometry } from './frameMesh';
 import { deformScale, femColor, femView, type FemView } from '../core/femState';
+import { camResults } from '../core/camDoc';
 import type { Study } from '../core/model';
 import { explodeOffsets } from '../core/bom';
 import { isPlaced, placementMatrix } from '../core/placement';
@@ -486,7 +487,7 @@ export class Viewport {
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
     this.grid.position.y = s.onlyActiveStorey ? activeElevation(s) : 0;
-    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.analysis !== this.last.analysis || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem) {
+    if (force || storeyChanged || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.theme !== this.last.theme || s.zebra !== this.last.zebra || s.analysis !== this.last.analysis || s.explode !== this.last.explode || s.femOpen !== this.last.femOpen || s.fem !== this.last.fem || s.camOpen !== this.last.camOpen) {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
@@ -522,7 +523,7 @@ export class Viewport {
     }
     if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
     if (force || s.analysis !== this.last.analysis) this.renderer.domElement.setAttribute('data-analysis', s.analysis?.kind ?? '');
-    if (!force && s.femOpen !== this.last.femOpen) this.resize();
+    if (!force && (s.femOpen !== this.last.femOpen || s.camOpen !== this.last.camOpen || s.printOpen !== this.last.printOpen)) this.resize();
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage' && s.draft?.kind !== 'partMove') this.controls.enabled = true;
@@ -559,7 +560,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode };
+    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
   }
 
   /**
@@ -856,6 +857,36 @@ export class Viewport {
     return mesh;
   }
 
+  /** Toolpaths of the milling operations: each pass at its depth below the sketch, deepest pass strongest. */
+  private camLines(s: AppState): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    for (const e of camResults(s.doc)) {
+      if (e.missing || !e.res.paths.length) continue;
+      const maxZ = Math.max(...e.res.paths.map((p) => p.z));
+      const pts: THREE.Vector3[] = [];
+      const deep: THREE.Vector3[] = [];
+      for (const p of e.res.paths) {
+        const arr = p.z >= maxZ - 1e-9 ? deep : pts;
+        const n = p.pts.length;
+        const segs = p.closed ? n : n - 1;
+        for (let i = 0; i < segs; i++) {
+          const a = p.pts[i], b = p.pts[(i + 1) % n];
+          arr.push(new THREE.Vector3(a.x, e.elevation - p.z, a.y), new THREE.Vector3(b.x, e.elevation - p.z, b.y));
+        }
+      }
+      for (const [list, color, opacity] of [[pts, 0x4f8cff, 0.35], [deep, 0xff7a1a, 1]] as const) {
+        if (!list.length) continue;
+        const g = new THREE.BufferGeometry().setFromPoints(list as THREE.Vector3[]);
+        const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false }));
+        l.renderOrder = 6;
+        l.raycast = () => {};
+        l.userData = { kind: 'camPath', world: true };
+        out.push(l);
+      }
+    }
+    return out;
+  }
+
   /** Supports (green) and loads (orange, with an arrow) of the strength check. */
   private studyMarkers(study: Study, size: number, faint: boolean): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
@@ -1027,6 +1058,8 @@ export class Viewport {
       if (layers.locked.has(solid.profileId)) for (const o of objs) o.traverse((c) => (c.userData = { ...c.userData, locked: true }));
       this.model.add(...objs);
     }
+
+    if (s.camOpen && s.doc.cam?.length) this.model.add(...this.camLines(s));
 
     if (s.femOpen && s.doc.study) {
       const box = new THREE.Box3();
@@ -2316,7 +2349,8 @@ export class Viewport {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // with the strength-check panel open, the picture moves left so the body is not hidden under it
-    const shift = getState().femOpen && w > 900 ? Math.min(180, w * 0.12) : 0;
+    const st = getState();
+    const shift = (st.femOpen || st.camOpen || st.printOpen) && w > 900 ? Math.min(180, w * 0.12) : 0;
     if (shift) this.camera.setViewOffset(w, h, shift, 0, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();

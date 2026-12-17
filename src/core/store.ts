@@ -215,6 +215,8 @@ export interface AppState {
   assistantOpen: boolean;
   /** strength check (FEM) panel and the state of its run */
   femOpen: boolean;
+  /** milling panel (2,5D CAM): operations on plan sketches, toolpaths shown in the view */
+  camOpen: boolean;
   /** 3D-print panel (size, closed mesh, material, overhangs, 3MF) */
   printOpen: boolean;
   print: PrintState;
@@ -319,6 +321,7 @@ export function createInitialState(): AppState {
     assistantOpen: false,
     femOpen: false,
     printOpen: false,
+    camOpen: false,
     print: { status: 'idle' },
     fem: { status: 'idle', progress: 0, deform: true },
     panelsHidden: false,
@@ -2029,4 +2032,54 @@ export function removeView(id: string) {
 export function toggleAnalysis(kind: AnalysisState['kind']) {
   const cur = getState().analysis;
   setState({ zebra: false, analysis: cur?.kind === kind ? null : { kind, pull: cur?.pull ?? 'up', minAngle: cur?.minAngle ?? 1 } });
+}
+
+/** Opens the milling panel; a selected closed plan sketch gets a first operation (pocket). */
+export function openCam() {
+  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false });
+  const id = state.selection[0];
+  const f = id ? state.doc.features.find((x) => x.id === id) : undefined;
+  if (f && isSketch(f) && !f.face && !(state.doc.cam ?? []).some((c) => c.target === f.id)) addCamOp('pocket');
+}
+
+/** New milling operation on the selected closed plan sketch (tool 6 mm, 5 mm deep in 2 mm steps). */
+export function addCamOp(kind: import('./cam').CamKind): boolean {
+  const id = state.selection[0];
+  const f = id ? state.doc.features.find((x) => x.id === id) : undefined;
+  if (!f || !isSketch(f) || f.face) {
+    toast(t('toast.cam.pick'), 'error');
+    return false;
+  }
+  const ops = state.doc.cam ?? [];
+  const n = ops.filter((c) => c.kind === kind).length + 1;
+  const last = ops[ops.length - 1];
+  const op: import('./cam').CamOp = {
+    id: newId('cam'),
+    name: `${t(`cam.kind.${kind}` as MessageKey)} ${n}`,
+    kind,
+    target: f.id,
+    tool: last?.tool ?? 0.006,
+    depth: 0.005,
+    stepdown: last?.stepdown ?? 0.002,
+    stepover: 0.4,
+    feed: last?.feed ?? 800,
+    plunge: last?.plunge ?? 200,
+    rpm: last?.rpm ?? 18000,
+  };
+  commit({ ...state.doc, cam: [...ops, op] });
+  return true;
+}
+
+export function updateCamOp(id: string, patch: Partial<import('./cam').CamOp>) {
+  const ops = state.doc.cam ?? [];
+  if (!ops.some((c) => c.id === id)) return;
+  commit({ ...state.doc, cam: ops.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+}
+
+export function removeCamOp(id: string) {
+  const ops = (state.doc.cam ?? []).filter((c) => c.id !== id);
+  const doc = { ...state.doc };
+  if (ops.length) doc.cam = ops;
+  else delete doc.cam;
+  commit(doc);
 }

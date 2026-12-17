@@ -640,6 +640,8 @@ export interface FormaDocument {
   sheet?: SheetInfo;
   /** strength check (FEM) of one body: supports and loads on picked faces */
   study?: Study;
+  /** milling operations (2,5D CAM) on plan sketches */
+  cam?: import('./cam').CamOp[];
 }
 
 /** A face picked for a study: its triangles (world, 9 numbers each), centre, normal if flat, area. */

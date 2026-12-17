@@ -187,6 +187,12 @@ export function deserialize(text: string): FormaDocument {
     }
     if (Object.keys(out).length) doc.sheet = out;
   }
+  if (Array.isArray(o.cam)) {
+    const ops = (o.cam as unknown as Record<string, unknown>[]).filter(
+      (c) => !!c && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.target === 'string' && (c.kind === 'pocket' || c.kind === 'outside' || c.kind === 'inside') && ['tool', 'depth', 'stepdown', 'stepover', 'feed', 'plunge', 'rpm'].every((k) => isNum(c[k]) && (c[k] as number) > 0),
+    );
+    if (ops.length) doc.cam = ops as unknown as NonNullable<FormaDocument['cam']>;
+  }
   const st = o.study as Study | undefined;
   if (st && typeof st === 'object' && typeof st.body === 'string' && Array.isArray(st.fixtures) && Array.isArray(st.loads)) {
     const v3 = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(isNum);

@@ -10,6 +10,7 @@ import { PdfImportDialog } from './PdfImportDialog';
 import { AssistantPanel } from './AssistantPanel';
 import { SimulationPanel } from './SimulationPanel';
 import { PrintPanel } from './PrintPanel';
+import { CamPanel } from './CamPanel';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
@@ -657,6 +658,7 @@ export function App() {
       <AssistantPanel />
       <SimulationPanel />
       <PrintPanel />
+      <CamPanel />
       <ContextMenu />
       <ToastView />
     </div>
