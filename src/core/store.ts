@@ -235,6 +235,12 @@ export interface AppState {
   undoListOpen: boolean;
   /** the shortcut settings wait for a key press: no shortcut runs */
   keyCapture: boolean;
+  /** sketch mode: the plane every new sketch goes on until the sketch is ended (Esc or Select) */
+  sketchOn: SketchOn | null;
+  /** where the last click in Select hit a body (for "Sketch on this face") */
+  lastFace: { body: string; point: [number, number, number]; normal: [number, number, number] } | null;
+  /** the three main planes are shown in the view (also always while the model is empty) */
+  showPlanes: boolean;
   /** help topic to show when the help opens (from the command palette) */
   helpTopic: string | null;
   /** bumped when a model is loaded: the viewport fits the camera to it */
@@ -340,6 +346,9 @@ export function createInitialState(): AppState {
     panelsHidden: false,
     undoListOpen: false,
     keyCapture: false,
+    sketchOn: null,
+    lastFace: null,
+    showPlanes: false,
     helpTopic: null,
     fitRequest: 0,
     mate: null,
@@ -425,6 +434,17 @@ export type PhotoEnv = 'sky' | 'studio' | 'sunset' | 'overcast' | 'custom';
 
 export type WorkPlane = 'auto' | 'top' | 'front' | 'right';
 
+/** Locked sketch plane: a main plane, or a face of a body (`face` null = level at height `y`). */
+export interface SketchOn {
+  plane?: Exclude<WorkPlane, 'auto'>;
+  face?: SketchFace | null;
+  y?: number;
+  /** body the face belongs to (its name is shown) */
+  body?: string;
+}
+
+const SKETCH_TOOLS: Tool[] = ['line', 'rect', 'circle', 'trim', 'offset'];
+
 /**
  * Main plane a sketch is drawn on, as a sketch face (top without angle = none, drawn in plan at its height).
  * `offset` moves the plane along its normal (m), `angleDeg` turns it about its horizontal axis: a reference
@@ -497,7 +517,12 @@ export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode 
   if (wallMode || roomMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
   else if (tool === 'hole' || splineMode) setWorkspace('model');
   if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
-  setState({ tool, subSel: [], measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode });
+  // leaving the sketch tools ends sketch mode (and gives the plane choice back to "face under the mouse")
+  const endSketch = state.sketchOn && (!SKETCH_TOOLS.includes(tool) || wallMode || roomMode);
+  setState({
+    tool, subSel: [], measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode,
+    ...(endSketch ? { sketchOn: null, ...(state.sketchOn?.plane ? { workPlane: 'auto' as const, planeOffset: 0, planeAngle: 0 } : {}) } : {}),
+  });
 }
 
 export function setNavPreset(navPreset: NavPreset) {

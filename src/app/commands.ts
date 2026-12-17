@@ -6,6 +6,7 @@ import { openMacros } from './macros';
 import { installApp } from './pwa';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
+import { faceAt } from '../core/model';
 import { allRoofFaces, roofFacesText } from '../core/roofFaces';
 import { exportDxf } from '../io/dxf';
 import { exportPlanSvg } from '../io/plan';
@@ -586,7 +587,51 @@ const plane = (p: store.WorkPlane) => () => {
   if (p !== 'auto') viewport?.setView(p);
 };
 
+/**
+ * Sketch mode like "Skizze" in SolidWorks: on a main plane, or on a flat face of a body. The view turns
+ * to look straight at it and the rectangle tool starts; every sketch goes on this plane until Esc.
+ */
+export function startSketch(target: Exclude<store.WorkPlane, 'auto'> | { body: string; point: [number, number, number]; normal: [number, number, number] }): boolean {
+  if (typeof target === 'string') {
+    store.setTool('rect');
+    store.setState({ workPlane: target, planeOffset: 0, planeAngle: 0, sketchOn: { plane: target }, selection: [], subSel: [], hint: 'hint.sketchOn' });
+    viewport?.setView(target);
+    return true;
+  }
+  const [nx, ny, nz] = target.normal;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  const n = { x: nx / len, y: ny / len, z: nz / len };
+  const p = { x: target.point[0], y: target.point[1], z: target.point[2] };
+  const level = Math.abs(n.y) > 0.995;
+  const face = level ? null : faceAt(p, n, target.body);
+  if (!level && !face) return false;
+  store.setTool('rect');
+  store.setState({ workPlane: 'auto', sketchOn: { face, y: level ? p.y : 0, body: target.body }, selection: [], subSel: [], pickFilter: 'body', hint: 'hint.sketchOn' });
+  viewport?.lookAtFace(target.point, [n.x, n.y, n.z]);
+  return true;
+}
+
+/** "Sketch" on what is picked: a flat face (face filter), or where the selected body was clicked. */
+function sketchHere() {
+  const s = store.getState();
+  const f = s.subSel.find((x) => x.kind === 'face');
+  if (f) {
+    if (!f.normal || !f.center) return store.toast(store.t('toast.sketch.curved'), 'error');
+    startSketch({ body: f.body, point: f.center, normal: f.normal });
+    return;
+  }
+  const lf = s.lastFace;
+  if (lf && s.selection.length === 1 && (s.selection[0] === lf.body || store.bodyIdOf(s.doc, s.selection[0]) === lf.body) && startSketch(lf)) return;
+  store.toast(store.t('toast.sketch.pick'));
+  store.setState({ showPlanes: true });
+}
+
 export const commands: Command[] = [
+  { id: 'sketch', title: 'cmd.sketch', keywords: 'skizze erstellen neue skizze sketch new sketch zeichnen auf fläche ebene normal auf skizzieren 2d', run: sketchHere },
+  { id: 'sketch.top', title: 'cmd.sketchTop', keywords: 'skizze ebene oben draufsicht sketch top plane', run: () => startSketch('top') },
+  { id: 'sketch.front', title: 'cmd.sketchFront', keywords: 'skizze ebene vorne vorderansicht sketch front plane', run: () => startSketch('front') },
+  { id: 'sketch.right', title: 'cmd.sketchRight', keywords: 'skizze ebene rechts seitenansicht sketch right plane', run: () => startSketch('right') },
+  { id: 'showPlanes', title: 'cmd.showPlanes', keywords: 'ebenen zeigen hauptebenen oben vorne rechts referenzebenen planes show front top right', run: () => store.setState({ showPlanes: !store.getState().showPlanes }) },
   { id: 'tool.select', title: 'tool.select', keywords: 'select auswahl pointer zeiger', shortcut: 'V', run: () => store.setTool('select') },
   { id: 'allFunctions', title: 'cmd.allFunctions', keywords: 'alle funktionen übersicht was kann ich machen menü liste werkzeuge befehle all functions overview menu list tools what can i do', run: () => store.setState({ paletteOpen: true }) },
   { id: 'pick.body', title: 'cmd.pick.body', keywords: 'auswahlfilter körper ganzer körper bauteil body filter select whole', run: () => store.setPickFilter('body') },
@@ -809,7 +854,7 @@ store.setCommandRunner(runCommand);
 /** Simple ranked search over title + synonyms. */
 /** Groups for browsing every function (palette with nothing typed, "All functions" button). */
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
-  { id: 'sketch', title: 'group.sketch', ids: ['tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.ellipse', 'mirrorSketch', 'convertEntities', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
+  { id: 'sketch', title: 'group.sketch', ids: ['sketch', 'sketch.top', 'sketch.front', 'sketch.right', 'showPlanes', 'tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.ellipse', 'mirrorSketch', 'convertEntities', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
   { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'sheetFlange', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },

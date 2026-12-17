@@ -65,6 +65,7 @@ import {
   subscribe,
   trimSketchAt,
   workPlaneFace,
+  runContextItem,
   t as translateUi,
 } from '../core/store';
 import type { MessageKey } from '../i18n';
@@ -242,6 +243,10 @@ export class Viewport {
   private guide: THREE.Line;
   /** the chosen main sketch plane (Oben/Vorne/Rechts), shown while drawing */
   private planeShow: THREE.Group;
+  /** the three main planes to start a sketch on (shown while the model has no body, or on request) */
+  private refPlanes = new THREE.Group();
+  private refHover: string | null = null;
+  private refLang = '';
   private gripGroup = new THREE.Group();
   private grips: { featureId: string; index: number; p: Vec2; elevation: number; face?: SketchFace }[] = [];
   private hoverGrip = -1;
@@ -357,6 +362,9 @@ export class Viewport {
     );
     this.planeShow.visible = false;
     this.scene.add(this.planeShow);
+    this.refPlanes.visible = false;
+    this.refPlanes.renderOrder = 2;
+    this.scene.add(this.refPlanes);
 
     this.guide = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -423,6 +431,7 @@ export class Viewport {
       camera: () => ({ position: this.camera.position.toArray(), target: this.controls.target.toArray() }),
       /** features of the document (tests) */
       features: () => getState().doc.features,
+      state: () => ({ workPlane: getState().workPlane, sketchOn: getState().sketchOn, tool: getState().tool }),
       /** current selection (tests) */
       selection: () => getState().selection,
       /** assembly parts (tests) */
@@ -534,10 +543,15 @@ export class Viewport {
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage' && s.draft?.kind !== 'partMove') this.controls.enabled = true;
-    this.planeShow.visible = s.workPlane !== 'auto' && this.isDrawingTool(s.tool) && s.tool !== 'stair' && !s.wallMode;
+    const onFace = s.sketchOn && !s.sketchOn.plane ? s.sketchOn : null;
+    this.planeShow.visible = (s.workPlane !== 'auto' || !!onFace) && this.isDrawingTool(s.tool) && s.tool !== 'stair' && !s.wallMode;
     if (this.planeShow.visible) {
-      const face = s.workPlane === 'auto' ? null : workPlaneFace(s.workPlane, s.planeOffset, s.planeAngle);
-      if (face) {
+      const face = onFace ? onFace.face ?? null : s.workPlane === 'auto' ? null : workPlaneFace(s.workPlane, s.planeOffset, s.planeAngle);
+      if (onFace && !face) {
+        this.planeShow.matrixAutoUpdate = true;
+        this.planeShow.position.set(0, (onFace.y ?? 0) + 0.0005, 0);
+        this.planeShow.rotation.set(-Math.PI / 2, 0, 0);
+      } else if (face) {
         const ax = faceAxes(face);
         this.planeShow.matrixAutoUpdate = false;
         this.planeShow.matrix.makeBasis(v3(ax.u), v3(ax.v), v3(ax.n)).setPosition(ax.o.x, ax.o.y, ax.o.z);
@@ -548,6 +562,7 @@ export class Viewport {
         this.planeShow.rotation.set(-Math.PI / 2, 0, 0);
       }
     }
+    this.syncRefPlanes(s);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -1830,6 +1845,11 @@ export class Viewport {
       return d.elevation ?? 0;
     }
     if ((s.tool === 'line' && s.wallMode) || (s.tool === 'rect' && s.roomMode) || s.tool === 'stair') return activeElevation(s); // walls and stairs always start on the storey floor
+    if (s.sketchOn && !s.sketchOn.plane) {
+      // sketch mode on a face of a body: every sketch goes there
+      this.face = s.sketchOn.face ?? null;
+      return s.sketchOn.y ?? 0;
+    }
     if (s.workPlane !== 'auto') {
       // a fixed main plane like in SolidWorks: top = ground of the storey, front/right = vertical through the origin
       this.face = workPlaneFace(s.workPlane, s.planeOffset, s.planeAngle);
@@ -1875,6 +1895,7 @@ export class Viewport {
     notePointer(e.clientX, e.clientY);
     const s = getState();
     if (s.photo) return; // only orbit/zoom while rendering
+    if (s.tool === 'select' && !this.downAt) this.hoverRefPlane();
     if (s.edgePick) {
       const h = this.pickEdge(s);
       this.edgeHover.visible = !!h;
@@ -2295,8 +2316,99 @@ export class Viewport {
     this.setMouse(e);
     if (s.pickFilter !== 'body') return pickSub(this.pickSubAt(s), e.shiftKey);
     const hit = this.pick();
+    if (!hit && this.refPlanes.visible) {
+      const p = this.pickRefPlane();
+      if (p) return runContextItem(`sketch.${p}`);
+    }
+    // remember where the body was clicked: "Sketch" then goes on that face
+    setState({ lastFace: hit?.kind === 'solid' ? { body: hit.id, point: hit.point.toArray() as [number, number, number], normal: hit.normal.clone().normalize().toArray() as [number, number, number] } : null });
     select(hit ? hit.id : null, e.shiftKey);
   };
+
+  /** The main plane under the mouse, if the planes are shown. */
+  private pickRefPlane(): string | null {
+    if (!this.refPlanes.visible) return null;
+    const meshes: THREE.Object3D[] = [];
+    this.refPlanes.traverse((o) => o instanceof THREE.Mesh && meshes.push(o));
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    return (hits[0]?.object.userData as { refPlane?: string } | undefined)?.refPlane ?? null;
+  }
+
+  /** Shows, sizes and highlights the three main planes (Top, Front, Right) around the origin. */
+  private syncRefPlanes(s: AppState) {
+    const hasBody = s.doc.features.some((f) => !isSketch(f));
+    const show = s.workspace === 'model' && s.tool === 'select' && !s.photo && !s.draft && !s.mate && (s.showPlanes || !hasBody);
+    this.refPlanes.visible = show;
+    this.renderer.domElement.toggleAttribute('data-ref-planes', show);
+    if (!show) {
+      this.refHover = null;
+      return;
+    }
+    const box = hasBody ? this.modelBounds() : null;
+    const size = Math.max(sceneScale(s) * 4.5, box && !box.isEmpty() ? box.getSize(new THREE.Vector3()).length() * 0.6 : 0);
+    if (this.refPlanes.userData.size !== size || this.refLang !== s.lang) {
+      this.refPlanes.clear();
+      this.refLang = s.lang;
+      this.refPlanes.userData.size = size;
+      const make = (id: 'top' | 'front' | 'right', label: string) => {
+        const g = new THREE.Group();
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color: 0x4f8cff, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false }));
+        mesh.userData = { refPlane: id };
+        const h = size / 2;
+        const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => new THREE.Vector3(x, y, 0))), new THREE.LineBasicMaterial({ color: 0x4f8cff, transparent: true, opacity: 0.55 }));
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 64;
+        const x = c.getContext('2d');
+        if (x) {
+          x.font = '600 34px system-ui, sans-serif';
+          x.fillStyle = '#4f8cff';
+          x.textBaseline = 'middle';
+          x.fillText(label, 6, 32);
+        }
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, sizeAttenuation: false }));
+        sprite.scale.set(0.12, 0.03, 1);
+        sprite.center.set(0, 0);
+        // labels apart from each other: front a bit to the right, right plane at its front corner
+        sprite.position.set(id === 'front' ? h * 0.3 : -h, h, 0);
+        sprite.raycast = () => {};
+        edge.raycast = () => {};
+        g.add(mesh, edge, sprite);
+        // top: level through the origin; front and right stand on the ground
+        if (id === 'top') g.rotation.x = -Math.PI / 2;
+        else {
+          g.position.y = h;
+          if (id === 'right') g.rotation.y = Math.PI / 2;
+        }
+        this.refPlanes.add(g);
+      };
+      make('top', translateUi('plane.top'));
+      make('front', translateUi('plane.front'));
+      make('right', translateUi('plane.right'));
+    }
+  }
+
+  /** Hover highlight of a main plane (Select tool). */
+  private hoverRefPlane() {
+    if (!this.refPlanes.visible) return;
+    const p = this.pick() ? null : this.pickRefPlane();
+    if (p === this.refHover) return;
+    this.refHover = p;
+    this.refPlanes.traverse((o) => {
+      if (o instanceof THREE.Mesh) (o.material as THREE.MeshBasicMaterial).opacity = o.userData.refPlane === p ? 0.2 : 0.06;
+    });
+    this.renderer.domElement.style.cursor = p ? 'pointer' : '';
+    this.renderer.domElement.setAttribute('data-ref-hover', p ?? '');
+  }
+
+  /** Looks straight at a face (like "Normal auf"), keeping the distance. */
+  lookAtFace(point: [number, number, number], normal: [number, number, number]) {
+    const target = new THREE.Vector3(...point);
+    const n = new THREE.Vector3(...normal).normalize();
+    // straight down or up: keep a hair of tilt so "up" stays defined
+    if (Math.abs(n.y) > 0.999) n.set(0, Math.sign(n.y), 0.0001).normalize();
+    this.animateTo(target.clone().addScaledVector(n, this.camDistance()), target);
+  }
 
   // ---------- camera ----------
 

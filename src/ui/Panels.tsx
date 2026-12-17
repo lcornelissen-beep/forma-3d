@@ -53,7 +53,21 @@ export function PlaneBar() {
   const splineMode = useStore((s) => s.splineMode);
   const plane = useStore((s) => s.workPlane);
   const workspace = useStore((s) => s.workspace);
+  const sketchOn = useStore((s) => s.sketchOn);
+  const doc = useStore((s) => s.doc);
   if (workspace !== 'model' || wallMode || !(tool === 'line' || tool === 'rect' || tool === 'circle')) return null;
+  if (sketchOn) {
+    const where = sketchOn.plane ? t(`plane.${sketchOn.plane}`) : t('sketch.onFace', { name: findFeature(doc, sketchOn.body ?? '')?.name ?? '?' });
+    return (
+      <div className="plane-bar floating sketch-on" role="group" aria-label={t('sketch.on')} data-testid="plane-bar">
+        <span>{t('sketch.on')}</span>
+        <strong data-testid="sketch-on">{where}</strong>
+        {!(tool === 'line' && splineMode) && <ShapeOptions />}
+        <i className="plane-sep" aria-hidden="true" />
+        <button className="chip on" onClick={() => setTool('select')} data-testid="sketch-end" data-tip-key="Esc" title={t('sketch.end')}>✓ {t('sketch.end')}</button>
+      </div>
+    );
+  }
   return (
     <div className="plane-bar floating" role="group" aria-label={t('plane.label')} data-testid="plane-bar">
       <span>{t('plane.label')}</span>
@@ -1134,7 +1148,7 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
       <div className="chips">
         {el.kind === 'face' && (
           <>
-            <button className="chip" data-testid="sub-draw" onClick={() => runCommand('tool.rect')}>{t('sub.drawOn')}</button>
+            <button className="chip" data-testid="sub-draw" disabled={!el.normal} onClick={() => runCommand('sketch')}>{t('cmd.sketch')}</button>
             <button className="chip" data-testid="sub-pushpull" onClick={() => runCommand('tool.pushpull')}>{t('sub.pushpull')}</button>
             {el.normal && <button className="chip" data-testid="sub-moveface" onClick={() => moveFacePicked()}><Icon.pushpull /> {t('sub.moveFace')}</button>}
             {el.normal && <button className="chip" data-testid="sub-split" onClick={() => addSplit()}><Icon.split /> {t('sub.split')}</button>}
@@ -2919,7 +2933,7 @@ export function selectionActions(doc: import('../core/model').FormaDocument, sel
   if (feats.length > 1) return ['delete'];
   const f = feats[0];
   if (isSketch(f)) return f.type === 'polyline' && !f.closed ? (f.face && !f.face.tilt ? ['rib', 'tool.offset', 'delete'] : ['tool.offset', 'sweep', 'delete']) : ['tool.pushpull', 'revolve', 'tool.offset', 'delete'];
-  if (body(f)) return ['fillet', 'tool.hole', 'shell', 'mirror', 'circularPattern', 'delete'];
+  if (body(f)) return ['sketch', 'fillet', 'tool.hole', 'shell', 'mirror', 'circularPattern', 'delete'];
   if (f.type === 'wall') return f.closed ? ['tool.door', 'tool.window', 'floorSlab', 'roof', 'delete'] : ['tool.door', 'tool.window', 'delete'];
   return [];
 }
@@ -2927,7 +2941,7 @@ export function selectionActions(doc: import('../core/model').FormaDocument, sel
 const ACTION_ICONS: Record<string, () => React.JSX.Element> = {
   union: Icon.boolean, subtract: Icon.boolean, intersect: Icon.boolean, delete: Icon.trash,
   'tool.offset': Icon.offset, sweep: Icon.sweep, 'tool.pushpull': Icon.pushpull, revolve: Icon.revolve,
-  fillet: Icon.fillet, 'tool.hole': Icon.hole, shell: Icon.shell, mirror: Icon.mirror, circularPattern: Icon.circular,
+  sketch: Icon.rect, fillet: Icon.fillet, 'tool.hole': Icon.hole, shell: Icon.shell, mirror: Icon.mirror, circularPattern: Icon.circular,
   'tool.door': Icon.door, 'tool.window': Icon.window, floorSlab: Icon.slab, roof: Icon.roof,
 };
 
@@ -2953,7 +2967,7 @@ export function ActionBar() {
       {items.map((c) => {
         const I = ACTION_ICONS[c.id] ?? Icon.select;
         return (
-          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''}`} onClick={() => runCommand(c.id)} title={t(c.title)} data-tip-key={c.shortcut} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
+          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''}`} onClick={() => runCommand(c.id)} title={t(c.title)} data-tip-key={c.shortcut} data-tip-desc={c.id === 'sketch' ? t('tip.sketch') : undefined} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
             <I />
           </button>
         );
