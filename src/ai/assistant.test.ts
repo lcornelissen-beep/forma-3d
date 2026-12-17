@@ -214,7 +214,7 @@ describe('assistant turn', () => {
     expect(system).toHaveLength(2);
     expect(system[0].cache_control).toBeUndefined();
     expect(system[1].cache_control).toEqual({ type: 'ephemeral' });
-    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode', 'EN ISO 12100', 'EN ISO 13857', '2023/1230', 'Slitter rewinder', 'L10'])
+    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode', 'EN ISO 12100', 'EN ISO 13857', '2023/1230', 'Slitter rewinder', 'L10', 'Reading any technical drawing', 'ISO 7519', 'ISO 2553', 'ISO 21920', 'Holzliste', 'Lauflinie', 'Dachaufsicht'])
       expect(system.map((b) => b.text).join('\n')).toContain(term);
   });
 

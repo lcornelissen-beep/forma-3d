@@ -1,4 +1,4 @@
-import type { MessageKey } from '../i18n';
+import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
 import { rememberRecent } from '../io/recent';
@@ -845,6 +845,17 @@ export const commands: Command[] = [
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
   { id: 'undoList', title: 'cmd.undoList', keywords: 'verlauf history undo liste rückgängig schritte zurück springen', shortcut: 'Ctrl+Alt+Z', run: () => store.setState({ undoListOpen: !store.getState().undoListOpen }) },
   { id: 'togglePanels', title: 'cmd.togglePanels', keywords: 'panels ausblenden einblenden vollbild fokus hide show fullscreen zen seitenleisten', shortcut: 'Ctrl+.', run: () => store.setState({ panelsHidden: !store.getState().panelsHidden }) },
+  {
+    id: 'readDrawing',
+    title: 'cmd.readDrawing',
+    keywords: 'zeichnung lesen technische zeichnung plan pdf foto scan nachbauen ki ai read drawing blueprint build from drawing werkstattzeichnung bauplan abbundplan',
+    run: () => {
+      const lang = store.getState().lang;
+      const q = translate(lang, 'ai.drawing.ask');
+      store.setState({ assistantOpen: true });
+      void import('../ai/drawingAttach').then((m) => m.askAboutDrawing(q, (name) => `${q} (${translate(lang, 'ai.drawing.file')}: ${name})`));
+    },
+  },
   { id: 'assistant', title: 'cmd.assistant', keywords: 'ki ai assistent assistant claude chat frage fragen hilfe ändern automatisch sprache text', shortcut: 'Ctrl+J', run: () => store.setState({ assistantOpen: !store.getState().assistantOpen, macroOpen: false }) },
   { id: 'help', title: 'cmd.help', keywords: 'help hilfe shortcuts tastenkürzel', shortcut: '?', run: () => store.setState({ helpOpen: true }) },
 ];

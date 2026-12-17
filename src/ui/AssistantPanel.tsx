@@ -3,6 +3,7 @@ import { getState, setState, useStore } from '../core/store';
 import { KEY_STORAGE } from '../ai/assistant';
 import { answerChoice, ask, newChat as clearChat, readKey, SPEAK_STORAGE, speakOn as readSpeak, stopAsking, stopSpeaking, useSession } from '../ai/session';
 import { capNow, useClaudeHost } from '../app/claudeHost';
+import { askAboutDrawing } from '../ai/drawingAttach';
 import type { MessageKey } from '../i18n';
 import { Icon } from './icons';
 import { useT } from './useT';
@@ -82,6 +83,7 @@ export function AssistantPanel() {
   }, [busy]);
   const seconds = busy && since ? Math.max(0, Math.round((now - since) / 1000)) : 0;
   const [text, setText] = useState('');
+  const [reading, setReading] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakOn, setSpeakOn] = useState(readSpeak);
   const recRef = useRef<Recognition | null>(null);
@@ -208,6 +210,17 @@ export function AssistantPanel() {
     if (!q || busy || (!key && !account)) return;
     setText('');
     await ask(q);
+  };
+
+  const attachDrawing = async () => {
+    if (busy || reading || (!key && !account)) return;
+    setReading(true);
+    try {
+      const q = text.trim();
+      if (await askAboutDrawing(q || t('ai.drawing.ask'), (name) => `${q || t('ai.drawing.ask')} (${t('ai.drawing.file')}: ${name})`)) setText('');
+    } finally {
+      setReading(false);
+    }
   };
 
   const showKeyForm = (!key && !account) || editingKey;
@@ -347,6 +360,7 @@ export function AssistantPanel() {
               }}
               data-testid="ai-input"
             />
+            <button type="button" className="btn icon-only" onClick={() => void attachDrawing()} disabled={busy || reading} title={t('ai.drawing.attach')} aria-label={t('ai.drawing.attach')} data-testid="ai-drawing"><Icon.drawing /></button>
             {(dictation || Rec) && (
               <button type="button" className={`btn icon-only${listening ? ' listening' : ''}`} onClick={listen} disabled={busy} aria-pressed={listening} title={t(listening ? 'ai.micStop' : 'ai.mic')} aria-label={t(listening ? 'ai.micStop' : 'ai.mic')} data-testid="ai-mic"><Icon.mic /></button>
             )}
