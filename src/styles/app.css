@@ -650,7 +650,21 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .machine-notes p { margin: 0 0 var(--space-2); }
 
 /* web tension and material flow panels */
-.web-panel, .flow-panel { width: min(400px, 94vw); }
+.web-panel, .flow-panel, .check-panel { width: min(400px, 94vw); }
+.check-summary { margin: 0; font-size: var(--text-s); font-weight: 600; padding: var(--space-1) var(--space-2); border-radius: var(--radius-s); background: var(--surface-hover); }
+.check-summary.bad { color: var(--danger); }
+.check-summary.meh { color: var(--warning); }
+.check-summary.good { color: var(--success); }
+.check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.check-row { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-1) var(--space-2); align-items: start; padding: var(--space-2); border-radius: var(--radius-s); border-left: 3px solid var(--text-muted); background: var(--surface-hover); font-size: var(--text-s); }
+.check-row.error { border-left-color: var(--danger); }
+.check-row.warn { border-left-color: var(--warning); }
+.check-row.focus { background: var(--surface-active); }
+.check-level { font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; padding-top: 1px; }
+.check-row.error .check-level { color: var(--danger); }
+.check-row.warn .check-level { color: var(--warning); }
+.check-text { line-height: 1.4; }
+.check-row .chip { align-self: center; }
 .web-params { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
 .web-params .field input, .web-params .field select { width: 100%; }
 .web-spans { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }

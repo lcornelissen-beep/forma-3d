@@ -1,5 +1,7 @@
 import { applyPmiFits, pmiSheetNotes } from '../core/pmi';
 import { applyThreadNotes } from '../core/threads';
+import { collisionFinding, designCheck, matGroup, MIN_WALL, minWall, wallFinding, type Finding } from '../core/designCheck';
+import { tbItem } from '../core/toolbox/catalog';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
@@ -349,6 +351,85 @@ export async function checkCollisions() {
   const found = await kernel.interference(specs);
   store.setState({ collisions: found.map((c) => ({ a: c.a, b: c.b, volume: c.volume })), selection: [...new Set(found.flatMap((c) => [c.a, c.b]).map((id) => id.replace(/~\d+$/, '')))] });
   store.toast(found.length ? store.t('collisions.found', { n: found.length }) : store.t('collisions.none'), found.length ? 'error' : undefined);
+}
+
+/** Design check before release: rules on the history right away, then wall thickness and collisions from the kernel. */
+let checkRun = 0;
+export async function runDesignCheck() {
+  const run = ++checkRun;
+  const st = store.getState();
+  const doc = st.doc;
+  const res = rebuild(doc);
+  const sync = designCheck(doc, res.solids, res.errors, st.kernelErrors);
+  store.openCheck();
+  store.setState({ check: { ...store.getState().check, open: true, running: true, findings: sync, focus: null } });
+  const extra: Finding[] = [];
+  const name = (id: string) => doc.features.find((f) => f.id === id)?.name ?? id;
+  const stdPart = (id: string) => (doc.parts ?? []).find((p) => p.std && p.bodies.includes(id));
+  try {
+    // wall thickness: own bodies (not standard parts), threads drawn cosmetic so crests do not count as walls
+    const bodies = res.solids.filter((s) => !s.copyOf && !stdPart(s.id) && MIN_WALL[matGroup(s.material)] !== undefined && !(s.subd && !needsKernel(s))).slice(0, 30);
+    for (const s of bodies) {
+      const spec = bodySpec(doc, s);
+      if (!spec) continue;
+      const plain = { ...spec, extThreads: undefined, holes: spec.holes?.map((h) => ({ ...h, threadGeo: undefined })) };
+      const r = await kernel.meshNow(plain);
+      if (run !== checkRun) return;
+      if (!r.mesh) continue;
+      const f = wallFinding(s.id, name(s.id), s.material, minWall(r.mesh.positions, r.mesh.indices));
+      if (f) extra.push(f);
+    }
+    // collisions between parts; screws in tapped holes overlap on purpose (thread engagement)
+    const parts = liveParts(doc, res.solids);
+    if (parts.length >= 2 && res.solids.length <= 80) {
+      const specs = res.solids.filter((s) => !(s.subd && !needsKernel(s))).map((s) => bodySpec(doc, s)).filter((s): s is NonNullable<typeof s> => s !== null);
+      const found = await kernel.interference(specs);
+      if (run !== checkRun) return;
+      const fastener = (id: string) => {
+        const p = stdPart(id);
+        const cat = p?.std ? tbItem(p.std.item)?.cat : undefined;
+        return cat === 'screws' || cat === 'pins';
+      };
+      for (const c of found) {
+        const a = c.a.replace(/~\d+$/, '');
+        const b = c.b.replace(/~\d+$/, '');
+        if (fastener(a) || fastener(b)) continue;
+        extra.push(collisionFinding(a, b, name(a), name(b), c.volume));
+      }
+    }
+  } catch {
+    // the rules above still stand without the kernel
+  }
+  if (run !== checkRun) return;
+  const rank = { error: 0, warn: 1, info: 2 } as const;
+  const findings = [...sync, ...extra].sort((a, b) => rank[a.level] - rank[b.level]);
+  store.setState({ check: { ...store.getState().check, running: false, findings } });
+  const n = (l: Finding['level']) => findings.filter((f) => f.level === l).length;
+  store.toast(store.t('check.done', { e: n('error'), w: n('warn'), i: n('info') }), n('error') ? 'error' : undefined);
+}
+
+/** Selects what a finding is about and turns the view to it. */
+export function showFinding(f: Finding) {
+  const st = store.getState();
+  const ids = new Set(st.doc.features.map((x) => x.id));
+  store.setState({ selection: (f.select ?? []).filter((id) => ids.has(id)), subSel: [], check: { ...st.check, focus: f.id } });
+  viewport?.focusOn(f.at ?? null, f.select ?? []);
+}
+
+/** Release: a named version once the check has no errors. */
+export async function releaseVersion() {
+  const st = store.getState();
+  if (st.check.findings?.some((f) => f.level === 'error')) return;
+  const doc = st.doc;
+  const model = doc.name || 'forma';
+  const date = new Date().toLocaleDateString(st.lang === 'de' ? 'de-DE' : 'en-GB');
+  const name = store.t('check.releaseName', { date });
+  try {
+    await saveVersion({ id: newId('ver'), model, name, at: Date.now(), data: serialize(doc), steps: doc.features.length });
+    store.toast(store.t('check.released', { name }));
+  } catch {
+    store.toast(store.t('versions.failed'), 'error');
+  }
 }
 
 async function showBom() {
@@ -793,6 +874,7 @@ export const commands: Command[] = [
     else store.toast(store.t('parts.copy.none'), 'error');
   } },
   { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library normteil-bibliothek werkzeugbank bibliothek katalog lager kugellager wälzlager zahnrad kettenrad riemenscheibe passfeder sicherungsring stift bolzen o-ring dichtung flansch rohr profil hutschiene klemme motor zylinder bearing gear sprocket pulley key circlip pin seal flange pipe rail', run: () => store.setState({ stdParts: true }) },
+  { id: 'designCheck', title: 'cmd.designCheck', keywords: 'konstruktion prüfen konstruktionsprüfung prüfung freigabe design checker dfm fertigungsgerecht wandstärke randabstand kernloch einschraubtiefe gewinde bohrung kollision fehler check design review release manufacturability wall thickness edge distance tap drill thread engagement', run: () => void runDesignCheck() },
   { id: 'collisions', title: 'cmd.collisions', keywords: 'kollision kollisionen prüfen überschneidung durchdringung interferenz überlappen collision interference clash check baugruppe', run: () => void checkCollisions() },
   { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },
   {
@@ -883,7 +965,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'designCheck', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];

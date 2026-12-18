@@ -15,6 +15,7 @@ import { MacroPanel } from './MacroPanel';
 import { MotionPanel } from './MotionPanel';
 import { WebPanel } from './WebPanel';
 import { FlowPanel } from './FlowPanel';
+import { CheckPanel } from './CheckPanel';
 import { MachineDialog } from './MachineDialog';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
@@ -666,6 +667,7 @@ function useShortcuts() {
         // open windows close with Esc, like everywhere else
         if (s.bom) return setState({ bom: null });
         if (s.stdParts) return setState({ stdParts: false });
+        if (s.check.focus) return setState({ check: { ...s.check, focus: null } });
         if (s.mate) return setState({ mate: null, hint: null });
         if (inField) return;
         if (s.photo) return setPhoto(false);
@@ -760,6 +762,7 @@ export function App() {
       <MotionPanel />
       <WebPanel />
       <FlowPanel />
+      <CheckPanel />
       <MachineDialog />
       <ContextMenu />
       <ToastView />

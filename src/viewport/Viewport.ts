@@ -247,6 +247,7 @@ export class Viewport {
   private model = new THREE.Group();
   private grid = new THREE.Group();
   private snapMarker: THREE.Mesh;
+  private checkMarker: THREE.Mesh;
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -371,6 +372,14 @@ export class Viewport {
     this.snapMarker.renderOrder = 10;
     this.snapMarker.visible = false;
     this.scene.add(this.snapMarker);
+    // design check: where the shown finding is (a ring that always faces the camera)
+    this.checkMarker = new THREE.Mesh(
+      new THREE.RingGeometry(0.6, 1, 40),
+      new THREE.MeshBasicMaterial({ color: 0xe5484d, depthTest: false, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }),
+    );
+    this.checkMarker.renderOrder = 11;
+    this.checkMarker.visible = false;
+    this.scene.add(this.checkMarker);
 
     const planeSize = 6;
     this.planeShow = new THREE.Group();
@@ -613,6 +622,7 @@ export class Viewport {
     if (force || s.doc !== this.last.doc || s.quick !== this.last.quick || s.photo !== this.last.photo) this.syncHoleDecor(s);
     if (force || s.doc !== this.last.doc || s.labels !== this.last.labels || s.photo !== this.last.photo) this.syncLabels(s);
     if (force || s.doc !== this.last.doc || s.photo !== this.last.photo || s.lang !== this.last.lang || s.workspace !== this.last.workspace || s.explode !== this.last.explode) this.syncPmi(s);
+    if (force || s.check !== this.last.check || s.photo !== this.last.photo) this.syncCheckMarker(s);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -2744,6 +2754,26 @@ export class Viewport {
   }
 
   /** Tolerance notes on faces (hidden in the photo view and while parts are pulled apart). */
+  private syncCheckMarker(s: AppState) {
+    const f = s.check.open && s.check.focus ? s.check.findings?.find((x) => x.id === s.check.focus) : undefined;
+    this.checkMarker.visible = !!f?.at && !s.photo;
+    if (f?.at) this.checkMarker.position.set(...f.at);
+    this.renderer.domElement.toggleAttribute('data-check-marker', this.checkMarker.visible);
+  }
+
+  /** Turns the view to a point (or the bounds of some bodies), keeping the direction of view. */
+  focusOn(at: [number, number, number] | null, ids: string[]) {
+    const box = new THREE.Box3();
+    this.model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.kind === 'solid' && ids.includes(String(o.userData.id).split('~')[0])) box.expandByObject(o);
+    });
+    if (box.isEmpty() && !at) return;
+    const center = at ? new THREE.Vector3(...at) : box.getCenter(new THREE.Vector3());
+    const size = box.isEmpty() ? 0.05 : box.getSize(new THREE.Vector3()).length();
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.animateTo(center.clone().addScaledVector(dir, Math.max(size * 1.2, 0.04)), center);
+  }
+
   private syncPmi(s: AppState) {
     const show = !s.photo && s.workspace === 'model' && !(s.explode > 0);
     const lang = s.lang === 'en' ? 'en' : 'de';
@@ -3237,6 +3267,10 @@ export class Viewport {
       // meshes from the CAD kernel arrive later, and the exploded view moves parts
       if (this.frameNo % 20 === 0) this.measureLabels();
       this.partLabels.position((v) => this.toScreen(v), this.container.clientWidth, this.container.clientHeight);
+    }
+    if (this.checkMarker.visible) {
+      this.checkMarker.quaternion.copy(this.camera.quaternion);
+      this.checkMarker.scale.setScalar(this.camera.position.distanceTo(this.checkMarker.position) * 0.03);
     }
     if (this.pmiLabels.count) this.pmiLabels.position((v) => this.toScreen(v), this.container.clientWidth, this.container.clientHeight, this.camera.position.length() * 0.02 + 0.01);
     this.drawGizmo();

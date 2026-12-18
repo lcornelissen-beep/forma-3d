@@ -75,5 +75,5 @@ export async function runMacroNow(m: Macro): Promise<MacroResult> {
 }
 
 export function openMacros() {
-  store.setState({ macroOpen: true, camOpen: false, printOpen: false, femOpen: false, assistantOpen: false });
+  store.setState({ check: { ...store.getState().check, open: false }, macroOpen: true, camOpen: false, printOpen: false, femOpen: false, assistantOpen: false });
 }
