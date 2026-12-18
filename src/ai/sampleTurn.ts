@@ -76,6 +76,20 @@ export function splitAttachments(att: BetaContentBlockParam[], maxImages: number
   return { text: parts.join('\n'), images };
 }
 
+/** Cuts a text to at most `max` UTF-8 bytes (whole characters). */
+export function clampBytes(t: string, max: number): string {
+  const enc = new TextEncoder();
+  if (enc.encode(t).length <= max) return t;
+  let out = '';
+  let n = 0;
+  for (const ch of t) {
+    n += enc.encode(ch).length;
+    if (n > max - 3) break;
+    out += ch;
+  }
+  return `${out}…`;
+}
+
 /** Maps a sample() rejection to the kinds the chat explains. */
 export function sampleErrorKind(e: unknown): ErrorKind | 'cancelled' {
   const code = (e as { code?: string } | null)?.code;
@@ -98,6 +112,9 @@ export function sampleErrorKind(e: unknown): ErrorKind | 'cancelled' {
       return 'tools';
     case 'prompt_too_large':
       return 'large';
+    case 'image_rejected':
+    case 'images_unavailable':
+      return 'image';
     case 'upstream_error':
       return 'network';
     default:
@@ -130,9 +147,10 @@ export async function runSampleTurn(
     host.live?.('');
     if (part) host.emit({ role: 'assistant', text: part });
   };
-  const tools: SampleTool[] = TOOLS.map((t) => ({
+  // the platform takes at most `maxCount` tools, descriptions up to 1 KB and schemas up to 4 KB each
+  const tools: SampleTool[] = TOOLS.slice(0, limits?.tools?.maxCount ?? TOOLS.length).map((t) => ({
     name: t.name,
-    description: t.description ?? t.name,
+    description: clampBytes(t.description ?? t.name, 1000),
     inputSchema: t.input_schema as SampleTool['inputSchema'],
     execute: async (input) => {
       flush(streamed);

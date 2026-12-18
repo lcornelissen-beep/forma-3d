@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { emptyDocument, type FormaDocument } from '../core/model';
-import type { AssistantHost, ChatEntry } from './assistant';
-import { instructions, runSampleTurn, sampleErrorKind, splitAttachments, type SampleFn, type SampleMessage, type SampleOptions } from './sampleTurn';
+import { errorDetail, TOOLS, type AssistantHost, type ChatEntry } from './assistant';
+import { clampBytes, instructions, runSampleTurn, sampleErrorKind, splitAttachments, type SampleFn, type SampleMessage, type SampleOptions } from './sampleTurn';
 import { forClaude } from '../app/files';
 
 function setup() {
@@ -112,6 +112,29 @@ describe('assistant on the Claude account (sample)', () => {
     expect(sampleErrorKind({ code: 'session_expired' })).toBe('session');
     expect(sampleErrorKind({ code: 'something_new' })).toBe('other');
     expect(sampleErrorKind(new Error('x'))).toBe('other');
+  });
+
+  it('keeps every tool within what claude.ai accepts (description 1 KB, schema 4 KB)', async () => {
+    // a single tool over the limit makes claude.ai reject every question
+    const enc = new TextEncoder();
+    for (const t of TOOLS) {
+      expect(enc.encode(t.description ?? '').length, t.name).toBeLessThanOrEqual(1024);
+      expect(enc.encode(JSON.stringify(t.input_schema)).length, t.name).toBeLessThanOrEqual(4096);
+      expect(t.name).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
+    }
+    const { host } = setup();
+    const { fn, seen } = fakeSample([], 'Hallo.', 'Fertig.');
+    fn.limits = async () => ({ maxPromptBytes: 262144, tools: { maxCount: 4 } });
+    await runSampleTurn(fn, [], 'Hallo', host);
+    expect(seen.opts!.tools).toHaveLength(4);
+    expect(clampBytes('ä'.repeat(600), 1000).length).toBeLessThan(600);
+    expect(enc.encode(clampBytes('ä'.repeat(600), 1000)).length).toBeLessThanOrEqual(1000);
+  });
+
+  it('shows the technical reason of a failure', () => {
+    expect(errorDetail({ code: 'invalid_request', message: 'tools[7].description is over 1 KB' })).toBe('invalid_request: tools[7].description is over 1 KB');
+    expect(errorDetail(new TypeError('x is not a function'))).toBe('TypeError: x is not a function');
+    expect(sampleErrorKind({ code: 'image_rejected' })).toBe('image');
   });
 
   it('fits in one request with room for a model and a plan', () => {

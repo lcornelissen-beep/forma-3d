@@ -5,6 +5,7 @@
  */
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { ask, reportError } from './session';
+import { errorDetail } from './assistant';
 
 const MAX_PX = 1800;
 const text = (t: string): BetaContentBlockParam => ({ type: 'text', text: t });
@@ -140,9 +141,9 @@ export async function askAboutDrawing(question: string, shown: (fileName: string
   let attachments: BetaContentBlockParam[];
   try {
     attachments = await drawingAttachments(file);
-  } catch {
+  } catch (e) {
     // e.g. a HEIC photo the browser cannot open, or a damaged PDF: say so in the chat instead of failing silently
-    reportError('drawing');
+    reportError('drawing', `${file.name} (${file.type || 'unknown type'}, ${Math.round(file.size / 1024)} KB): ${errorDetail(e)}`);
     return false;
   }
   return ask(question, { attachments, shown: shown(file.name), effort: 'high' });

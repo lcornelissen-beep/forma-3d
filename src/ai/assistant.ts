@@ -142,10 +142,17 @@ export const TOOLS: BetaTool[] = [
   {
     name: 'add_components',
     description:
-      'Add standard machine components as named, fixed parts (with joints where they move): box (plates, frames, housings: at = min corner [x, height, z], size [x, height, z]), cylinder (axis x|y|z, at = start of the axis, radius, length; rpm makes it turn), roller (across z between side frames: at = [x, height, z centre], radius, length = face width, inner = clear width between frames, frame = frame thickness; bearings and a driver lug are added; rpm), gear_motor (at = shaft end on the drive side, kw), pneumatic_cylinder (at = base, axis, bore, stroke: the rod is a slider), belt_conveyor (at = [x start, 0, z centre], length, width, height, speed m/min), fence (points [[x, z], …], height, ISO 14120 mesh panels with posts), estop (at, facing 1|-1), euro_pallet (at = corner), floor_marking (points = two corners), flow_arrow (points = from, to; material flowBlue in, flowOrange internal, flowGreen out). World coordinates in m: x along the machine, height up, z = plan y towards the viewer (operator side +z). steps = names of sequence step keys (see set_sequence) in which the part moves.',
+      'Add standard machine components as named, fixed parts (with joints where they move). Types and their fields are listed in the schema of components. World coordinates in m: x along the machine, height up, z = plan y towards the viewer (operator side +z). steps = names of sequence step keys (see set_sequence) in which the part moves.',
     input_schema: {
       type: 'object',
-      properties: { components: { type: 'array', items: { type: 'object' } } },
+      properties: {
+        components: {
+          type: 'array',
+          items: { type: 'object' },
+          description:
+            'box (plates, frames, housings: at = min corner [x, height, z], size [x, height, z]), cylinder (axis x|y|z, at = start of the axis, radius, length; rpm makes it turn), roller (across z between side frames: at = [x, height, z centre], radius, length = face width, inner = clear width between frames, frame = frame thickness; bearings and a driver lug are added; rpm), gear_motor (at = shaft end on the drive side, kw), pneumatic_cylinder (at = base, axis, bore, stroke: the rod is a slider), belt_conveyor (at = [x start, 0, z centre], length, width, height, speed m/min), fence (points [[x, z], …], height, ISO 14120 mesh panels with posts), estop (at, facing 1|-1), euro_pallet (at = corner), floor_marking (points = two corners), flow_arrow (points = from, to; material flowBlue in, flowOrange internal, flowGreen out).',
+        },
+      },
       required: ['components'],
     },
   },
@@ -541,7 +548,7 @@ export type ChatEntry =
   | { role: 'notes'; lines: string[] }
   | { role: 'assistant'; text: string }
   | { role: 'action'; tool: string; text: string; ok: boolean }
-  | { role: 'error'; text: string };
+  | { role: 'error'; text: string; /** the technical reason (error code and message), shown small under the text */ detail?: string };
 
 export interface AssistantHost {
   snapshot(): StateSnapshot;
@@ -580,7 +587,7 @@ export async function runTool(host: AssistantHost, name: string, input: unknown)
   return out;
 }
 
-export type ErrorKind = 'auth' | 'rate' | 'network' | 'overloaded' | 'refusal' | 'denied' | 'session' | 'tools' | 'large' | 'other';
+export type ErrorKind = 'auth' | 'rate' | 'network' | 'overloaded' | 'refusal' | 'denied' | 'session' | 'tools' | 'large' | 'image' | 'other';
 
 /** Runs one user turn: Claude may call tools several times, then answers. `history` is appended to (keep it for the next turn). */
 export async function runTurn(
@@ -637,6 +644,14 @@ export async function runTurn(
     history.push({ role: 'user', content: results });
   }
   host.emit({ role: 'error', text: 'steps' });
+}
+
+/** The technical reason of a failure in one short line (shown under the friendly text, helps to find the cause). */
+export function errorDetail(e: unknown): string {
+  const o = (e ?? {}) as { code?: unknown; message?: unknown; status?: unknown; name?: unknown };
+  const head = typeof o.code === 'string' ? o.code : typeof o.status === 'number' ? `HTTP ${o.status}` : typeof o.name === 'string' ? o.name : '';
+  const msg = typeof o.message === 'string' ? o.message : typeof e === 'string' ? e : '';
+  return [head, msg].filter(Boolean).join(': ').replace(/\s+/g, ' ').slice(0, 300);
 }
 
 /** Maps SDK errors to a few kinds the UI explains. */

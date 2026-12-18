@@ -8,7 +8,7 @@ import { runCommand } from '../app/commands';
 import { aiStrengthCheck } from '../app/aiStrength';
 import { commit, getState, setState } from '../core/store';
 import { cap, capNow, markDenied } from '../app/claudeHost';
-import { createClient, errorKind, KEY_STORAGE, runTurn, type AssistantHost, type ChatEntry } from './assistant';
+import { createClient, errorDetail, errorKind, KEY_STORAGE, runTurn, type AssistantHost, type ChatEntry } from './assistant';
 import { runSampleTurn, sampleErrorKind, type SampleFn, type SampleMessage } from './sampleTurn';
 
 export const SPEAK_STORAGE = 'forma.ai.speak';
@@ -100,8 +100,8 @@ export async function answerChoice(entry: number, option: number): Promise<boole
 }
 
 /** Shows an error in the chat (kind as in the panel's error texts). */
-export function reportError(kind: string) {
-  push({ role: 'error', text: kind });
+export function reportError(kind: string, detail?: string) {
+  push({ role: 'error', text: kind, ...(detail ? { detail } : {}) });
 }
 
 export function newChat() {
@@ -172,7 +172,7 @@ export async function ask(text: string, opts: AskOptions = {}): Promise<boolean>
         if (kind === 'denied') markDenied();
         const part = (e as { text?: string } | null)?.text?.trim();
         if (part && live) push({ role: 'assistant', text: live });
-        push({ role: 'error', text: kind === 'cancelled' ? 'stopped' : kind });
+        push({ role: 'error', text: kind === 'cancelled' ? 'stopped' : kind, ...(kind === 'cancelled' ? {} : { detail: errorDetail(e) }) });
       }
       return true;
     }
@@ -180,7 +180,7 @@ export async function ask(text: string, opts: AskOptions = {}): Promise<boolean>
     try {
       await runTurn(client, history, q, host(), { attachments: opts.attachments, effort: opts.effort, signal: ctl.signal });
     } catch (e) {
-      push({ role: 'error', text: ctl.signal.aborted ? 'stopped' : errorKind(e, sdk) });
+      push(ctl.signal.aborted ? { role: 'error', text: 'stopped' } : { role: 'error', text: errorKind(e, sdk), detail: errorDetail(e) });
       // a failed turn leaves no half answer behind: start the next one cleanly
       while (history.length && history[history.length - 1].role === 'user') history.pop();
     }

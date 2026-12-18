@@ -11,6 +11,10 @@ test('AI on the Claude account: no key, builds with tools, saves through claude.
     w.__saved = [];
     w.__spoken = [];
     const sample = async (input: any, opts: any) => {
+      // like claude.ai: a tool description over 1 KB or a schema over 4 KB rejects the whole call
+      const enc = new TextEncoder();
+      const bad = opts.tools.find((t: any) => enc.encode(t.description).length > 1024 || enc.encode(JSON.stringify(t.inputSchema ?? {})).length > 4096);
+      if (bad) throw { code: 'invalid_request', message: `tool ${bad.name} is over the size limit` };
       w.__sampleCalls.push({ turns: input.length, first: input[0].content.slice(0, 60), last: input[input.length - 1].content, tools: opts.tools.map((t: any) => t.name), cache: 'cache' in opts, tier: opts.modelTier });
       opts.onText({ text: 'Ich zeichne die Platte.', delta: 'Ich zeichne die Platte.' });
       const add = opts.tools.find((t: any) => t.name === 'add_features');

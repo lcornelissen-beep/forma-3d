@@ -1640,6 +1640,8 @@ const de = {
   'ai.stop': "Stopp",
   'ai.error.stopped': "Angehalten. Was Claude bis dahin gebaut hat, bleibt (Strg+Z macht es rückgängig).",
   'ai.longHint': "Große Aufgaben wie ein ganzer Plan dauern oft 1 bis 4 Minuten.",
+  'ai.errorDetail': "Technischer Grund",
+  'ai.error.image': "claude.ai hat ein Bild abgelehnt. Nimm ein JPEG, PNG oder PDF und versuche es noch einmal.",
 } as const;
 
 export type MessageKey = keyof typeof de;
@@ -3284,6 +3286,8 @@ const en: Record<MessageKey, string> = {
   'ai.stop': "Stop",
   'ai.error.stopped': "Stopped. What Claude built so far stays (Ctrl+Z undoes it).",
   'ai.longHint': "Big tasks like a whole plan often take 1 to 4 minutes.",
+  'ai.errorDetail': "Technical reason",
+  'ai.error.image': "claude.ai rejected an image. Use a JPEG, PNG or PDF and try again.",
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { de, en };

@@ -21,6 +21,7 @@ const ERROR_TEXT: Record<string, MessageKey> = {
   session: 'ai.error.session',
   tools: 'ai.error.tools',
   large: 'ai.error.large',
+  image: 'ai.error.image',
   drawing: 'ai.error.drawing',
   other: 'ai.error.other',
 };
@@ -328,7 +329,10 @@ export function AssistantPanel() {
                   {e.ok ? '✓' : '!'} {t(ACTION_TEXT[e.tool] ?? 'ai.action.command')}: {e.text}
                 </div>
               ) : (
-                <div key={i} className="msg error" role="alert" data-testid="ai-error">{t(ERROR_TEXT[e.text] ?? 'ai.error.other')}</div>
+                <div key={i} className="msg error" role="alert" data-testid="ai-error">
+                  {t(ERROR_TEXT[e.text] ?? 'ai.error.other')}
+                  {e.role === 'error' && e.detail && <span className="msg-detail" data-testid="ai-error-detail">{t('ai.errorDetail')}: {e.detail}</span>}
+                </div>
               ),
             )}
             {busy && live && <div className="msg bot" data-testid="ai-live">{live}</div>}
