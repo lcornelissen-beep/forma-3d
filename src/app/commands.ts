@@ -5,6 +5,7 @@ import { tbItem } from '../core/toolbox/catalog';
 import { devicesOf, signalCsv } from '../core/electric';
 import { schematic } from '../core/schematic';
 import { buildCabinet } from '../core/cabinet';
+import { cableCsv } from '../core/cables';
 import { designPlant, lineListCsv, pidSheets } from '../core/piping';
 import { addKit } from '../core/machineKit';
 import { translate, type MessageKey } from '../i18n';
@@ -481,6 +482,15 @@ export function downloadSchematic() {
 /** All sheets to the printer (A3 landscape, also "save as PDF"). */
 export function printSchematic() {
   printSvgs(currentSheets().map((s) => s.svg));
+}
+
+/** Cable list of the machine as CSV (for ordering and cable assembly). */
+export function exportCableCsv() {
+  const st = store.getState();
+  const lang = st.lang === 'en' ? 'en' : 'de';
+  const name = `${fileBase()}-kabelliste.csv`;
+  download(cableCsv(currentSchematic().cables, lang), name, 'text/csv');
+  store.toast(store.t('toast.exportedCad', { name }));
 }
 
 /** Line list of the process plant as CSV. */

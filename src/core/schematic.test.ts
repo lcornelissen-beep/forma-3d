@@ -12,10 +12,10 @@ const machine = (motors: number, cylinders: number): FormaDocument => {
 describe('circuit diagram from the machine', () => {
   it('sheets: main circuits, 24 V and E-stop, inputs, outputs, device list', () => {
     const s = schematic(machine(2, 1), 'de', { date: '2026-12-18' });
-    expect(s.sheets.map((x) => x.title)).toEqual(['Einspeisung und Hauptstromkreise', 'Steuerspannung DC 24 V und Not-Halt', 'SPS Eingänge', 'SPS Ausgänge', 'Betriebsmittelliste']);
+    expect(s.sheets.map((x) => x.title)).toEqual(['Einspeisung und Hauptstromkreise', 'Steuerspannung DC 24 V und Not-Halt', 'SPS Eingänge', 'SPS Ausgänge', 'Betriebsmittelliste', 'Klemmenplan', 'Kabelliste']);
     for (const [i, sh] of s.sheets.entries()) {
       expect(sh.svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="420mm" height="297mm"/);
-      expect(sh.svg).toContain(`Blatt ${i + 1} von 5`);
+      expect(sh.svg).toContain(`Blatt ${i + 1} von 7`);
     }
     const main = s.sheets[0].svg;
     for (const t of ['-QB0', '-TB1', '-FC1', '-FC2', '-QA1', '-QA2', '-MA1', '-MA2', '3~']) expect(main).toContain(t);
@@ -40,6 +40,6 @@ describe('circuit diagram from the machine', () => {
     expect(s.sheets.filter((x) => x.title.startsWith('PLC inputs')).length).toBe(2); // 3 + 16 sensors
     expect(s.sheets.filter((x) => x.title.startsWith('PLC outputs')).length).toBe(3); // 1 + 12 + 8
     expect(s.devices.find((d) => d.bmk === '-MA12')?.at).toBe('/2.4');
-    expect(schematicSummary(s, 'en')).toMatch(/^Circuit diagram with 9 sheets/);
+    expect(schematicSummary(s, 'en')).toMatch(/^Circuit diagram with 12 sheets/);
   });
 });

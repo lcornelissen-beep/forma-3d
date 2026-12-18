@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { currentSheets, downloadSchematic, exportLineList, printSchematic } from '../app/commands';
+import { currentSheets, downloadSchematic, exportCableCsv, exportLineList, printSchematic } from '../app/commands';
 import { setState, useStore } from '../core/store';
 import { useT } from './useT';
 
@@ -18,7 +18,7 @@ export function SchematicDialog() {
   const title = t(pid ? 'pid.title' : 'schematic.title');
   return (
     <div className="overlay overlay-top" onMouseDown={close}>
-      <div className="dialog drawing-dialog" role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()} data-testid="schematic-dialog">
+      <div className="dialog drawing-dialog schematic-dialog" role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()} data-testid="schematic-dialog">
         <h2>{title}</h2>
         <div className="sheet-pages" role="tablist" aria-label={t('schematic.sheets')}>
           {sheets.map((s, i) => (
@@ -31,7 +31,7 @@ export function SchematicDialog() {
         <p className="muted small">{t(pid ? 'pid.note' : 'schematic.note')}</p>
         <div className="dialog-actions">
           <button className="btn" onClick={printSchematic} data-testid="schematic-print">{t('schematic.print')}</button>
-          {pid && <button className="btn" onClick={exportLineList} data-testid="pid-csv">{t('pid.csv')}</button>}
+          {pid ? <button className="btn" onClick={exportLineList} data-testid="pid-csv">{t('pid.csv')}</button> : <button className="btn" onClick={exportCableCsv} data-testid="cable-csv">{t('schematic.cableCsv')}</button>}
           <button className="btn" onClick={downloadSchematic} data-testid="schematic-download">{t('schematic.download')}</button>
           <button className="btn primary" onClick={close} data-testid="schematic-close">{t('help.close')}</button>
         </div>

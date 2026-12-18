@@ -88,8 +88,24 @@ test('circuit diagram: sheets from the machine, cross references, SVG download',
   expect(out).toMatch(/\/1\.\d/);
   await page.waitForTimeout(300);
   await dlg.screenshot({ path: 'test-results/schematic-outputs.png' });
-  await page.getByTestId(`schematic-sheet-${count - 1}`).click();
+  await page.getByRole('tab', { name: /Betriebsmittelliste/ }).click();
   expect(await svgOf()).toContain('Betriebsmittelliste');
+  // terminal diagram and cable list with lengths from the 3D model
+  await page.getByRole('tab', { name: /Klemmenplan/ }).first().click();
+  const term = await svgOf();
+  for (const t of ['-XD1', '-QA1:2', '-MA1:U1', 'GNYE', 'BK']) expect(term).toContain(t);
+  await page.waitForTimeout(300);
+  await dlg.screenshot({ path: 'test-results/schematic-terminals.png' });
+  await page.getByRole('tab', { name: /Kabelliste/ }).first().click();
+  const cab = await svgOf();
+  expect(cab).toContain('-WD1');
+  expect(cab).toContain('4G1,5');
+  expect(cab).toMatch(/\d+,\d m/);
+  await page.waitForTimeout(300);
+  await dlg.screenshot({ path: 'test-results/schematic-cables.png' });
+  const csv = page.waitForEvent('download');
+  await page.getByTestId('cable-csv').click();
+  expect((await csv).suggestedFilename()).toMatch(/kabelliste\.csv$/);
   const dl = page.waitForEvent('download');
   await page.getByTestId('schematic-download').click();
   expect((await dl).suggestedFilename()).toMatch(/stromlaufplan-blatt\d+\.svg$/);

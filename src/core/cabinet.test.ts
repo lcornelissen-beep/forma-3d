@@ -19,8 +19,8 @@ describe('control cabinet from the circuit diagram', () => {
     expect(p.spare).toBeGreaterThanOrEqual(0.2);
     expect(p.rows[0].map((d) => d.bmk)).toEqual(['-QB0', '-FC0', '-TB1', '-KF0', '-FC1', '-FC2']);
     expect(p.rows[1].map((d) => d.bmk)).toEqual(['-QA1', '-QA2']);
-    // 5 supply + 2 × 4 motor + (2 sensors × 3) + (valve, lamp, 3 buttons) × 2
-    expect(p.terminals).toBe(5 + 8 + 6 + 10);
+    // from the cable plan: 5 supply + 2 × 4 motor + 2 sensors × 3 + 1 valve × 2 (buttons and lamp sit in the door)
+    expect(p.terminals).toBe(5 + 8 + 6 + 2);
     expect(p.heat.cooling).toBe('none');
     expect(p.notes.join(' ')).toContain('IEC/TR 60890');
   });

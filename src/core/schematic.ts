@@ -11,6 +11,7 @@
  * function (ISO 13849-1) still have to be worked out.
  */
 import { devicesOf } from './electric';
+import { cablePlan, type CablePlan } from './cables';
 import type { FormaDocument } from './model';
 
 export interface SchematicSheet {
@@ -29,6 +30,8 @@ export interface Schematic {
   sheets: SchematicSheet[];
   /** every device with its position, also the ones only the diagram knows (-QB0, -FC1 …) */
   devices: SchematicRef[];
+  /** cables and terminals (also drawn as sheets) */
+  cables: CablePlan;
 }
 
 const W = 420;
@@ -182,7 +185,12 @@ export function schematic(doc: FormaDocument, lang: 'de' | 'en', opts: { date?: 
   const firstIn = ctrlSheet + 1;
   const firstOut = firstIn + inSheets;
   const listSheet = firstOut + outSheets;
-  const total = listSheet;
+  const cp = cablePlan(doc, lang, devices);
+  const TERM_ROWS = 60;
+  const CABLE_ROWS = 58;
+  const termSheets = Math.max(1, Math.ceil(cp.terminals.length / TERM_ROWS));
+  const cableSheets = Math.max(1, Math.ceil(cp.cables.length / CABLE_ROWS));
+  const total = listSheet + termSheets + cableSheets;
   inputs.forEach((d, i) => loc.set(d.id, { sheet: firstIn + Math.floor(i / COLS), col: i % COLS }));
   outputs.forEach((d, i) => loc.set(d.id, { sheet: firstOut + Math.floor(i / COLS), col: i % COLS }));
   loc.set('qb0', { sheet: 1, col: 0 });
@@ -368,7 +376,57 @@ export function schematic(doc: FormaDocument, lang: 'de' | 'en', opts: { date?: 
     if (rows.length > perCol * 2) b += text(FR.x0 + 6, 248, L(lang, `… und ${rows.length - perCol * 2} weitere (siehe CSV-Signalliste)`, `… and ${rows.length - perCol * 2} more (see the CSV signal list)`), 's');
     sheets.push({ title, svg: frame(ctx, listSheet, total, title, b) });
   }
-  return { sheets, devices: refs };
+
+  // --- terminal diagram (one table per sheet)
+  const table = (cols: { h: string; x: number; cls?: string }[], rows: string[][], group: boolean, y0 = 22) => {
+    let b = '';
+    cols.forEach((c) => (b += text(FR.x0 + 6 + c.x, y0, c.h, 'bmk')));
+    b += line(FR.x0 + 6, y0 + 1.5, FR.x1 - 6, y0 + 1.5);
+    rows.forEach((r, i) => {
+      const y = y0 + 5.5 + i * 3.6;
+      if (group && i > 0 && r[0] !== rows[i - 1][0]) b += line(FR.x0 + 6, y - 2.6, FR.x1 - 6, y - 2.6);
+      r.forEach((v, k) => (b += text(FR.x0 + 6 + cols[k].x, y, v, cols[k].cls ?? 's')));
+    });
+    return b;
+  };
+  for (let p = 0; p < termSheets; p++) {
+    const title = L(lang, 'Klemmenplan', 'Terminal diagram') + (termSheets > 1 ? ` ${p + 1}` : '');
+    const rows = cp.terminals.slice(p * TERM_ROWS, (p + 1) * TERM_ROWS).map((t) => [t.strip, t.n, t.inside, t.cable, t.core, t.outside]);
+    const b = table(
+      [
+        { h: L(lang, 'Leiste', 'Strip'), x: 0, cls: 'bmk' },
+        { h: L(lang, 'Klemme', 'Terminal'), x: 22 },
+        { h: L(lang, 'innen (Schrank)', 'inside (cabinet)'), x: 45 },
+        { h: L(lang, 'Kabel', 'Cable'), x: 120, cls: 'bmk' },
+        { h: L(lang, 'Ader', 'Core'), x: 145 },
+        { h: L(lang, 'außen (Feld)', 'outside (field)'), x: 170 },
+      ],
+      rows,
+      true,
+    );
+    sheets.push({ title, svg: frame(ctx, listSheet + 1 + p, total, title, b) });
+  }
+  const fmt1 = (v: number) => (lang === 'de' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
+  for (let p = 0; p < cableSheets; p++) {
+    const title = L(lang, 'Kabelliste', 'Cable list') + (cableSheets > 1 ? ` ${p + 1}` : '');
+    const rows = cp.cables.slice(p * CABLE_ROWS, (p + 1) * CABLE_ROWS).map((c) => [c.bmk, c.to, wrap(c.toName, 52, 1)[0] ?? '', c.type, c.cores, c.length ? `${fmt1(c.length)} m` : L(lang, 'bauseits', 'by others'), c.strip]);
+    let b = table(
+      [
+        { h: L(lang, 'Kabel', 'Cable'), x: 0, cls: 'bmk' },
+        { h: L(lang, 'Ziel', 'To'), x: 18, cls: 'bmk' },
+        { h: L(lang, 'Beschreibung', 'Description'), x: 52 },
+        { h: L(lang, 'Typ', 'Type'), x: 150 },
+        { h: L(lang, 'Adern', 'Cores'), x: 215 },
+        { h: L(lang, 'Länge', 'Length'), x: 240 },
+        { h: L(lang, 'Klemmen', 'Terminals'), x: 262 },
+      ],
+      rows,
+      false,
+    );
+    if (p === cableSheets - 1) cp.notes.forEach((n, i) => (b += text(FR.x0 + 6, 236 + i * 3.4, n, 'xs')));
+    sheets.push({ title, svg: frame(ctx, listSheet + termSheets + 1 + p, total, title, b) });
+  }
+  return { sheets, devices: refs, cables: cp };
 }
 
 /** Short text for the assistant: sheets and counts. */

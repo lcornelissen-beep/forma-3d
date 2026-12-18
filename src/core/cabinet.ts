@@ -6,6 +6,7 @@
  * named with its reference designation, so it shows up in the bill of materials.
  */
 import { devicesOf } from './electric';
+import { cablePlan } from './cables';
 import { Kit, type KitResult } from './machineKit';
 import type { FormaDocument } from './model';
 
@@ -49,7 +50,6 @@ const TERM = 5.2; // feed-through terminal 2.5 mm², width mm
 export function cabinetPlan(doc: FormaDocument, lang: Lang): CabinetPlan {
   const dev = devicesOf(doc, lang);
   const motors = dev.filter((d) => d.kind === 'contactor');
-  const valves = dev.filter((d) => d.kind === 'valve');
   const inputs = dev.filter((d) => d.io === 'I');
   const outputs = dev.filter((d) => d.io === 'Q');
   const di = Math.max(1, Math.ceil(inputs.length / 16));
@@ -70,15 +70,14 @@ export function cabinetPlan(doc: FormaDocument, lang: Lang): CabinetPlan {
     ...Array.from({ length: di }, (_, i) => ({ bmk: `-KF1.${i + 1}`, name: L(lang, 'Eingangsmodul DI 16 × DC 24 V', 'Input module DI 16 × DC 24 V'), w: 35, h: 125, d: 75, loss: 3, material: 'black' })),
     ...Array.from({ length: dq }, (_, i) => ({ bmk: `-KF1.${di + i + 1}`, name: L(lang, 'Ausgangsmodul DQ 16 × DC 24 V 0,5 A', 'Output module DQ 16 × DC 24 V 0.5 A'), w: 35, h: 125, d: 75, loss: 4, material: 'black' })),
   ];
-  // terminals: feed L1 L2 L3 N PE (16 mm²), per motor U V W PE, per sensor +, signal, −, per valve/lamp 2, buttons 2
-  const sensors = inputs.filter((d) => d.kind === 'sensor').length;
-  const buttons = inputs.length - sensors;
-  const twoWire = valves.length + outputs.filter((d) => d.kind === 'lamp').length + buttons;
-  const terminals = 5 + motors.length * 4 + sensors * 3 + twoWire * 2;
+  // terminals from the cable plan: feed L1 L2 L3 N PE (16 mm²), motors U V W PE, 24 V field devices
+  const cp = cablePlan(doc, lang, dev);
+  const terminals = cp.terminals.length;
+  const field = cp.terminals.filter((t) => t.strip === '-XD2').length;
   const termRow: CabDevice[] = [
     { bmk: '-XD0', name: L(lang, 'Einspeiseklemmen 16 mm² L1 L2 L3 N PE', 'Supply terminals 16 mm² L1 L2 L3 N PE'), w: 5 * 12.2, h: 60, d: 50, loss: 0, material: grey },
     ...(motors.length ? [{ bmk: '-XD1', name: L(lang, `Motorklemmen 2,5 mm² U V W PE (${motors.length} × 4)`, `Motor terminals 2.5 mm² U V W PE (${motors.length} × 4)`), w: motors.length * 4 * TERM, h: 50, d: 45, loss: 0, material: grey, qty: motors.length * 4 }] : []),
-    { bmk: '-XD2', name: L(lang, `Klemmen Feldgeräte DC 24 V (${sensors * 3 + twoWire * 2})`, `Terminals field devices DC 24 V (${sensors * 3 + twoWire * 2})`), w: (sensors * 3 + twoWire * 2) * TERM, h: 50, d: 45, loss: 0, material: grey, qty: sensors * 3 + twoWire * 2 },
+    ...(field ? [{ bmk: '-XD2', name: L(lang, `Klemmen Feldgeräte DC 24 V (${field})`, `Terminals field devices DC 24 V (${field})`), w: field * TERM, h: 50, d: 45, loss: 0, material: grey, qty: field }] : []),
   ];
 
   // size: the widest row + ducts + 20 % spare, the rows in height
