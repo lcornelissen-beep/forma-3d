@@ -453,3 +453,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 ## Technik 26 (Ingenieur-Rechner, 18.12. abends)
 - `core/calc.ts` + `ui/CalcPanel.tsx` (Befehl „Ingenieur-Rechner“, Gruppe Baugruppe): Maßkette (ungünstigster Fall und statistisch RSS, Passungen aus dem Modell übernehmen), Schraube vereinfacht nach VDI 2230 (Spannungsquerschnitt, F_M zul. bei 90 % Ausnutzung, Anziehmoment, Klemmkraft für Quer-/Axialkraft mit αA und 10 % Setzen, Lastfaktor 0,15), Rillenkugellager nach ISO 281 (X/Y-Tabelle, L10, L10h, s0, Tragzahlen aus der Normteil-Bibliothek), Vollwelle (τ, σb, σv nach Bach α0 = 0,7, Sicherheiten, Verdrehwinkel, d_min für S = 2).
 - Normteil-Karte: „Berechnen“ öffnet bei Schrauben den Schraubenrechner und bei Rillenkugellagern die Lebensdauer mit der gewählten Größe.
+
+## Technik 27 (Bedienung mit dem Finger: Surface und Tablet, 18.12. abends)
+- Eingabeart `inputMode` (letzter Zeiger entscheidet, Start aus `pointer: coarse`), am `<html data-input>`: Surface wechselt zwischen Maus und Finger.
+- Finger: Hinweise „ein Finger dreht · zwei Finger verschieben und zoomen · lange drücken: Schnellmenü“, Statuszeile sagt „tippen“ statt „klicken“, keine Tastenbuchstaben auf den Werkzeugen, Tippflächen ≈ 40 px (Icons, Chips, Zeitleiste, Felder), Lösch-Knöpfe, die sonst nur bei Mouse-over erscheinen, bleiben sichtbar, Griffe 1,5× größer und fangen bis 22 px.
+- Tablet hoch (≤ 900 px) und Touch bis 1280 px: Ansichtsknöpfe und Hell/Dunkel aus der Kopfleiste (Achsenwürfel bzw. Befehlssuche übernehmen), Achsenwürfel und Navigationshinweis über der Werkzeugleiste. Test `e2e/touch.spec.ts`.
