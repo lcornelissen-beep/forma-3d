@@ -9,6 +9,7 @@
  */
 
 import { tbIndex } from '../core/toolbox/catalog';
+import { LIBRARY_ENGINEERING } from './libraryEngineering';
 
 export const LIBRARY: Record<string, { title: string; text: string }> = {
   web_handling: {
@@ -126,6 +127,7 @@ Acoustics: DIN 4109 airborne sound insulation between flats R'w ≥ 53 dB, impac
 Stairs DIN 18065: step rule 2·riser + going = 59–65 cm, residential riser 14–20 cm, going 23–37 cm, headroom ≥ 2.0 m, handrail 0.9 m (1.0–1.1 m for fall heights > 12 m); accessible (DIN 18040) ramp ≤ 6 %, landings 1.5 × 1.5 m, doors 0.90 m clear.
 Building simulation workflow: geometry (rooms, U-values, windows with g-value), use profiles (people 70–100 W, machines, lighting 5–10 W/m²), weather data (test reference year DWD), ventilation, then annual heating/cooling demand and overheating hours; structural checks per member with load paths (roof → rafters → purlins → walls → foundations).`,
   },
+  ...LIBRARY_ENGINEERING,
 };
 
 export const LIBRARY_TOPICS = [...Object.keys(LIBRARY), 'standard_parts'];
