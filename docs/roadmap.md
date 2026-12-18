@@ -458,3 +458,8 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Eingabeart `inputMode` (letzter Zeiger entscheidet, Start aus `pointer: coarse`), am `<html data-input>`: Surface wechselt zwischen Maus und Finger.
 - Finger: Hinweise „ein Finger dreht · zwei Finger verschieben und zoomen · lange drücken: Schnellmenü“, Statuszeile sagt „tippen“ statt „klicken“, keine Tastenbuchstaben auf den Werkzeugen, Tippflächen ≈ 40 px (Icons, Chips, Zeitleiste, Felder), Lösch-Knöpfe, die sonst nur bei Mouse-over erscheinen, bleiben sichtbar, Griffe 1,5× größer und fangen bis 22 px.
 - Tablet hoch (≤ 900 px) und Touch bis 1280 px: Ansichtsknöpfe und Hell/Dunkel aus der Kopfleiste (Achsenwürfel bzw. Befehlssuche übernehmen), Achsenwürfel und Navigationshinweis über der Werkzeugleiste. Test `e2e/touch.spec.ts`.
+
+## Technik 28 (Elektrotechnik 1: SPS-Ablauf und Signale am 3D-Modell, 18.12. abends)
+- `core/electric.ts` leitet aus Gelenken und Ablaufschritten die Betriebsmittel ab: Taster -SF1/-SF2, Not-Halt -SF0, Meldeleuchte -PF1, je Antrieb Schütz -QA + Motor -MA oder 5/2-Wegeventil -QM + Zylinder -MM mit Endlagensensoren -BG (Kennbuchstaben nach IEC 81346-2), mit SPS-Adressen %I/%Q.
+- GRAFCET-Schrittkette (IEC 60848) aus den Ablaufschritten: Grundstellung, Aktionen je Schritt, Weiterschaltbedingung (Endlage oder Zeit).
+- Bewegungsstudie hat den Reiter „SPS“: aktiver Schritt markiert, Lampen der Ein- und Ausgänge folgen der laufenden Maschine, Mouse-over wählt das Bauteil, Signalliste als CSV. Befehl `plc` (auch für die KI über run_command). Tests `core/electric.test.ts`, `e2e/plc.spec.ts`.

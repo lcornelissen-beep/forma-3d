@@ -2,6 +2,7 @@ import { applyPmiFits, pmiSheetNotes } from '../core/pmi';
 import { applyThreadNotes } from '../core/threads';
 import { collisionFinding, designCheck, matGroup, MIN_WALL, minWall, wallFinding, type Finding } from '../core/designCheck';
 import { tbItem } from '../core/toolbox/catalog';
+import { devicesOf, signalCsv } from '../core/electric';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
@@ -430,6 +431,14 @@ export async function releaseVersion() {
   } catch {
     store.toast(store.t('versions.failed'), 'error');
   }
+}
+
+export function exportSignalCsv() {
+  const st = store.getState();
+  const lang = st.lang === 'en' ? 'en' : 'de';
+  const name = `${fileBase()}-signalliste.csv`;
+  download(signalCsv(devicesOf(st.doc, lang), lang), name, 'text/csv');
+  store.toast(store.t('toast.exportedCad', { name }));
 }
 
 async function showBom() {
@@ -874,6 +883,7 @@ export const commands: Command[] = [
     else store.toast(store.t('parts.copy.none'), 'error');
   } },
   { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library normteil-bibliothek werkzeugbank bibliothek katalog lager kugellager wälzlager zahnrad kettenrad riemenscheibe passfeder sicherungsring stift bolzen o-ring dichtung flansch rohr profil hutschiene klemme motor zylinder bearing gear sprocket pulley key circlip pin seal flange pipe rail', run: () => store.setState({ stdParts: true }) },
+  { id: 'plc', title: 'cmd.plc', keywords: 'sps plc steuerung elektrik elektro signale signalliste ein ausgänge e/a io zuordnungsliste grafcet ablaufsteuerung schrittkette bmk betriebsmittelkennzeichen iec 81346 sensor ventil schütz taster not-halt virtuelle inbetriebnahme signals inputs outputs sequence step chain electrical virtual commissioning', run: () => store.openPlc() },
   { id: 'calc', title: 'cmd.calc', keywords: 'rechner berechnen berechnung maßkette toleranzkette toleranzrechnung schraube schraubenberechnung vdi 2230 vorspannkraft anziehdrehmoment lager lebensdauer l10 iso 281 welle wellenberechnung torsion biegung festigkeit calculator tolerance stack bolt preload torque bearing life shaft strength', run: () => store.openCalc() },
   { id: 'designCheck', title: 'cmd.designCheck', keywords: 'konstruktion prüfen konstruktionsprüfung prüfung freigabe design checker dfm fertigungsgerecht wandstärke randabstand kernloch einschraubtiefe gewinde bohrung kollision fehler check design review release manufacturability wall thickness edge distance tap drill thread engagement', run: () => void runDesignCheck() },
   { id: 'collisions', title: 'cmd.collisions', keywords: 'kollision kollisionen prüfen überschneidung durchdringung interferenz überlappen collision interference clash check baugruppe', run: () => void checkCollisions() },
@@ -966,7 +976,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];

@@ -234,7 +234,7 @@ export interface AppState {
   /** drawing tools stay active after a shape (off: back to Select after every shape, like a click-to-act CAD) */
   stickyTool: boolean;
   /** motion study: panel, playing, speed factor, run the sequence (steps one after another) */
-  motion: { open: boolean; playing: boolean; speed: number; sequence: boolean };
+  motion: { open: boolean; playing: boolean; speed: number; sequence: boolean; tab?: 'motion' | 'plc' };
   /** machine templates dialog */
   machineOpen: boolean;
   /** roof membrane (Roiguard) shown on the roof faces */
@@ -2487,6 +2487,12 @@ export function removeCamOp(id: string) {
 /** Opens the web tension panel (the side panel slot is shared with motion, FEM and milling). */
 export function openWeb() {
   setState({ webOpen: true, flowOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false }, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
+}
+
+/** Opens the motion study on its PLC tab: signals, I/O and the step sequence (GRAFCET) while the machine runs. */
+export function openPlc() {
+  openMotion();
+  setState({ motion: { ...state.motion, tab: 'plc' } });
 }
 
 /** Opens the engineering calculators, optionally on a tab with a bolt or bearing size from a standard part. */
