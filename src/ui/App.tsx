@@ -111,7 +111,7 @@ function TopBar() {
         <PhotoToggle />
         <div className="sep" />
         <button className="chip unit-chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
-        <button className="icon-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
+        <button className="icon-btn theme-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
         {!photo && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={t('cmd.togglePanels')} data-tip-key={keyOf('togglePanels')} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
         <button className="icon-btn" onClick={() => runCommand('assistant')} title={t('cmd.assistant')} data-tip-key={keyOf('assistant')} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
         <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} data-tip-key={keyOf('help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
@@ -722,6 +722,19 @@ export function App() {
     document.documentElement.dataset.theme = theme;
     document.documentElement.lang = lang;
   }, [theme, lang]);
+  // touch or mouse: the last pointer decides (a Surface switches between both)
+  const inputMode = useStore((s) => s.inputMode);
+  useEffect(() => {
+    document.documentElement.dataset.input = inputMode;
+  }, [inputMode]);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const mode = e.pointerType === 'touch' ? 'touch' : 'mouse';
+      if (getState().inputMode !== mode) setState({ inputMode: mode });
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, []);
   useShortcuts();
   return (
     <div className="app">

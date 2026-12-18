@@ -623,6 +623,7 @@ export class Viewport {
     if (force || s.doc !== this.last.doc || s.labels !== this.last.labels || s.photo !== this.last.photo) this.syncLabels(s);
     if (force || s.doc !== this.last.doc || s.photo !== this.last.photo || s.lang !== this.last.lang || s.workspace !== this.last.workspace || s.explode !== this.last.explode) this.syncPmi(s);
     if (force || s.check !== this.last.check || s.photo !== this.last.photo) this.syncCheckMarker(s);
+    if (s.inputMode !== this.last.inputMode && !force) this.navHint.textContent = translateUi((s.inputMode === 'touch' ? 'navhint.touch' : `navhint.${s.navPreset}`) as never);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -664,7 +665,7 @@ export class Viewport {
     // buttons that turn the view are handled by the own orbit (onOrbitDown); OrbitControls keeps pan and zoom
     const own = (b: THREE.MOUSE) => (b === THREE.MOUSE.ROTATE ? none : b);
     this.controls.mouseButtons = { LEFT: own(this.navButtons.LEFT), MIDDLE: own(this.navButtons.MIDDLE), RIGHT: own(this.navButtons.RIGHT) };
-    this.navHint.textContent = translateUi(`navhint.${s.navPreset}` as never);
+    this.navHint.textContent = translateUi((s.inputMode === 'touch' ? 'navhint.touch' : `navhint.${s.navPreset}`) as never);
     this.renderer.domElement.style.cursor = s.tool === 'select' ? 'default' : 'crosshair';
     if (!s.draft) this.pp = null;
     this.lastSnap = null;
@@ -1555,7 +1556,7 @@ export class Viewport {
           const active = vertex === this.hoverCage || (s.draft?.kind === 'cage' && s.draft.vertex === vertex);
           const moved = !!solid.subd?.moves?.[vertex];
           const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : moved ? 0xffb020 : p.accent, depthTest: false, sizeAttenuation: false }));
-          sprite.scale.setScalar(active ? 0.018 : 0.012);
+          sprite.scale.setScalar((active ? 0.018 : 0.012) * (s.inputMode === 'touch' ? 1.5 : 1));
           sprite.position.copy(pos);
           sprite.renderOrder = 20;
           this.gripGroup.add(sprite);
@@ -1570,7 +1571,7 @@ export class Viewport {
       this.grips.push({ featureId: sketch.id, index, p: q, elevation: e, ...(sketch.face ? { face: sketch.face } : {}) });
       const active = index === this.hoverGrip || (s.draft?.kind === 'grip' && s.draft.index === index);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : p.accent, depthTest: false, sizeAttenuation: false }));
-      sprite.scale.setScalar(active ? 0.018 : 0.013);
+      sprite.scale.setScalar((active ? 0.018 : 0.013) * (s.inputMode === 'touch' ? 1.5 : 1));
       if (sketch.face) sprite.position.copy(this.wp(q, 0.01, sketch.face));
       else sprite.position.set(q.x, e + 0.01, q.y);
       sprite.renderOrder = 20;
@@ -1668,7 +1669,8 @@ export class Viewport {
   private gripAt(e: PointerEvent): number {
     const r = this.renderer.domElement.getBoundingClientRect();
     let best = -1;
-    let bestD = 10;
+    // a finger covers about 1 cm: grips catch from further away on touch
+    let bestD = e.pointerType === 'touch' ? 22 : 10;
     this.grips.forEach((g, i) => {
       const sp = this.toScreen(g.face ? this.wp(g.p, 0, g.face) : new THREE.Vector3(g.p.x, g.elevation, g.p.y));
       const d = Math.hypot(sp.x - (e.clientX - r.left), sp.y - (e.clientY - r.top));

@@ -144,6 +144,8 @@ export interface AppState {
   /** line tool: next segment straight or tangent arc (Tab toggles) */
   segmentMode: SegmentMode;
   navPreset: NavPreset;
+  /** what the user works with right now: mouse/pen with a fine pointer, or a finger (hints, touch targets) */
+  inputMode: 'mouse' | 'touch';
   /** round menu; `plane`: a main plane was clicked (offers a sketch on it) */
   contextMenu: { x: number; y: number; plane?: 'top' | 'front' | 'right' } | null;
   /** errors reported by the CAD kernel for the committed model (feature id → code) */
@@ -339,6 +341,7 @@ export function createInitialState(): AppState {
     toast: null,
     segmentMode: 'line',
     navPreset: p.nav,
+    inputMode: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
     workspace: p.workspace as Workspace,
     workPlane: 'auto',
     planeOffset: 0,

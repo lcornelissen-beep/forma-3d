@@ -334,6 +334,8 @@ export function HintBar() {
     measure: ['hint.measure.first', 'hint.measure.second'],
   };
   const wallMode = useStore((s) => s.wallMode);
+  const inputMode = useStore((s) => s.inputMode);
+  if (inputMode === 'touch') defaults.select = ['hint.select.touch', 'hint.select.touch'];
   if (tool === 'line' && wallMode) defaults.line = ['hint.wall.start', 'hint.wall.next'];
   if (tool === 'rect' && getState().roomMode) defaults.rect = ['hint.room.start', 'hint.room.end'];
   if (tool === 'line' && getState().splineMode) defaults.line = ['hint.spline.start', 'hint.spline.next'];
@@ -351,9 +353,16 @@ export function HintBar() {
   return (
     <div className="hintbar" role="status">
       {snap && tool !== 'select' && <span className="snap-chip">{t(snap.label)}</span>}
-      <span>{withKeys(t(key))}</span>
+      <span>{withKeys(inputMode === 'touch' ? forTouch(t(key)) : t(key))}</span>
     </div>
   );
+}
+
+/** Hints say "tap" instead of "click" while working with a finger. */
+function forTouch(text: string): string {
+  return text
+    .replace(/Doppelklick/g, 'Doppeltippen').replace(/Rechtsklick/g, 'Lange drücken').replace(/klicken/g, 'tippen').replace(/Klicken/g, 'Tippen').replace(/Klick/g, 'Tippen')
+    .replace(/right-click/gi, 'press and hold').replace(/double-click/gi, 'double-tap').replace(/\bclick/g, 'tap').replace(/\bClick/g, 'Tap');
 }
 
 /** Live dimensions while drawing. Typing anywhere goes here (like SketchUp's measurement box). */
