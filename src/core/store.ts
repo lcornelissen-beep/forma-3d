@@ -221,6 +221,8 @@ export interface AppState {
   stdParts: boolean;
   /** design check before release: panel, findings of the last run, the finding shown in the model */
   check: { open: boolean; running: boolean; findings: import('./designCheck').Finding[] | null; focus: string | null };
+  /** engineering calculators: open tab and a size picked from a standard part */
+  calc: { open: boolean; tab: 'stack' | 'bolt' | 'bearing' | 'shaft'; bolt?: string; bearing?: string };
   /** result of the last collision check: overlapping body pairs (null = not checked) */
   collisions: { a: string; b: string; volume: number }[] | null;
   /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
@@ -300,10 +302,10 @@ export function openMotion() {
   const moving = (state.doc.parts ?? []).some((p) => p.joint);
   if (!moving) {
     toast(t('toast.motion.none'));
-    setState({ motion: { ...state.motion, open: true, playing: false }, webOpen: false, flowOpen: false, check: { ...state.check, open: false } });
+    setState({ motion: { ...state.motion, open: true, playing: false }, webOpen: false, flowOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false } });
     return;
   }
-  setState({ motion: { ...state.motion, open: true, playing: true }, femOpen: false, camOpen: false, webOpen: false, flowOpen: false, check: { ...state.check, open: false } });
+  setState({ motion: { ...state.motion, open: true, playing: true }, femOpen: false, camOpen: false, webOpen: false, flowOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false } });
 }
 
 export function setStickyTool(on: boolean) {
@@ -378,6 +380,7 @@ export function createInitialState(): AppState {
     bom: null,
     collisions: null,
     check: { open: false, running: false, findings: null, focus: null },
+    calc: { open: false, tab: 'stack' },
     stdParts: false,
     assistantOpen: false,
     stickyTool: p.stickyTool,
@@ -1865,7 +1868,7 @@ export function openStudy(): boolean {
     const material = res.solids.find((x) => x.id === body)?.material;
     commit({ ...state.doc, study: { body, fixtures: [], loads: [], ...(material ? { material } : {}) } });
   }
-  setState({ femOpen: true, assistantOpen: false, macroOpen: false, webOpen: false, flowOpen: false, check: { ...state.check, open: false }, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
+  setState({ femOpen: true, assistantOpen: false, macroOpen: false, webOpen: false, flowOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false }, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
   return true;
 }
 
@@ -2425,7 +2428,7 @@ export function toggleAnalysis(kind: AnalysisState['kind']) {
 
 /** Opens the milling panel; a selected closed plan sketch gets a first operation (pocket). */
 export function openCam() {
-  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false, macroOpen: false, webOpen: false, flowOpen: false, check: { ...state.check, open: false } });
+  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false, macroOpen: false, webOpen: false, flowOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false } });
   const id = state.selection[0];
   const f = id ? state.doc.features.find((x) => x.id === id) : undefined;
   if (f && isSketch(f) && !f.face && !(state.doc.cam ?? []).some((c) => c.target === f.id)) addCamOp('pocket');
@@ -2480,15 +2483,20 @@ export function removeCamOp(id: string) {
 
 /** Opens the web tension panel (the side panel slot is shared with motion, FEM and milling). */
 export function openWeb() {
-  setState({ webOpen: true, flowOpen: false, check: { ...state.check, open: false }, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
+  setState({ webOpen: true, flowOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false }, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
+}
+
+/** Opens the engineering calculators, optionally on a tab with a bolt or bearing size from a standard part. */
+export function openCalc(tab: AppState['calc']['tab'] = state.calc.tab, preset: { bolt?: string; bearing?: string } = {}) {
+  setState({ calc: { ...state.calc, ...preset, open: true, tab }, check: { ...state.check, open: false }, flowOpen: false, webOpen: false, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
 }
 
 /** Opens the design check panel (same side panel slot as motion, FEM, milling, web tension and flow). */
 export function openCheck() {
-  setState({ check: { ...state.check, open: true, focus: null }, flowOpen: false, webOpen: false, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
+  setState({ check: { ...state.check, open: true, focus: null }, calc: { ...state.calc, open: false }, flowOpen: false, webOpen: false, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
 }
 
 /** Opens the material flow panel. */
 export function openFlow() {
-  setState({ flowOpen: true, webOpen: false, check: { ...state.check, open: false }, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
+  setState({ flowOpen: true, webOpen: false, check: { ...state.check, open: false }, calc: { ...state.calc, open: false }, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
 }

@@ -16,6 +16,7 @@ import { MotionPanel } from './MotionPanel';
 import { WebPanel } from './WebPanel';
 import { FlowPanel } from './FlowPanel';
 import { CheckPanel } from './CheckPanel';
+import { CalcPanel } from './CalcPanel';
 import { MachineDialog } from './MachineDialog';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
@@ -763,6 +764,7 @@ export function App() {
       <WebPanel />
       <FlowPanel />
       <CheckPanel />
+      <CalcPanel />
       <MachineDialog />
       <ContextMenu />
       <ToastView />

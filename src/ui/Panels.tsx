@@ -9,6 +9,7 @@ import { commands, flyToView, groupedCommands, runCommand, searchCommands } from
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
 import { tbDims, tbItem, tbParams } from '../core/toolbox/catalog';
 import { METRIC_COARSE, THREAD_SIZES, threadEnds, threadSizeFor } from '../core/threads';
+import { BEARINGS } from '../core/calc';
 import { toWorld } from '../core/pmi';
 import { solidBox } from '../core/bom';
 import { datumLetters, faceAnchor, fitsFor, GDT_CHARS, GDT_NEEDS_DATUM, GDT_ROUND, nextDatum, nominal, pmiText, PMI_RA, toBody, type PmiKind } from '../core/pmi';
@@ -21,7 +22,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { openCalc, loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -1417,6 +1418,13 @@ function FixButton({ featureId, code, index }: { featureId: string; code: string
 }
 
 /** Properties of a placed standard part: size and choices can be changed afterwards, like the Toolbox in SolidWorks. */
+/** Calculator tab for a standard part: screws → bolted joint, deep groove ball bearings → life. */
+function calcFor(cat: string, item: string, size: string): ['bolt' | 'bearing', { bolt?: string; bearing?: string }] | null {
+  if (cat === 'screws' && THREAD_SIZES.includes(size)) return ['bolt', { bolt: size }];
+  if (item.startsWith('iso15-') && BEARINGS.some((b) => b.code === size)) return ['bearing', { bearing: size }];
+  return null;
+}
+
 function StdPartPanel({ part }: { part: Part }) {
   const t = useT();
   const lang = useStore((s) => (s.lang === 'en' ? 'en' : 'de'));
@@ -1454,6 +1462,9 @@ function StdPartPanel({ part }: { part: Part }) {
       {item.note && <p className="muted small">{lang === 'en' ? item.note.en : item.note.de}</p>}
       <div className="chips">
         <button className="chip" onClick={() => std.features[0] && select(std.features[0])} data-testid="std-prop-steps">{t('std.editSteps')}</button>
+        {calcFor(item.cat, item.id, std.size) && (
+          <button className="chip" onClick={() => openCalc(...calcFor(item.cat, item.id, std.size)!)} data-testid="std-prop-calc">{t('std.calc')}</button>
+        )}
         <button className="chip" onClick={() => deleteStdPart(part.id)} data-testid="std-prop-delete"><Icon.trash /> {t('history.delete')}</button>
       </div>
     </aside>
