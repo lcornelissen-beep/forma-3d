@@ -9,7 +9,7 @@ import { STD_SIZES, defaultLength } from '../core/stdparts';
  */
 
 /** Coarse thread pitch (mm) per ISO 261. */
-export const PITCH: Record<string, number> = { M3: 0.5, M4: 0.7, M5: 0.8, M6: 1, M8: 1.25, M10: 1.5, M12: 1.75, M16: 2, M20: 2.5 };
+export const PITCH: Record<string, number> = { M3: 0.5, M4: 0.7, M5: 0.8, M6: 1, M8: 1.25, M10: 1.5, M12: 1.75, M16: 2, M20: 2.5, M24: 3, M30: 3.5 };
 
 /** Nominal diameter in metres from a label like "M6". */
 export function nominal(thread?: string): number | null {
@@ -135,6 +135,34 @@ export function buildHoleDecor(
       s.applyMatrix4(frame);
       out.add(s);
     }
+  }
+  return out;
+}
+
+/**
+ * Cosmetic external threads (ISO 6410 in 3D): a shaded band just outside the round face with the
+ * helix on it, from the start end along the axis. Modelled threads are real geometry and get none.
+ */
+export function externalThreadDecor(list: { t: { size: string; length: number; modelled?: boolean }; start: [number, number, number]; dir: [number, number, number] }[]): THREE.Group[] {
+  const out: THREE.Group[] = [];
+  for (const { t, start, dir } of list) {
+    if (t.modelled) continue;
+    const d = nominal(t.size);
+    if (!d) continue;
+    const r = (d / 2) * 1.006;
+    const pitch = (PITCH[t.size] ?? d * 150) / 1000;
+    const g = new THREE.Group();
+    g.add(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, t.length, 32, 1, true).translate(0, t.length / 2, 0),
+        new THREE.MeshBasicMaterial({ color: 0xc8a23a, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
+      ),
+      helix(r * 1.002, pitch, 0, t.length, 0x8a6a12, 0.85),
+    );
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...dir).normalize());
+    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...start), q, new THREE.Vector3(1, 1, 1)));
+    g.userData.kind = 'externalThread';
+    out.push(g);
   }
   return out;
 }

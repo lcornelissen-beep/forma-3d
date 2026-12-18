@@ -3,7 +3,7 @@
  * into ordinary FORMA features (sketch + push/pull or revolve, joined by booleans), so every
  * standard part stays editable like a body the user drew. Every shape stands upright at plan point `at`.
  */
-import type { Feature, Vec2 } from '../model';
+import type { ExtThread, Feature, Vec2 } from '../model';
 
 const r7 = (v: number) => Math.round(v * 1e7) / 1e7;
 
@@ -22,6 +22,8 @@ export class PartBuilder {
   body: string | undefined;
   /** extra bodies of the same part (e.g. the balls of a bearing) */
   readonly extra: string[] = [];
+  /** external threads on the main body: size, start height (mm), length (mm), up (+1) or down (−1) */
+  readonly threads: { size: string; z0: number; len: number; up: 1 | -1 }[] = [];
 
   constructor(
     readonly id: (prefix: string) => string,
@@ -118,9 +120,16 @@ export class PartBuilder {
     return bodyId;
   }
 
-  result(): { features: Feature[]; body: string; bodies: string[] } {
+  /** External metric thread on the axis through `at`, from height z0 (mm) for len mm, up or down. */
+  thread(size: string, z0: number, len: number, up: 1 | -1 = 1) {
+    if (len > 0) this.threads.push({ size, z0, len, up });
+  }
+
+  result(): { features: Feature[]; body: string; bodies: string[]; threads: Omit<ExtThread, 'id'>[] } {
     if (!this.body) throw new Error('empty part');
-    return { features: this.features, body: this.body, bodies: [this.body, ...this.extra] };
+    const body = this.body;
+    const threads = this.threads.map((t) => ({ body, size: t.size, start: [this.at.x, r7(t.z0 / 1000), this.at.y] as [number, number, number], dir: [0, t.up, 0] as [number, number, number], length: r7(t.len / 1000) }));
+    return { features: this.features, body, bodies: [body, ...this.extra], threads };
   }
 }
 

@@ -718,6 +718,23 @@ export interface FormaDocument {
   flow?: import('./flowSim').FlowLine;
   /** tolerances on the 3D model: fits, geometric tolerances, datums, surfaces on picked faces */
   pmi?: import('./pmi').PmiNote[];
+  /** external threads on round faces of bodies (shafts, bolts, studs) */
+  threads?: ExtThread[];
+}
+
+/**
+ * External metric thread (ISO 261/965) on a round face: shown as a cosmetic thread or cut as a real
+ * helical groove by the CAD kernel. Start point on the axis at the end where the thread begins and
+ * the direction along the axis into the thread, both in the body's own coordinates (m).
+ */
+export interface ExtThread {
+  id: string;
+  body: string;
+  size: string;
+  start: [number, number, number];
+  dir: [number, number, number];
+  length: number;
+  modelled?: boolean;
 }
 
 /** A face picked for a study: its triangles (world, 9 numbers each), centre, normal if flat, area. */

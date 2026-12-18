@@ -1,4 +1,5 @@
 import { cleanPmi } from './pmi';
+import { cleanThread } from './threads';
 import type { Feature, FormaDocument, Part, SheetInfo, Study, StudyFace, StudyLoad } from './model';
 import { sanitizeWebLine } from './webTension';
 import { sanitizeFlow } from './flowSim';
@@ -242,6 +243,10 @@ export function deserialize(text: string): FormaDocument {
   if (Array.isArray(o.pmi)) {
     const pmi = (o.pmi as unknown[]).map(cleanPmi).filter((n): n is NonNullable<typeof n> => !!n).slice(0, 500);
     if (pmi.length) doc.pmi = pmi;
+  }
+  if (Array.isArray(o.threads)) {
+    const th = (o.threads as unknown[]).map(cleanThread).filter((n): n is NonNullable<typeof n> => !!n).slice(0, 500);
+    if (th.length) doc.threads = th;
   }
   const flow = sanitizeFlow(o.flow);
   if (flow) doc.flow = flow;

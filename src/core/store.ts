@@ -12,7 +12,7 @@ import type { PmiNote } from './pmi';
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
-import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
+import { type SavedView, type ExtThread, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -2273,7 +2273,10 @@ export function changeStdPart(partId: string, size: string, given: Record<string
   const features = [...cleared.features];
   features.splice(index < 0 ? features.length : Math.min(index, features.length), 0, ...added);
   const next: Part = { ...part, name: built.part.name, bodies: built.part.bodies, std: built.part.std };
-  commit({ ...cleared, features, parts: (cleared.parts ?? []).map((p) => (p.id === partId ? next : p)) }, { selection: [...next.bodies] });
+  // the library threads of the old size go, the new ones come; notes on the old bodies go too
+  const threads = [...(cleared.threads ?? []).filter((x) => !part.bodies.includes(x.body)), ...(built.doc.threads ?? []).filter((x) => next.bodies.includes(x.body))];
+  const pmi = (cleared.pmi ?? []).filter((x) => !part.bodies.includes(x.body));
+  commit({ ...cleared, features, threads: threads.length ? threads : undefined, pmi: pmi.length ? pmi : undefined, parts: (cleared.parts ?? []).map((p) => (p.id === partId ? next : p)) }, { selection: [...next.bodies] });
 }
 
 /** Puts a tolerance note on a picked face of the model (one undo step); returns its id. */
@@ -2290,13 +2293,32 @@ export function removePmi(id: string) {
   commit({ ...state.doc, pmi: left.length ? left : undefined }, { subSel: state.subSel });
 }
 
+/** External thread on a picked round face (cosmetic, or a real groove when `modelled`). */
+export function addThread(th: Omit<ExtThread, 'id'>): string {
+  const id = newId('thread');
+  commit({ ...state.doc, threads: [...(state.doc.threads ?? []), { ...th, id }] }, { subSel: state.subSel });
+  toast(t('thread.added', { size: th.size }));
+  return id;
+}
+
+export function updateThread(id: string, patch: Partial<Omit<ExtThread, 'id' | 'body'>>) {
+  commit({ ...state.doc, threads: (state.doc.threads ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }, { subSel: state.subSel });
+}
+
+export function removeThread(id: string) {
+  const left = (state.doc.threads ?? []).filter((x) => x.id !== id);
+  commit({ ...state.doc, threads: left.length ? left : undefined }, { subSel: state.subSel });
+}
+
 /** Deletes a standard part from the library completely: its steps and the part entry (one undo step). */
 export function deleteStdPart(partId: string) {
   const part = state.doc.parts?.find((p) => p.id === partId);
   if (!part?.std) return;
   const { doc, removed } = removeFeatures(state.doc, part.std.features);
   const mates = (doc.mates ?? []).filter((m) => m.part !== partId);
-  commit({ ...doc, parts: (doc.parts ?? []).filter((p) => p.id !== partId), mates: mates.length ? mates : undefined }, { selection: [] });
+  const threads = (doc.threads ?? []).filter((x) => !part.bodies.includes(x.body));
+  const pmi = (doc.pmi ?? []).filter((x) => !part.bodies.includes(x.body));
+  commit({ ...doc, parts: (doc.parts ?? []).filter((p) => p.id !== partId), mates: mates.length ? mates : undefined, threads: threads.length ? threads : undefined, pmi: pmi.length ? pmi : undefined }, { selection: [] });
   toast(t('toast.deleted', { n: removed.length }));
 }
 

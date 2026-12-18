@@ -59,6 +59,8 @@ export interface BodySpec {
   splits?: { id: string; axis: 'x' | 'y' | 'z'; offset: number; keep: 'below' | 'above' | 'both'; gap: number }[];
   booleans: BooleanSpec[];
   holes?: HoleSpec[];
+  /** modelled external threads: helical groove cut from outside (body coordinates, OCC conversion in the kernel) */
+  extThreads?: { id: string; start: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number }; major: number; pitch: number; length: number }[];
   /** smooth (SubD) body as triangles in world coordinates (x, height, plan y): becomes a faceted solid for STEP */
   mesh?: { positions: number[]; indices: number[] };
   /** body from a STEP/STL file; `payload` is the file (left out of the cache key, `hash` stands for it) */
@@ -73,7 +75,7 @@ export type HoleSpec = Omit<import('../core/model').HoleFeature, 'type' | 'name'
 };
 
 /** ISO 261 coarse pitches (m) by size. */
-export const THREAD_PITCH: Record<string, number> = { M3: 0.0005, M4: 0.0007, M5: 0.0008, M6: 0.001, M8: 0.00125, M10: 0.0015, M12: 0.00175, M16: 0.002, M20: 0.0025 };
+export const THREAD_PITCH: Record<string, number> = { M3: 0.0005, M4: 0.0007, M5: 0.0008, M6: 0.001, M8: 0.00125, M10: 0.0015, M12: 0.00175, M16: 0.002, M20: 0.0025, M24: 0.003, M30: 0.0035 };
 
 /** Major diameter and pitch of a metric thread label like "M8" (null when unknown). */
 export function threadGeometry(size?: string): { major: number; pitch: number } | null {
@@ -161,6 +163,13 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
       const body = bodySpec(doc, b.tool);
       return body ? [{ id: b.feature.id, op: b.feature.op, body }] : [];
     }),
+    ...(() => {
+      const ext = (doc.threads ?? []).filter((t) => t.modelled && t.body === (solid.copyOf ?? solid.id)).flatMap((t) => {
+        const g = threadGeometry(t.size);
+        return g ? [{ id: t.id, start: { x: t.start[0], y: t.start[1], z: t.start[2] }, dir: { x: t.dir[0], y: t.dir[1], z: t.dir[2] }, major: g.major, pitch: g.pitch, length: t.length }] : [];
+      });
+      return ext.length ? { extThreads: ext } : {};
+    })(),
     ...(solid.place ? { place: solid.place } : {}),
     ...(solid.imported ? { imported: { format: solid.imported.format, hash: solid.imported.hash, payload: solid.imported.data } } : {}),
   };

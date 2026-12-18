@@ -68,6 +68,8 @@ export interface SolidShape {
   patterns: PatternFeature[];
   /** standard holes (hole wizard) */
   holes?: HoleFeature[];
+  /** an external thread is cut as real geometry (set from doc.threads) */
+  realThreads?: boolean;
   /** exact profile when the body does not come from a sketch (walls, sheet metal) */
   profile?: Chain;
   /** sheet metal: thickness, radius, flat length and bends (for the flat pattern) */
@@ -762,6 +764,9 @@ export function rebuild(doc: FormaDocument): RebuildResult {
   }
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
   placeParts(doc, res.solids);
+  // bodies with a modelled external thread go through the CAD kernel (the helix is cut there)
+  const real = new Set((doc.threads ?? []).filter((t) => t.modelled).map((t) => t.body));
+  if (real.size) for (const s of res.solids) if (real.has(s.copyOf ?? s.id)) s.realThreads = true;
   return res;
 }
 
@@ -867,5 +872,5 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
 
 /** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.frame || !!s.imported || !!s.mold || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length;
+  return !!s.frame || !!s.imported || !!s.mold || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length || !!s.realThreads;
 }

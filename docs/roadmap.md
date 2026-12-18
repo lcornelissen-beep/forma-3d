@@ -438,3 +438,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Bedienung: Fläche wählen (Filter „Fläche“) → Abschnitt „Toleranz am Modell“ im Flächenfenster; die Fläche bleibt nach dem Setzen gewählt; Liste mit Löschen; ein Undo-Schritt je Notiz.
 - Anzeige: `viewport/pmiLabels.ts`, Rahmen/Bezug/Passung neben der Fläche entlang ihrer Normale, im Fotomodus und in der Explosionsansicht aus.
 - Zeichnung: Passungen gehen an die Achsen (`applyPmiFits`, auch bei Drehteilen/Importen neue Achsen), Rahmen und Bezüge auf die Ansicht, in der die Fläche als Kante erscheint (gestapelt, nach außen gerichtet), Oberflächensymbol mit Ra.
+
+## Technik 24 (Außengewinde, 18.12. abends)
+- `core/threads.ts` + `doc.threads`: Außengewinde an runden Flächen (Wellen, Bolzen). Größe aus dem Durchmesser (M3–M30 Regelgewinde), beginnt am freien Ende, Länge in mm, Richtung umkehrbar.
+- Anzeige wie in SolidWorks „angedeutet“ (Band + Wendel, `externalThreadDecor`) oder als echte Geometrie: `extThreadCutter` schneidet die ISO-Rille (60°, Tiefe 0,6134·P). Der Schnitt läuft in Millimetern (Körper ×1000, danach zurück), weil OpenCascade mit der Wendel in Metern still nichts schneidet; das Profil bleibt senkrecht zur Wendel (`forceProfileSpineOthogonality`).
+- Normteile: Schrauben und Gewindebolzen aus der Bibliothek bringen ihr Gewinde mit (Gewindelänge b nach Norm). Beim Ändern oder Löschen eines Normteils gehen Gewinde und Toleranzen mit.
+- Zeichnung: Bolzen mit Gewinde bekommen „M…“ an der Achse (`applyThreadNotes`).

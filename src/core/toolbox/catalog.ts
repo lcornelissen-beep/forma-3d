@@ -2,7 +2,7 @@
  * The standard parts library ("Normteile", like the SolidWorks Toolbox): all items, search and
  * building one item into features + an assembly part.
  */
-import { newId, type Feature, type FormaDocument, type Part, type Vec2 } from '../model';
+import { newId, type FormaDocument, type Part, type Vec2 } from '../model';
 import { PartBuilder } from './build';
 import { DRIVES } from './drives';
 import { ELEMENTS } from './elements';
@@ -96,7 +96,7 @@ export function tbSearch(query: string): { item: TbItem; size?: string }[] {
  * Builds the item as features standing upright at plan point `at` (m). `name` names the steps.
  * Returns the features and the bodies of the new part.
  */
-export function tbBuild(item: TbItem, size: string, p: Record<string, number>, at: Vec2, id: (prefix: string) => string, name: string): { features: Feature[]; body: string; bodies: string[] } {
+export function tbBuild(item: TbItem, size: string, p: Record<string, number>, at: Vec2, id: (prefix: string) => string, name: string): ReturnType<PartBuilder['result']> {
   const b = new PartBuilder(id, name, at, item.material);
   item.build(b, size, p);
   return b.result();
@@ -147,7 +147,7 @@ export function tbInsert(
 ): { doc: FormaDocument; part: Part; body: string; name: string } {
   const p = tbParams(item, size, given);
   const name = opts.name?.trim() || tbName(item, size, p, lang);
-  const { features, body, bodies } = tbBuild(item, size, p, at, (q) => newId(q), `${item.std} ${size}`);
+  const { features, body, bodies, threads } = tbBuild(item, size, p, at, (q) => newId(q), `${item.std} ${size}`);
   const turn = opts.turn && opts.turn.some((v) => Math.abs(v) > 1e-9) ? opts.turn : undefined;
   const part: Part = {
     id: newId('part'),
@@ -158,5 +158,6 @@ export function tbInsert(
     ...(turn ? { turn } : {}),
     std: { item: item.id, size, ...(Object.keys(p).length ? { params: p } : {}), features: features.map((f) => f.id), at: [at.x, at.y] },
   };
-  return { doc: { ...doc, features: [...doc.features, ...features], parts: [...(doc.parts ?? []), part] }, part, body, name };
+  const th = threads.map((x) => ({ ...x, id: newId('thread') }));
+  return { doc: { ...doc, features: [...doc.features, ...features], parts: [...(doc.parts ?? []), part], ...(th.length ? { threads: [...(doc.threads ?? []), ...th] } : {}) }, part, body, name };
 }

@@ -8,6 +8,9 @@ import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../cor
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
 import { tbDims, tbItem, tbParams } from '../core/toolbox/catalog';
+import { METRIC_COARSE, THREAD_SIZES, threadEnds, threadSizeFor } from '../core/threads';
+import { toWorld } from '../core/pmi';
+import { solidBox } from '../core/bom';
 import { datumLetters, faceAnchor, fitsFor, GDT_CHARS, GDT_NEEDS_DATUM, GDT_ROUND, nextDatum, nominal, pmiText, PMI_RA, toBody, type PmiKind } from '../core/pmi';
 import { GDT_SYMS, type GdtSym, type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
 import { dist, ellipseOf, ellipsePoints, outlineOf, polylineLength } from '../core/sketch';
@@ -18,7 +21,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -1194,9 +1197,99 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
         )}
         <button className="chip" data-testid="sub-measure" onClick={() => runCommand('tool.measure')}>{t('sub.measure')}</button>
       </div>
+      {el.kind === 'face' && <ThreadSection key={`t${el.body}:${(el.center ?? []).map((v) => v.toFixed(5)).join(',')}:${el.area ?? 0}`} face={el} />}
       {el.kind === 'face' && <PmiSection key={`${el.body}:${(el.center ?? []).map((v) => v.toFixed(5)).join(',')}:${el.area ?? 0}`} face={el} />}
       <p className="muted small">{t('sub.more')}</p>
     </aside>
+  );
+}
+
+/** External thread on a picked shaft face: size from the diameter, start at the free end, cosmetic or real. */
+function ThreadSection({ face }: { face: SubElement }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => (s.lang === 'en' ? 'en' : 'de'));
+  const anchor = useMemo(() => faceAnchor(face), [face]);
+  const cyl = anchor?.cyl && !anchor.cyl.hole ? anchor.cyl : null;
+  const dMm = cyl ? nominal(cyl.radius) : 0;
+  const [size, setSize] = useState(() => threadSizeFor(dMm) ?? '');
+  const [len, setLen] = useState<number | null>(null);
+  const [modelled, setModelled] = useState(false);
+  const [flip, setFlip] = useState(false);
+  if (!cyl) return null;
+  const solid = rebuild(doc).solids.find((x) => x.id === face.body);
+  const base = face.body.replace(/~\d+$/, '');
+  // the free end: farther from the middle of the body (a bolt's tip, not its head)
+  const box = solid ? solidBox(solid) : null;
+  const mid: [number, number, number] = box ? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2] : cyl.center;
+  const midW = solid?.place ? toWorld(solid.place, mid, [0, 1, 0]).p : mid;
+  const auto = threadEnds(face.tris ?? [], cyl, midW);
+  const ends = flip ? { start: [0, 1, 2].map((i) => auto.start[i] + auto.dir[i] * auto.length) as [number, number, number], dir: auto.dir.map((v) => -v) as [number, number, number], length: auto.length } : auto;
+  const length = len ?? ends.length;
+  const own = (doc.threads ?? []).filter((x) => x.body === base);
+  const add = () => {
+    if (!size) return;
+    const local = toBody(solid?.place, ends.start, ends.dir);
+    addThread({ body: base, size, start: local.p, dir: local.n, length: Math.min(length, ends.length), ...(modelled ? { modelled: true } : {}) });
+  };
+  return (
+    <div className="pmi-section" data-testid="thread-section">
+      <div className="section-label">{t('thread.title')}</div>
+      <label className="field">
+        <span>{t('thread.size')}</span>
+        <select value={size} onChange={(e) => setSize(e.target.value)} data-testid="thread-size">
+          {!threadSizeFor(dMm) && <option value="">{t('thread.noFit', { d: String(dMm).replace('.', lang === 'de' ? ',' : '.') })}</option>}
+          {THREAD_SIZES.map((x) => <option key={x} value={x}>{x} × {String(METRIC_COARSE[x]).replace('.', lang === 'de' ? ',' : '.')}</option>)}
+        </select>
+      </label>
+      <LengthInline label={t('thread.length')} value={length} onChange={(v) => setLen(Math.max(0.0005, Math.min(v, ends.length)))} testId="thread-length" unit={unit} lang={lang} />
+      <label className="check" title={t('thread.modelled.title')}>
+        <input type="checkbox" checked={modelled} onChange={(e) => setModelled(e.target.checked)} data-testid="thread-modelled" /> {t('thread.modelled')}
+      </label>
+      <div className="chips">
+        <button className="chip" onClick={() => setFlip(!flip)} aria-pressed={flip} title={t('thread.flip.title')} data-testid="thread-flip">{t('thread.flip')}</button>
+        <button className="chip on" disabled={!size} onClick={add} data-testid="thread-add">{t('thread.add')}</button>
+      </div>
+      {own.length > 0 && (
+        <ul className="pmi-list" data-testid="thread-list">
+          {own.map((x) => (
+            <li key={x.id}>
+              <span className="pmi-tag">{x.size} × {formatLength(x.length, unit, lang)}</span>
+              <span className="row-actions">
+                <label className="check small" title={t('thread.modelled.title')}>
+                  <input type="checkbox" checked={!!x.modelled} onChange={(e) => updateThread(x.id, { modelled: e.target.checked || undefined })} data-testid={`thread-real-${x.id}`} /> {t('thread.real')}
+                </label>
+                <button className="icon-btn ghost small" onClick={() => removeThread(x.id)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`thread-del-${x.id}`}><Icon.trash /></button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Small length field: shows the value in the display unit, takes typed numbers in that unit. */
+function LengthInline({ label, value, onChange, testId, unit, lang }: { label: string; value: number; onChange: (v: number) => void; testId: string; unit: ReturnType<typeof getState>['displayUnit']; lang: 'de' | 'en' }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        inputMode="decimal"
+        value={text ?? formatLength(value, unit, lang)}
+        onFocus={(e) => { setText(formatLength(value, unit, lang)); e.target.select(); }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          const v = text === null ? null : parseLength(text, unit);
+          setText(null);
+          if (v !== null && v > 0) onChange(v);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        data-testid={testId}
+      />
+    </label>
   );
 }
 

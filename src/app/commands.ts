@@ -1,4 +1,5 @@
 import { applyPmiFits, pmiSheetNotes } from '../core/pmi';
+import { applyThreadNotes } from '../core/threads';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
@@ -436,7 +437,8 @@ export async function makeDrawing(section = false) {
     const base = { title: doc.name || 'FORMA', date, lang, materialName: (id: string) => store.t(`mat.${id}` as never) };
     const pages: DrawingPage[] = [];
     const views = await project(specs, kept);
-    const axesOf = (list: typeof kept) => applyPmiFits(doc, list, drawingAxes(doc, list), (a) => ({ center: a.center, dir: a.dir, r: a.r, from: a.from, to: a.to, note: { d: a.d, fit: a.fit } }));
+    const axesOf = (list: typeof kept) =>
+      applyThreadNotes(doc, list, applyPmiFits(doc, list, drawingAxes(doc, list), (a) => ({ center: a.center, dir: a.dir, r: a.r, from: a.from, to: a.to, note: { d: a.d, fit: a.fit } })), (a) => ({ center: a.center, dir: a.dir, r: a.r, from: a.from, to: a.to, note: { d: a.d, thread: a.thread } }));
     const pmiOf = (list: typeof kept) => {
       const notes = pmiSheetNotes(doc, list);
       return notes.length ? { pmi: notes } : {};

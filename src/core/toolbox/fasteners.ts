@@ -76,6 +76,7 @@ export const FASTENERS: TbItem[] = [
     build: (b, s, p) => {
       const [sw, k] = pick(HEX, s);
       shank(b, dOf(s), p.l, 'Schaft');
+      b.thread(s, 0, p.l);
       b.prism(hexagon(sw), k, p.l, { label: 'Kopf' });
     },
   },
@@ -86,6 +87,7 @@ export const FASTENERS: TbItem[] = [
     build: (b, s, p) => {
       const [sw, k] = pick(HEX, s);
       shank(b, dOf(s), p.l, 'Schaft');
+      b.thread(s, 0, Math.min(p.l, p.l <= 125 ? 2 * dOf(s) + 6 : 2 * dOf(s) + 12));
       b.prism(hexagon(sw), k, p.l, { label: 'Kopf' });
     },
   },
@@ -97,6 +99,7 @@ export const FASTENERS: TbItem[] = [
       const d = dOf(s);
       const [dk, sk, t] = pick(SHCS, s);
       shank(b, d, p.l, 'Schaft');
+      b.thread(s, 0, Math.min(p.l, 2 * d + 12));
       const c = d * 0.08;
       b.revolve([[0, p.l], [dk / 2, p.l], [dk / 2, p.l + d - c], [dk / 2 - c, p.l + d], [0, p.l + d]], { label: 'Kopf' });
       hexSocket(b, sk, p.l + d, t);
@@ -112,6 +115,7 @@ export const FASTENERS: TbItem[] = [
       const [dk, k, sk] = pick(CSK, s);
       // total length includes the 90° head
       b.revolve([[0, 0], [d / 2 - 0.3, 0], [d / 2, 0.3], [d / 2, p.l - k], [dk / 2, p.l], [0, p.l]]);
+      b.thread(s, 0, p.l - k);
       hexSocket(b, sk, p.l, Math.min(k * 0.9, sk * 0.9));
     },
   },
@@ -123,6 +127,7 @@ export const FASTENERS: TbItem[] = [
       const d = dOf(s);
       const [dk, k, sk] = pick(BUTTON, s);
       shank(b, d, p.l, 'Schaft');
+      b.thread(s, 0, p.l);
       // dome: quarter ellipse through (dk/2, l + 0.25 k) and (0, l + k)
       const pts: [number, number][] = [[0, p.l], [dk / 2, p.l], [dk / 2, p.l + 0.25 * k]];
       for (let i = 1; i <= 6; i++) {
@@ -141,6 +146,7 @@ export const FASTENERS: TbItem[] = [
       const d = dOf(s);
       const c = d * 0.15;
       b.revolve([[0, 0], [d / 2 - c, 0], [d / 2, c], [d / 2, p.l - c], [d / 2 - c, p.l], [0, p.l]]);
+      b.thread(s, 0, p.l);
       hexSocket(b, pick(SET, s), p.l, Math.min(p.l * 0.6, d));
     },
   },
@@ -154,6 +160,9 @@ export const FASTENERS: TbItem[] = [
       // l is the length above the screw-in end
       const L = p.l + d;
       b.revolve([[0, 0], [d / 2 - c, 0], [d / 2, c], [d / 2, L - c], [d / 2 - c, L], [0, L]]);
+      // screw-in end from below, nut end from the top
+      b.thread(s, 0, d);
+      b.thread(s, L, Math.min(p.l * 0.7, 2 * d + 6), -1);
     },
   },
   {

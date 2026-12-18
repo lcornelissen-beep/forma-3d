@@ -1,4 +1,5 @@
-import { buildHoleDecor } from './holeDecor';
+import { buildHoleDecor, externalThreadDecor } from './holeDecor';
+import { threadsInWorld } from '../core/threads';
 import { motionMatrix } from '../core/motion';
 import { flowClock, motionClock } from '../app/motionClock';
 import { simulateFlow, type FlowLine, type FlowResult } from '../core/flowSim';
@@ -2709,7 +2710,10 @@ export class Viewport {
   private syncHoleDecor(s: AppState) {
     if (!this.holeDecor.parent) this.scene.add(this.holeDecor);
     this.clearGroup(this.holeDecor);
-    if (s.photo || !s.doc.features.some((f) => f.type === 'hole')) return;
+    if (s.photo || (!s.doc.features.some((f) => f.type === 'hole') && !s.doc.threads?.length)) {
+      this.renderer.domElement.setAttribute('data-ext-threads', '0');
+      return;
+    }
     const places = new Map<string, THREE.Matrix4>();
     for (const solid of rebuild(s.doc).solids) if (solid.place) places.set(solid.id, new THREE.Matrix4().fromArray(placementMatrix(solid.place)));
     const placeOf = (body: string) => places.get(body) ?? null;
@@ -2726,6 +2730,9 @@ export class Viewport {
     const ghost = s.quick?.kind === 'hole' ? s.quick.featureId : null;
     const g = buildHoleDecor(s.doc, boxOf, ghost, placeOf);
     this.holeDecor.add(...g.children);
+    const ext = externalThreadDecor(threadsInWorld(s.doc, rebuild(s.doc).solids));
+    if (ext.length) this.holeDecor.add(...ext);
+    this.renderer.domElement.setAttribute('data-ext-threads', String(ext.length));
     this.renderer.domElement.setAttribute('data-hole-decor', `${this.holeDecor.children.filter((c) => c.userData.kind === 'cosmeticThread').length}/${this.holeDecor.children.some((c) => c.userData.kind === 'screwGhost') ? 1 : 0}`);
   }
 

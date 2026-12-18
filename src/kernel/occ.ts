@@ -354,6 +354,36 @@ export function threadCutter(r: R, h: NonNullable<BodySpec['holes']>[number], le
   return onHoleAxis(groove, h);
 }
 
+/**
+ * Helical groove of an ISO metric external thread (60°, crest flat P/8, root flat P/4, depth 0.6134·P),
+ * from a little outside the start end along the axis for `length`. Built in millimetres (`k` = 1000):
+ * OpenCascade's fixed tolerances make the boolean with a helix sweep fail silently at metre scale.
+ */
+export function extThreadCutter(r: R, t: NonNullable<BodySpec['extThreads']>[number], k = 1000): Shape | null {
+  const P = t.pitch * k;
+  const length = t.length * k;
+  if (!(length > P)) return null;
+  const rMaj = (t.major / 2) * k;
+  const rRoot = rMaj - 0.6134 * P;
+  // 60° flanks up to the major diameter, then straight out a little (turns must not touch: width < P)
+  const over = 0.15 * P;
+  const half = (7 * P) / 16;
+  const prof = r
+    .draw([rRoot, -P / 8])
+    .lineTo([rMaj, -half])
+    .lineTo([rMaj + over, -half])
+    .lineTo([rMaj + over, half])
+    .lineTo([rMaj, half])
+    .lineTo([rRoot, P / 8])
+    .close()
+    .sketchOnPlane(new r.Plane([0, 0, -P], [1, 0, 0], [0, -1, 0])) as Replicad.Sketch;
+  const helix = r.makeHelix(P, length + P, rRoot, [0, 0, -P], [0, 0, 1]);
+  // profile kept square to the helix, otherwise the cut is silently dropped
+  const groove = r.genericSweep((prof as unknown as { wire: Replicad.Wire }).wire, helix, { frenet: true, forceProfileSpineOthogonality: true }, false) as Shape;
+  // +Z onto the thread axis: the hole helper takes the normal pointing out of the material
+  return onHoleAxis(groove, { point: { x: t.start.x * k, y: t.start.y * k, z: t.start.z * k }, normal: { x: -t.dir.x, y: -t.dir.y, z: -t.dir.z } } as NonNullable<BodySpec['holes']>[number]);
+}
+
 /** Turns a cutter built around +Z (from the origin into the material) onto the hole's point and axis. */
 function onHoleAxis(cutter: Shape, h: NonNullable<BodySpec['holes']>[number]): Shape {
   const d = holeAxis(h);
@@ -510,6 +540,25 @@ export function buildShape(r: R, spec: BodySpec, opts: { cosmeticThreads?: boole
     } catch {
       errors.push({ featureId: h.id, code: 'kernel' });
     }
+  }
+  // external threads: a helical groove cut into the round face from outside
+  // (cut in millimetres, see extThreadCutter)
+  const ext = opts.cosmeticThreads ? [] : (spec.extThreads ?? []);
+  if (ext.length) {
+    let mm = shape.scale(1000, [0, 0, 0]) as Shape;
+    let cut = false;
+    for (const t of ext) {
+      try {
+        const groove = extThreadCutter(r, t);
+        if (groove) {
+          mm = mm.cut(groove) as Shape;
+          cut = true;
+        }
+      } catch {
+        errors.push({ featureId: t.id, code: 'kernel' });
+      }
+    }
+    if (cut) shape = mm.scale(0.001, [0, 0, 0]) as Shape;
   }
   // single picked edges, found by a point on them (world → OCC: x, −z, y)
   for (const f of spec.fillets) {

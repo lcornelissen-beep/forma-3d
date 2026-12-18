@@ -68,6 +68,16 @@ describe('standard parts library', () => {
     expect(tbSearch('gibt es nicht xyz')).toEqual([]);
   });
 
+  it('gives every screw and stud its external thread', () => {
+    for (const item of TOOLBOX.filter((i) => i.cat === 'screws' || i.id === 'din938')) {
+      const r = tbBuild(item, item.def, tbParams(item, item.def, {}), { x: 0, y: 0 }, id, item.std);
+      expect(r.threads.length, item.id).toBeGreaterThan(0);
+      expect(r.threads.every((t) => t.body === r.body && t.size === item.def && t.length > 0)).toBe(true);
+    }
+    const bolt = tbBuild(tbItem('iso4762')!, 'M10', tbParams(tbItem('iso4762')!, 'M10', { l: 100 }), { x: 0, y: 0 }, id, 'x');
+    expect(bolt.threads[0].length).toBeCloseTo(0.032, 6);
+  });
+
   it('takes the nearest allowed length', () => {
     expect(tbParams(tbItem('iso4762')!, 'M8', { l: 33 }).l).toBe(35);
   });

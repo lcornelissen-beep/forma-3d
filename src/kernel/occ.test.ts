@@ -787,6 +787,41 @@ describe('modelled threads', () => {
   }, 60_000);
 });
 
+describe('external threads', () => {
+  it('an M8 shaft with a 15 mm modelled thread from its bottom end: the groove takes a good part of the thread ring', () => {
+    const docOf = (modelled: boolean) =>
+      ({
+        ...emptyDocument(),
+        features: [
+          { id: 'c', type: 'circle', name: 'K', cx: 0, cy: 0, r: 0.004 },
+          { id: 'p', type: 'pushpull', name: 'Welle', target: 'c', distance: 0.03 },
+        ],
+        threads: [{ id: 't', body: 'p', size: 'M8', start: [0, 0, 0], dir: [0, 1, 0], length: 0.015, ...(modelled ? { modelled: true } : {}) }],
+      }) as FormaDocument;
+    const plainSpec = allBodySpecs(docOf(false))[0];
+    const threadSpec = allBodySpecs(docOf(true))[0];
+    expect(plainSpec.extThreads).toBeUndefined();
+    expect(threadSpec.extThreads).toEqual([{ id: 't', start: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 1, z: 0 }, major: 0.008, pitch: 0.00125, length: 0.015 }]);
+    const plain = buildBody(replicad, plainSpec);
+    const threaded = buildBody(replicad, threadSpec);
+    expect(threaded.errors).toEqual([]);
+    const v0 = volume(plain.mesh!);
+    const v1 = volume(threaded.mesh!);
+    expect(v0).toBeCloseTo(Math.PI * 0.004 ** 2 * 0.03, 8);
+    // thread ring between the root (d − 1.2268·P) and the major diameter over 15 mm
+    const rRoot = 0.004 - 0.6134 * 0.00125;
+    const ring = Math.PI * (0.004 ** 2 - rRoot ** 2) * 0.015;
+    expect(v0 - v1).toBeGreaterThan(ring * 0.3);
+    expect(v0 - v1).toBeLessThan(ring * 0.9);
+    // the groove really reaches the root diameter (a dropped cut would leave every point at r = 4 mm)
+    const p = threaded.mesh!.positions;
+    let rMin = 1;
+    for (let i = 0; i < p.length; i += 3) rMin = Math.min(rMin, Math.hypot(p[i], p[i + 2]));
+    expect(rMin).toBeCloseTo(rRoot, 5);
+    expect(threaded.mesh!.indices.length).toBeGreaterThan(plain.mesh!.indices.length * 10);
+  }, 120_000);
+});
+
 describe('guided loft in the kernel', () => {
   it('a vase: two Ø40 circles, a guide bulging to Ø60, more volume than the plain cylinder', () => {
     const doc = (guide: boolean) =>
