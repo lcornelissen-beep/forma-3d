@@ -3,6 +3,7 @@ import { applyThreadNotes } from '../core/threads';
 import { collisionFinding, designCheck, matGroup, MIN_WALL, minWall, wallFinding, type Finding } from '../core/designCheck';
 import { tbItem } from '../core/toolbox/catalog';
 import { devicesOf, signalCsv } from '../core/electric';
+import { schematic } from '../core/schematic';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
@@ -433,6 +434,32 @@ export async function releaseVersion() {
   }
 }
 
+/** All sheets of the circuit diagram of the current machine. */
+export function currentSchematic() {
+  const st = store.getState();
+  return schematic(st.doc, st.lang === 'en' ? 'en' : 'de');
+}
+
+function openSchematic() {
+  if (!(store.getState().doc.parts ?? []).some((p) => p.joint?.drive)) return store.toast(store.t('plc.empty'));
+  store.setState({ schematic: { open: true, sheet: 0 } });
+}
+
+/** The shown sheet of the circuit diagram as SVG. */
+export function downloadSchematic() {
+  const st = store.getState();
+  const s = currentSchematic();
+  const n = Math.min(st.schematic.sheet, s.sheets.length - 1);
+  const name = `${fileBase()}-stromlaufplan-blatt${n + 1}.svg`;
+  download(s.sheets[n].svg, name, 'image/svg+xml');
+  store.toast(store.t('toast.exportedCad', { name }));
+}
+
+/** All sheets of the circuit diagram to the printer (A3 landscape, also "save as PDF"). */
+export function printSchematic() {
+  printSvgs(currentSchematic().sheets.map((s) => s.svg));
+}
+
 export function exportSignalCsv() {
   const st = store.getState();
   const lang = st.lang === 'en' ? 'en' : 'de';
@@ -641,7 +668,11 @@ export function downloadCutList(): boolean {
 export function printDrawing() {
   const sheet = store.getState().drawingSheet;
   if (!sheet) return;
-  const svgs = allDrawingSvgs().map((x) => x.replace(/^<\?xml[^>]*>\s*/, ''));
+  printSvgs(allDrawingSvgs());
+}
+
+function printSvgs(list: string[]) {
+  const svgs = list.map((x) => x.replace(/^<\?xml[^>]*>\s*/, ''));
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
   document.body.appendChild(frame);
@@ -883,6 +914,7 @@ export const commands: Command[] = [
     else store.toast(store.t('parts.copy.none'), 'error');
   } },
   { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library normteil-bibliothek werkzeugbank bibliothek katalog lager kugellager wälzlager zahnrad kettenrad riemenscheibe passfeder sicherungsring stift bolzen o-ring dichtung flansch rohr profil hutschiene klemme motor zylinder bearing gear sprocket pulley key circlip pin seal flange pipe rail', run: () => store.setState({ stdParts: true }) },
+  { id: 'schematic', title: 'cmd.schematic', keywords: 'stromlaufplan schaltplan elektroplan elektrik elektro eplan iec 60617 81346 hauptstromkreis motor schütz motorschutz not-halt sicherheitsschaltgerät sps karte klemmen betriebsmittelliste circuit diagram wiring diagram schematic electrical main circuit contactor emergency stop device list', run: openSchematic },
   { id: 'plc', title: 'cmd.plc', keywords: 'sps plc steuerung elektrik elektro signale signalliste ein ausgänge e/a io zuordnungsliste grafcet ablaufsteuerung schrittkette bmk betriebsmittelkennzeichen iec 81346 sensor ventil schütz taster not-halt virtuelle inbetriebnahme signals inputs outputs sequence step chain electrical virtual commissioning', run: () => store.openPlc() },
   { id: 'calc', title: 'cmd.calc', keywords: 'rechner berechnen berechnung maßkette toleranzkette toleranzrechnung schraube schraubenberechnung vdi 2230 vorspannkraft anziehdrehmoment lager lebensdauer l10 iso 281 welle wellenberechnung torsion biegung festigkeit calculator tolerance stack bolt preload torque bearing life shaft strength', run: () => store.openCalc() },
   { id: 'designCheck', title: 'cmd.designCheck', keywords: 'konstruktion prüfen konstruktionsprüfung prüfung freigabe design checker dfm fertigungsgerecht wandstärke randabstand kernloch einschraubtiefe gewinde bohrung kollision fehler check design review release manufacturability wall thickness edge distance tap drill thread engagement', run: () => void runDesignCheck() },
@@ -976,7 +1008,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];

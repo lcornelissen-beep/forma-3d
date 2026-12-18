@@ -156,7 +156,10 @@ function PlcView({ now, running }: { now: number; running: boolean }) {
       {io('I')}
       <h3 className="small">{t('plc.outputs')}</h3>
       {io('Q')}
-      <button className="btn" onClick={exportSignalCsv} data-testid="plc-csv">{t('plc.csv')}</button>
+      <div className="plc-actions">
+        <button className="btn" onClick={() => setState({ schematic: { open: true, sheet: 0 } })} data-testid="plc-schematic">{t('plc.schematic')}</button>
+        <button className="btn" onClick={exportSignalCsv} data-testid="plc-csv">{t('plc.csv')}</button>
+      </div>
       <p className="field-note">{t('plc.note')}</p>
     </>
   );

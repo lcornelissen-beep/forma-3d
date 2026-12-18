@@ -51,3 +51,48 @@ test('PLC tab: GRAFCET steps and I/O lamps follow the running motion study', asy
   await page.getByTestId('plc-csv').click();
   expect((await dl).suggestedFilename()).toMatch(/\.csv$/);
 });
+
+test('circuit diagram: sheets from the machine, cross references, SVG download', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  await page.waitForTimeout(1000);
+  await page.getByTestId('open-palette').click();
+  await page.getByTestId('palette-input').fill('maschine vorlage');
+  await page.getByTestId('palette-input').press('Enter');
+  await page.getByTestId('machine-tpl-slitter_rewinder').click();
+  await page.getByTestId('machine-build').click();
+  await page.getByTestId('machine-play').click();
+  await page.getByTestId('motion-tab-plc').click();
+  await page.getByTestId('plc-schematic').click();
+  const dlg = page.getByTestId('schematic-dialog');
+  await expect(dlg).toBeVisible();
+  await expect(page.getByTestId('schematic-sheet-0')).toContainText('Einspeisung und Hauptstromkreise');
+  const svgOf = async () => decodeURIComponent((await page.getByTestId('schematic-svg').getAttribute('src'))!.split(',')[1]);
+  const main = await svgOf();
+  for (const t of ['-QB0', '-FC1', '-QA1', '-MA1', '3~']) expect(main).toContain(t);
+  await page.waitForTimeout(300);
+  await dlg.screenshot({ path: 'test-results/schematic-main.png' });
+  // the outputs sheet points back to the main contacts
+  const tabs = page.locator('[data-testid^="schematic-sheet-"]');
+  const count = await tabs.count();
+  expect(count).toBeGreaterThanOrEqual(5);
+  await page.getByRole('tab', { name: /SPS Ausgänge/ }).first().click();
+  const out = await svgOf();
+  expect(out).toContain('%Q0.0');
+  expect(out).toMatch(/\/1\.\d/);
+  await page.waitForTimeout(300);
+  await dlg.screenshot({ path: 'test-results/schematic-outputs.png' });
+  await page.getByTestId(`schematic-sheet-${count - 1}`).click();
+  expect(await svgOf()).toContain('Betriebsmittelliste');
+  const dl = page.waitForEvent('download');
+  await page.getByTestId('schematic-download').click();
+  expect((await dl).suggestedFilename()).toMatch(/stromlaufplan-blatt\d+\.svg$/);
+  await page.getByTestId('schematic-close').click();
+  await expect(dlg).toBeHidden();
+});

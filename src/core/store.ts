@@ -225,6 +225,8 @@ export interface AppState {
   check: { open: boolean; running: boolean; findings: import('./designCheck').Finding[] | null; focus: string | null };
   /** engineering calculators: open tab and a size picked from a standard part */
   calc: { open: boolean; tab: 'stack' | 'bolt' | 'bearing' | 'shaft'; bolt?: string; bearing?: string };
+  /** circuit diagram dialog (sheets drawn from the machine) and the sheet shown */
+  schematic: { open: boolean; sheet: number };
   /** result of the last collision check: overlapping body pairs (null = not checked) */
   collisions: { a: string; b: string; volume: number }[] | null;
   /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
@@ -384,6 +386,7 @@ export function createInitialState(): AppState {
     collisions: null,
     check: { open: false, running: false, findings: null, focus: null },
     calc: { open: false, tab: 'stack' },
+    schematic: { open: false, sheet: 0 },
     stdParts: false,
     assistantOpen: false,
     stickyTool: p.stickyTool,

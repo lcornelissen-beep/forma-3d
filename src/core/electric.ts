@@ -50,8 +50,10 @@ export function devicesOf(doc: FormaDocument, lang: 'de' | 'en'): ElDevice[] {
     const d = p.joint!.drive!;
     if (d.mode === 'turn') {
       m++;
+      const r = Math.abs(d.rpm);
+      const rpm = r >= 10 ? String(Math.round(r)) : (Math.round(r * 10) / 10).toString().replace('.', lang === 'de' ? ',' : '.');
       output({ id: `qa${m}`, bmk: `-QA${m}`, kind: 'contactor', name: L(lang, `Schütz Motor ${p.name}`, `Contactor motor ${p.name}`), part: p.id });
-      out.push({ id: `ma${m}`, bmk: `-MA${m}`, kind: 'motor', name: L(lang, `Motor ${p.name} (${Math.abs(d.rpm)} min⁻¹)`, `Motor ${p.name} (${Math.abs(d.rpm)} rpm)`), part: p.id });
+      out.push({ id: `ma${m}`, bmk: `-MA${m}`, kind: 'motor', name: L(lang, `Motor ${p.name} (${rpm} min⁻¹)`, `Motor ${p.name} (${rpm} rpm)`), part: p.id });
     } else {
       c++;
       output({ id: `qm${c}`, bmk: `-QM${c}`, kind: 'valve', name: L(lang, `5/2-Wegeventil ${p.name} (Spule ausfahren)`, `5/2-way valve ${p.name} (coil extend)`), part: p.id });
