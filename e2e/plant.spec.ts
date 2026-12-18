@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+
+test('plant with piping: choices only, design notes, 3D plant, P&ID and line list', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  await page.waitForTimeout(1000);
+  await page.getByTestId('open-palette').click();
+  await page.getByTestId('palette-input').fill('rohrleitung pumpe');
+  await page.getByTestId('palette-input').press('Enter');
+  const dlg = page.getByTestId('plant-dialog');
+  await expect(dlg).toBeVisible();
+  await page.getByTestId('plant-flow').getByRole('radio', { name: '20 m³/h' }).click();
+  await page.getByTestId('plant-medium').getByRole('radio', { name: 'Wasser-Glykol 30 %' }).click();
+  await dlg.screenshot({ path: 'test-results/plant-dialog.png' });
+  await page.getByTestId('plant-build').click();
+  const notes = page.getByTestId('plant-notes');
+  await expect(notes).toContainText('Förderhöhe');
+  await expect(notes).toContainText('NPSH');
+  await expect(notes).toContainText('EN 1092-1');
+  await expect(notes).toContainText('-WG-1.4404');
+  const parts = await page.evaluate(() => (window as any).__forma.parts() as { name: string; fixed?: boolean }[]);
+  for (const t of ['T-101 ', 'P-101 ', 'W-101 ', 'V-101 ', 'F-101 ', 'FI-101 ', 'LSL-101 ', 'Rohrhalter']) expect(parts.some((p) => p.name.startsWith(t))).toBe(true);
+  expect(parts.every((p) => p.fixed)).toBe(true);
+  await page.getByTestId('plant-close').click();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/plant-3d.png' });
+  // P&ID from the palette
+  await page.getByTestId('open-palette').click();
+  await page.getByTestId('palette-input').fill('fließschema');
+  await page.getByTestId('palette-input').press('Enter');
+  const sheet = page.getByTestId('schematic-dialog');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('heading')).toHaveText('R&I-Fließschema');
+  const svg = decodeURIComponent((await page.getByTestId('schematic-svg').getAttribute('src'))!.split(',')[1]);
+  for (const t of ['P-101', 'W-101', 'LSL', 'Trockenlaufschutz', 'ISO 10628-2']) expect(svg).toContain(t);
+  await page.waitForTimeout(300);
+  await sheet.screenshot({ path: 'test-results/plant-pid.png' });
+  await page.getByTestId('schematic-sheet-1').click();
+  await page.waitForTimeout(300);
+  await sheet.screenshot({ path: 'test-results/plant-list.png' });
+  const dl = page.waitForEvent('download');
+  await page.getByTestId('pid-csv').click();
+  expect((await dl).suggestedFilename()).toMatch(/rohrleitungsliste\.csv$/);
+});

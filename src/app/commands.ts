@@ -5,6 +5,7 @@ import { tbItem } from '../core/toolbox/catalog';
 import { devicesOf, signalCsv } from '../core/electric';
 import { schematic } from '../core/schematic';
 import { buildCabinet } from '../core/cabinet';
+import { designPlant, lineListCsv, pidSheets } from '../core/piping';
 import { addKit } from '../core/machineKit';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
@@ -455,22 +456,46 @@ export function placeCabinet() {
 
 function openSchematic() {
   if (!(store.getState().doc.parts ?? []).some((p) => p.joint?.drive)) return store.toast(store.t('plc.empty'));
-  store.setState({ schematic: { open: true, sheet: 0 } });
+  store.setState({ schematic: { open: true, sheet: 0, kind: 'electric' } });
 }
 
-/** The shown sheet of the circuit diagram as SVG. */
+/** Sheets of the dialog: the circuit diagram or the P&ID of the process plant. */
+export function currentSheets(): { title: string; svg: string }[] {
+  const st = store.getState();
+  const lang = st.lang === 'en' ? 'en' : 'de';
+  if (st.schematic.kind === 'pid') return st.doc.plant ? pidSheets(designPlant(st.doc.plant, [0, 0, 0], lang), st.doc.name || (lang === 'de' ? 'Anlage' : 'Plant'), lang) : [];
+  return currentSchematic().sheets;
+}
+
+/** The shown sheet (circuit diagram or P&ID) as SVG. */
 export function downloadSchematic() {
   const st = store.getState();
-  const s = currentSchematic();
-  const n = Math.min(st.schematic.sheet, s.sheets.length - 1);
-  const name = `${fileBase()}-stromlaufplan-blatt${n + 1}.svg`;
-  download(s.sheets[n].svg, name, 'image/svg+xml');
+  const s = currentSheets();
+  if (!s.length) return;
+  const n = Math.min(st.schematic.sheet, s.length - 1);
+  const name = `${fileBase()}-${st.schematic.kind === 'pid' ? 'ri-fliessschema' : 'stromlaufplan'}-blatt${n + 1}.svg`;
+  download(s[n].svg, name, 'image/svg+xml');
   store.toast(store.t('toast.exportedCad', { name }));
 }
 
-/** All sheets of the circuit diagram to the printer (A3 landscape, also "save as PDF"). */
+/** All sheets to the printer (A3 landscape, also "save as PDF"). */
 export function printSchematic() {
-  printSvgs(currentSchematic().sheets.map((s) => s.svg));
+  printSvgs(currentSheets().map((s) => s.svg));
+}
+
+/** Line list of the process plant as CSV. */
+export function exportLineList() {
+  const st = store.getState();
+  if (!st.doc.plant) return;
+  const lang = st.lang === 'en' ? 'en' : 'de';
+  const name = `${fileBase()}-rohrleitungsliste.csv`;
+  download(lineListCsv(designPlant(st.doc.plant, [0, 0, 0], lang), lang), name, 'text/csv');
+  store.toast(store.t('toast.exportedCad', { name }));
+}
+
+function openPid() {
+  if (!store.getState().doc.plant) return store.setState({ plantOpen: true });
+  store.setState({ schematic: { open: true, sheet: 0, kind: 'pid' } });
 }
 
 export function exportSignalCsv() {
@@ -927,6 +952,8 @@ export const commands: Command[] = [
     else store.toast(store.t('parts.copy.none'), 'error');
   } },
   { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library normteil-bibliothek werkzeugbank bibliothek katalog lager kugellager wälzlager zahnrad kettenrad riemenscheibe passfeder sicherungsring stift bolzen o-ring dichtung flansch rohr profil hutschiene klemme motor zylinder bearing gear sprocket pulley key circlip pin seal flange pipe rail', run: () => store.setState({ stdParts: true }) },
+  { id: 'plant', title: 'cmd.plant', keywords: 'anlagenbau rohrleitung rohrleitungen rohr pumpe behälter tank kreislauf kühlwasser umfüllen wärmetauscher wärmeübertrager armatur ventil kugelhahn flansch dn pn nennweite druckverlust förderhöhe npsh process plant piping pipe pump tank vessel cooling circuit transfer heat exchanger valve flange pressure drop head', run: () => store.setState({ plantOpen: true }) },
+  { id: 'pid', title: 'cmd.pid', keywords: 'r&i ri fließschema rohrleitungs und instrumentenfließschema pid p&id iso 10628 rohrleitungsliste messstellen instrumente iec 62424 piping and instrumentation diagram line list', run: openPid },
   { id: 'cabinet', title: 'cmd.cabinet', keywords: 'schaltschrank schrank elektro elektrik montageplatte hutschiene kabelkanal klemmen klemmleiste bestückung aufbau wärme verlustleistung lüfter kühlgerät en 61439 control cabinet enclosure panel layout din rail wire duct terminals heat losses cooling', run: () => void placeCabinet() },
   { id: 'schematic', title: 'cmd.schematic', keywords: 'stromlaufplan schaltplan elektroplan elektrik elektro eplan iec 60617 81346 hauptstromkreis motor schütz motorschutz not-halt sicherheitsschaltgerät sps karte klemmen betriebsmittelliste circuit diagram wiring diagram schematic electrical main circuit contactor emergency stop device list', run: openSchematic },
   { id: 'plc', title: 'cmd.plc', keywords: 'sps plc steuerung elektrik elektro signale signalliste ein ausgänge e/a io zuordnungsliste grafcet ablaufsteuerung schrittkette bmk betriebsmittelkennzeichen iec 81346 sensor ventil schütz taster not-halt virtuelle inbetriebnahme signals inputs outputs sequence step chain electrical virtual commissioning', run: () => store.openPlc() },
@@ -1022,7 +1049,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'cabinet', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'cabinet', 'plant', 'pid', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];

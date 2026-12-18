@@ -720,6 +720,8 @@ export interface FormaDocument {
   pmi?: import('./pmi').PmiNote[];
   /** external threads on round faces of bodies (shafts, bolts, studs) */
   threads?: ExtThread[];
+  /** process plant (piping): the design choices, so the P&ID and line list can be drawn again */
+  plant?: import('./piping').PlantSpec;
 }
 
 /**

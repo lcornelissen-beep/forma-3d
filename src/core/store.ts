@@ -226,7 +226,9 @@ export interface AppState {
   /** engineering calculators: open tab and a size picked from a standard part */
   calc: { open: boolean; tab: 'stack' | 'bolt' | 'bearing' | 'shaft'; bolt?: string; bearing?: string };
   /** circuit diagram dialog (sheets drawn from the machine) and the sheet shown */
-  schematic: { open: boolean; sheet: number };
+  schematic: { open: boolean; sheet: number; kind?: 'electric' | 'pid' };
+  /** process plant (piping) dialog */
+  plantOpen: boolean;
   /** what the last control cabinet layout says (size, spare, heat), shown on the PLC tab */
   cabinetNotes: string[] | null;
   /** result of the last collision check: overlapping body pairs (null = not checked) */
@@ -390,6 +392,7 @@ export function createInitialState(): AppState {
     calc: { open: false, tab: 'stack' },
     schematic: { open: false, sheet: 0 },
     cabinetNotes: null,
+    plantOpen: false,
     stdParts: false,
     assistantOpen: false,
     stickyTool: p.stickyTool,

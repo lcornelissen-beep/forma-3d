@@ -13,6 +13,7 @@ import { rebuild } from '../core/rebuild';
 import { designCheck, findingText } from '../core/designCheck';
 import { schematic, schematicSummary } from '../core/schematic';
 import { buildCabinet } from '../core/cabinet';
+import { designPlant } from '../core/piping';
 import { applyParams, evalVariables } from '../core/variables';
 import { isValidVariableName } from '../core/units';
 import { MATERIALS } from '../core/materials';
@@ -33,7 +34,7 @@ const MAX_STEPS = 30;
 export const ALLOWED_COMMANDS = [
   'view.top', 'view.front', 'view.right', 'view.iso', 'zoomFit',
   'zebra', 'sun', 'photo', 'drawing', 'drawingSection', 'archSheet', 'bom',
-  'undo', 'redo', 'selectAll', 'labels', 'motion', 'plc', 'schematic', 'cabinet', 'collisions', 'designCheck', 'webTension', 'flowSim',
+  'undo', 'redo', 'selectAll', 'labels', 'motion', 'plc', 'schematic', 'cabinet', 'pid', 'collisions', 'designCheck', 'webTension', 'flowSim',
 ] as const;
 
 const MATERIAL_IDS = MATERIALS.map((m) => m.id);
@@ -281,7 +282,7 @@ export const TOOLS: BetaTool[] = [
   },
   {
     name: 'run_command',
-    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing(Section) = technical drawing, archSheet = elevations and section, bom = parts list, zebra = surface check, sun / photo = light and render, labels = part names on/off, motion = play the motion study, plc = PLC signals and GRAFCET, schematic = circuit diagram (returns sheets), cabinet = build the control cabinet (returns size, spare, heat), collisions = part collisions, designCheck = review before release (returns findings), webTension / flowSim = web tension and material flow panels.`,
+    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing(Section) = technical drawing, archSheet = elevations and section, bom = parts list, zebra = surface check, sun / photo = light and render, labels = part names on/off, motion = play the motion study, plc = PLC signals and GRAFCET, schematic = circuit diagram (returns sheets), cabinet = build the control cabinet (returns size, spare, heat), pid = P&ID of the piping plant (returns its design), collisions = part collisions, designCheck = review before release (returns findings), webTension / flowSim = web tension and material flow panels.`,
     input_schema: {
       type: 'object',
       properties: { id: { type: 'string', enum: [...ALLOWED_COMMANDS] } },
@@ -668,6 +669,10 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       const built = buildCabinet(doc, 'en');
       const { result, plan } = built;
       return { doc: addKit(built.doc, result), summary: id, result: plan.notes.join('\n'), isError: false };
+    }
+    if (id === 'pid') {
+      if (!doc.plant) return fail('No piping plant yet: the user builds one with the command "Anlage mit Rohrleitungen" (choices only).');
+      return { command: id, summary: id, result: designPlant(doc.plant, [0, 0, 0], 'en').notes.join('\n'), isError: false };
     }
     if (id === 'schematic') return { command: id, summary: id, result: schematicSummary(schematic(doc, 'en'), 'en'), isError: false };
     return { command: id, summary: id, result: `Ran ${id}.`, isError: false };
