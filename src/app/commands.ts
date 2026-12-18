@@ -784,7 +784,7 @@ export const commands: Command[] = [
     if (part) store.addPartCopy(part.id);
     else store.toast(store.t('parts.copy.none'), 'error');
   } },
-  { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library', run: () => store.setState({ stdParts: true }) },
+  { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library normteil-bibliothek werkzeugbank bibliothek katalog lager kugellager wälzlager zahnrad kettenrad riemenscheibe passfeder sicherungsring stift bolzen o-ring dichtung flansch rohr profil hutschiene klemme motor zylinder bearing gear sprocket pulley key circlip pin seal flange pipe rail', run: () => store.setState({ stdParts: true }) },
   { id: 'collisions', title: 'cmd.collisions', keywords: 'kollision kollisionen prüfen überschneidung durchdringung interferenz überlappen collision interference clash check baugruppe', run: () => void checkCollisions() },
   { id: 'bom', title: 'cmd.bom', keywords: 'stückliste bom bill of materials teileliste masse gewicht volumen mengen liste csv excel', run: () => void showBom() },
   {

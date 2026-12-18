@@ -20,6 +20,7 @@ import { cycleTime } from '../core/motion';
 import { sanitizeWebLine, simulateWeb, webReport, WEB_MATERIALS } from '../core/webTension';
 import { flowReport, sanitizeFlow, simulateFlow } from '../core/flowSim';
 import { LIBRARY_TOPICS, readKnowledge } from './library';
+import { TOOLBOX, tbDims, tbInsert, tbItem, tbParams, tbSearch } from '../core/toolbox/catalog';
 
 export const MODEL = 'claude-opus-5-5';
 export const KEY_STORAGE = 'forma.anthropicKey';
@@ -258,6 +259,24 @@ export const TOOLS: BetaTool[] = [
     },
   },
   {
+    name: 'add_standard_part',
+    description: 'Insert a standard part from the library as its own assembly part: screws, nuts, washers, pins, retaining rings, keys, bearings (60/62/63, 302, 511, UCP), bushes, seals, spur gears, sprockets, timing and V-belt pulleys, pipes, flanges, elbows, steel and aluminium sections, ISO 15552 cylinders, DIN rails, ducts, modular devices, terminals, IEC motors, knobs, feet. item = library id or words ("M8 Zylinderschraube", "6204", "DIN 471"); read_knowledge standard_parts lists ids, sizes and params. The part stands upright with its axis vertical at at = [x, z] (m, plan), lift raises it (m), turn = [x, y, z] degrees; qty = pieces in the bill of materials. Returns the main dimensions.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        item: { type: 'string' },
+        size: { type: 'string' },
+        params: { type: 'object', description: 'l, z, b, bore, stroke, dw, n … (mm or count)' },
+        at: { type: 'array', items: { type: 'number' } },
+        lift: { type: 'number' },
+        turn: { type: 'array', items: { type: 'number' } },
+        qty: { type: 'number' },
+        name: { type: 'string' },
+      },
+      required: ['item'],
+    },
+  },
+  {
     name: 'run_command',
     description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off, motion opens the motion study and plays it, collisions checks parts for collisions, webTension / flowSim open the web tension and material flow panels.`,
     input_schema: {
@@ -300,6 +319,7 @@ Designing something new (constructor mode), e.g. "I want to produce a roll of ad
 - If the user asks for a drawing, call run_command drawing at the end.
 - At the end say in a few sentences what you built: process, main numbers (speed, power, cycle time, output per hour), the safety concept (guards, e-stops, light curtains with their standards) and that it is a draft for a qualified engineer to check (risk assessment, CE).
 - Before designing in a field, read the matching chapters with read_knowledge (see its topic list).
+- Standard parts (screws, nuts, washers, pins, bearings, seals, gears, pulleys, flanges, sections, cylinders, motors, DIN rails …) come from the library with add_standard_part, never modelled by hand; read_knowledge standard_parts lists them.
 - For a production line or plant, simulate it: set_simulation flow (stations, cycle times, buffers, failures, demand) shows output, takt, bottleneck and pieces moving on the model; for film, paper, tape, foil or strip lines also set_simulation web (tensions, slip, wrinkles, drive power). Report the deciding numbers and fix what the result flags.
 - Architecture plans: build every wall, opening, slab, stair and roof you can read; a roof gets its real covering material and the house its facade materials.`;
 
@@ -603,6 +623,33 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       command = 'flowSim';
     }
     return { doc: next, command, summary: summary.join(' · '), result: parts.join('\n\n'), isError: false };
+  }
+  if (name === 'add_standard_part') {
+    const q = typeof o.item === 'string' ? o.item : '';
+    let item = tbItem(q);
+    let size = typeof o.size === 'string' ? o.size : undefined;
+    if (!item) {
+      const hit = tbSearch(`${q}${size ? ` ${size}` : ''}`)[0] ?? tbSearch(q)[0];
+      if (hit) {
+        item = hit.item;
+        size = size ?? hit.size;
+      }
+    }
+    if (!item) return fail(`No standard part matches "${q}". Ids: ${TOOLBOX.map((x) => x.id).join(', ')}.`);
+    const sz = size && item.sizes.includes(size) ? size : size ? item.sizes.find((z) => z.replace(/\s/g, '').toLowerCase() === size!.replace(/\s/g, '').toLowerCase()) : item.def;
+    if (!sz) return fail(`Size ${size} does not exist for ${item.id} (${item.std}). Sizes: ${item.sizes.join(', ')}.`);
+    const nums = (v: unknown, n: number) => (Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as number[]) : undefined);
+    const at = nums(o.at, 2);
+    const turn = nums(o.turn, 3) as [number, number, number] | undefined;
+    const lang = hostLang === 'en' ? 'en' : 'de';
+    const params = tbParams(item, sz, (o.params && typeof o.params === 'object' ? o.params : {}) as Record<string, unknown>);
+    const res = tbInsert(doc, item, sz, params, at ? { x: at[0], y: at[1] } : { x: 0, y: 0 }, lang, {
+      qty: typeof o.qty === 'number' ? o.qty : undefined,
+      lift: typeof o.lift === 'number' ? o.lift : undefined,
+      turn,
+      name: typeof o.name === 'string' ? o.name : undefined,
+    });
+    return { doc: res.doc, select: [res.body], summary: res.name, result: `Inserted ${res.name} (part id ${res.part.id}): ${tbDims(item, sz, params, 'en')}.${errorsFor(doc, res.doc)}`, isError: false };
   }
   if (name === 'run_command') {
     const id = o.id;

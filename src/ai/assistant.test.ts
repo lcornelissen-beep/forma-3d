@@ -24,7 +24,7 @@ function streamOf<B>(create: (body: B) => Promise<unknown> | unknown) {
 
 describe('assistant tools', () => {
   it('describes every tool with an object schema', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'build_machine', 'add_components', 'set_joint', 'set_sequence', 'show_plan', 'ask_choice', 'read_knowledge', 'set_simulation', 'run_command']);
+    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'build_machine', 'add_components', 'set_joint', 'set_sequence', 'show_plan', 'ask_choice', 'read_knowledge', 'set_simulation', 'add_standard_part', 'run_command']);
     for (const t of TOOLS) expect(t.input_schema.type).toBe('object');
   });
 
@@ -330,5 +330,20 @@ describe('machine designer tools', () => {
     expect(f.result).toContain('demand NOT met');
     expect(applyTool(house(), 'set_simulation', {}).isError).toBe(true);
     expect(applyTool(house(), 'set_simulation', { web: { material: 'gold' } }).isError).toBe(true);
+  });
+
+  it('inserts standard parts from the library by id or words, with sizes snapped to the catalogue', () => {
+    const a = applyTool(house(), 'add_standard_part', { item: 'iso4762', size: 'M8', params: { l: 33 }, at: [1, 2], lift: 0.1, qty: 4 }, 'de');
+    expect(a.isError).toBe(false);
+    const part = a.doc!.parts!.at(-1)!;
+    expect(part.name).toBe('Zylinderschraube mit Innensechskant ISO 4762 – M8 × 35');
+    expect(part.qty).toBe(4);
+    expect(part.move).toEqual([0, 0.1, 0]);
+    expect(a.result).toContain('head ⌀ 13 mm');
+    const b = applyTool(house(), 'add_standard_part', { item: 'Rillenkugellager 6205' }, 'de');
+    expect(b.isError).toBe(false);
+    expect(b.doc!.parts!.at(-1)!.name).toContain('6205');
+    expect(applyTool(house(), 'add_standard_part', { item: 'iso4762', size: 'M7' }).isError).toBe(true);
+    expect(applyTool(house(), 'read_knowledge', { topic: 'standard_parts' }).result).toContain('iso15-62');
   });
 });

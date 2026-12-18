@@ -8,6 +8,8 @@
  * checks the final design.
  */
 
+import { tbIndex } from '../core/toolbox/catalog';
+
 export const LIBRARY: Record<string, { title: string; text: string }> = {
   web_handling: {
     title: 'Web handling: film, paper, foil, tape, nonwoven',
@@ -126,11 +128,13 @@ Building simulation workflow: geometry (rooms, U-values, windows with g-value), 
   },
 };
 
-export const LIBRARY_TOPICS = Object.keys(LIBRARY);
+export const LIBRARY_TOPICS = [...Object.keys(LIBRARY), 'standard_parts'];
 
 /** The text of one topic for the AI; unknown topics list the ones there are. */
 export function readKnowledge(topic: unknown): { ok: boolean; text: string } {
   const t = typeof topic === 'string' ? topic.trim().toLowerCase() : '';
+  if (t === 'standard_parts')
+    return { ok: true, text: `Standard parts library (add_standard_part): id: standard title [sizes] params\n${tbIndex()}\nSizes are written exactly as listed (M8, 6204, 8×7, DN50, m2, 25.12×2.62). Lengths and other params snap to the nearest catalogue value.` };
   const entry = LIBRARY[t];
   if (!entry) return { ok: false, text: `Unknown topic. Topics: ${LIBRARY_TOPICS.join(', ')}.` };
   return { ok: true, text: `${entry.title}\n${entry.text}` };

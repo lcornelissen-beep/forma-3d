@@ -7,6 +7,7 @@ import { translate, type Lang, type MessageKey } from '../i18n';
 import { fixFor } from './fixes';
 import { currentMateAngle, mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
+import { tbExtent, tbInsert, tbItem, tbName, tbParams } from './toolbox/catalog';
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
 import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
@@ -2103,6 +2104,27 @@ export function addStandardPart(kind: StdKind, size: string, lengthMm: number): 
   return part.id;
 }
 
+/** Inserts an item of the standard parts library next to the model as its own assembly part (one undo step). */
+export function addToolboxPart(itemId: string, size: string, given: Record<string, number> = {}, opts: { at?: Vec2; qty?: number } = {}): string | null {
+  const item = tbItem(itemId);
+  if (!item || !item.sizes.includes(size)) return null;
+  const doc = state.doc;
+  const p = tbParams(item, size, given);
+  let at = opts.at;
+  if (!at) {
+    const solids = rebuild(doc).solids;
+    const xs = solids.flatMap((s) => s.outline.map((q) => q.x));
+    const ys = solids.flatMap((s) => s.outline.map((q) => q.y));
+    const gap = tbExtent(item, size, p) / 1000;
+    at = xs.length ? { x: Math.round((Math.max(...xs) + gap * 1.2) * 1e5) / 1e5, y: Math.round(((Math.min(...ys) + Math.max(...ys)) / 2) * 1e5) / 1e5 } : { x: 0, y: 0 };
+  }
+  const lang = state.lang === 'en' ? 'en' : 'de';
+  const { doc: next, part, body, name } = tbInsert(doc, item, size, p, at, lang, { qty: opts.qty });
+  commit(next, { selection: [body], tool: 'select', stdParts: false });
+  toast(t('std.inserted', { name }));
+  return part.id;
+}
+
 /** Face-to-face contact: first pick a face of the part, then the face it should lie on. */
 export function startMate(partId: string) {
   setState({ mate: { partId, a: null }, selection: [], tool: 'select', draft: null, hint: 'hint.mate.a' });
@@ -2228,6 +2250,38 @@ export function instanceName(doc: FormaDocument, id: string): string {
   const base = m ? m[1] : id;
   const name = findFeature(doc, base)?.name ?? base;
   return m ? t('parts.copy.name', { name, n: Number(m[2]) }) : name;
+}
+
+/**
+ * Changes size or choices of a standard part that is already placed (like "Edit Toolbox definition"):
+ * the steps are built again at the same spot; placement, copies, quantity, joint and mates stay.
+ */
+export function changeStdPart(partId: string, size: string, given: Record<string, number> = {}) {
+  const part = state.doc.parts?.find((p) => p.id === partId);
+  const item = part?.std ? tbItem(part.std.item) : undefined;
+  if (!part?.std || !item || !item.sizes.includes(size)) return;
+  const lang = state.lang === 'en' ? 'en' : 'de';
+  const old = tbParams(item, part.std.size, part.std.params ?? {});
+  const autoName = part.name === tbName(item, part.std.size, old, lang);
+  const at = part.std.at ? { x: part.std.at[0], y: part.std.at[1] } : { x: 0, y: 0 };
+  const index = state.doc.features.findIndex((f) => part.std!.features.includes(f.id));
+  const { doc: cleared } = removeFeatures(state.doc, part.std.features);
+  const built = tbInsert({ ...cleared, parts: [] }, item, size, given, at, lang, { name: autoName ? undefined : part.name });
+  const added = built.doc.features.slice(cleared.features.length);
+  const features = [...cleared.features];
+  features.splice(index < 0 ? features.length : Math.min(index, features.length), 0, ...added);
+  const next: Part = { ...part, name: built.part.name, bodies: built.part.bodies, std: built.part.std };
+  commit({ ...cleared, features, parts: (cleared.parts ?? []).map((p) => (p.id === partId ? next : p)) }, { selection: [...next.bodies] });
+}
+
+/** Deletes a standard part from the library completely: its steps and the part entry (one undo step). */
+export function deleteStdPart(partId: string) {
+  const part = state.doc.parts?.find((p) => p.id === partId);
+  if (!part?.std) return;
+  const { doc, removed } = removeFeatures(state.doc, part.std.features);
+  const mates = (doc.mates ?? []).filter((m) => m.part !== partId);
+  commit({ ...doc, parts: (doc.parts ?? []).filter((p) => p.id !== partId), mates: mates.length ? mates : undefined }, { selection: [] });
+  toast(t('toast.deleted', { n: removed.length }));
 }
 
 export function removePart(id: string) {

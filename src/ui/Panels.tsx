@@ -7,6 +7,7 @@ import { useDock } from './dock';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
+import { tbDims, tbItem, tbParams } from '../core/toolbox/catalog';
 import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
 import { dist, ellipseOf, ellipsePoints, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
@@ -16,7 +17,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -1218,6 +1219,50 @@ function FixButton({ featureId, code, index }: { featureId: string; code: string
   );
 }
 
+/** Properties of a placed standard part: size and choices can be changed afterwards, like the Toolbox in SolidWorks. */
+function StdPartPanel({ part }: { part: Part }) {
+  const t = useT();
+  const lang = useStore((s) => (s.lang === 'en' ? 'en' : 'de'));
+  const std = part.std!;
+  const item = tbItem(std.item);
+  if (!item) return null;
+  const p = tbParams(item, std.size, std.params ?? {});
+  return (
+    <aside className="panel right floating" data-testid="std-props">
+      <h2>{t('std.part')}</h2>
+      <label className="field">
+        <span>{t('props.name')}</span>
+        <input defaultValue={part.name} key={part.name} onBlur={(e) => e.target.value.trim() && e.target.value !== part.name && updatePart(part.id, { name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} data-testid="std-prop-name" />
+      </label>
+      <p className="muted small"><span className="tb-std">{item.std}</span> {lang === 'en' ? item.en : item.de}</p>
+      <label className="field">
+        <span>{t('std.size')}</span>
+        <select value={std.size} onChange={(e) => changeStdPart(part.id, e.target.value, {})} data-testid="std-prop-size">
+          {item.sizes.map((k) => <option key={k} value={k}>{k}</option>)}
+        </select>
+      </label>
+      {(item.params ?? []).map((q) => (
+        <label className="field" key={q.key}>
+          <span>{lang === 'en' ? q.en : q.de}</span>
+          <select value={p[q.key]} onChange={(e) => changeStdPart(part.id, std.size, { ...p, [q.key]: Number(e.target.value) })} data-testid={`std-prop-${q.key}`}>
+            {q.values(std.size).map((v) => <option key={v} value={v}>{v}{q.unit ? ` ${q.unit}` : ''}</option>)}
+          </select>
+        </label>
+      ))}
+      <label className="field">
+        <span>{t('std.qty')}</span>
+        <input type="number" min={1} max={999} step={1} defaultValue={part.qty ?? 1} key={`q${part.qty ?? 1}`} onBlur={(e) => { const n = Math.max(1, Math.min(999, Math.floor(Number(e.target.value) || 1))); if (n !== (part.qty ?? 1)) updatePart(part.id, { qty: n > 1 ? n : undefined }); }} data-testid="std-prop-qty" />
+      </label>
+      <p className="small" data-testid="std-prop-dims">{tbDims(item, std.size, p, lang)}</p>
+      {item.note && <p className="muted small">{lang === 'en' ? item.note.en : item.note.de}</p>}
+      <div className="chips">
+        <button className="chip" onClick={() => std.features[0] && select(std.features[0])} data-testid="std-prop-steps">{t('std.editSteps')}</button>
+        <button className="chip" onClick={() => deleteStdPart(part.id)} data-testid="std-prop-delete"><Icon.trash /> {t('history.delete')}</button>
+      </div>
+    </aside>
+  );
+}
+
 export function PropertiesPanel() {
   const t = useT();
   const doc = useStore((s) => s.doc);
@@ -1230,6 +1275,9 @@ export function PropertiesPanel() {
   if (measuring) return null;
   if (subSel.length) return <SubSelPanel items={subSel} />;
   if (!selection.length) return null;
+  // a standard part from the library: its own card (size, choices, main dimensions) instead of the single steps
+  const stdPart = (doc.parts ?? []).find((p) => p.std && selection.every((id) => p.bodies.includes(id)));
+  if (stdPart) return <StdPartPanel part={stdPart} />;
   if (selection.length > 1)
     return (
       <aside className="panel right floating">
@@ -2537,12 +2585,63 @@ export function HistoryPanel() {
   );
   const listRef = useRef<HTMLOListElement>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  // standard parts from the library build from several steps: shown as one row that opens on demand
+  const [openStd, setOpenStd] = useState<Set<string>>(() => new Set());
+  const stdOf = useMemo(() => {
+    const m = new Map<string, Part & { std: NonNullable<Part['std']> }>();
+    for (const p of doc.parts ?? []) if (p.std?.features.length) for (const id of p.std.features) m.set(id, p as Part & { std: NonNullable<Part['std']> });
+    return m;
+  }, [doc.parts]);
+  const firstOfStd = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const f of doc.features) {
+      const p = stdOf.get(f.id);
+      if (p && !m.has(p.id)) m.set(p.id, f.id);
+    }
+    return m;
+  }, [doc.features, stdOf]);
   return (
     <aside className="panel left floating" data-testid="history">
       <h2>{t('history.title')}</h2>
       {!doc.features.length && <StartCard />}
       <ol className="history" ref={listRef}>
         {doc.features.map((f, fi) => {
+          const sp = stdOf.get(f.id);
+          const stdErr = !!sp && sp.std.features.some((id) => errors.has(id));
+          const stdOpen = !!sp && (openStd.has(sp.id) || stdErr);
+          const stdFirst = !!sp && firstOfStd.get(sp.id) === f.id;
+          if (sp && !stdFirst && !stdOpen) return null;
+          const stdRow = sp && stdFirst && (
+            <li className={`std-group ${sp.bodies.some((b) => selection.includes(b)) ? 'selected' : ''} ${stdErr ? 'has-error' : ''}`} data-testid={`stdgroup-${fi}`}>
+              <button
+                className={`icon-btn ghost std-toggle ${stdOpen ? 'open' : ''}`}
+                onClick={() => setOpenStd((v) => {
+                  const n = new Set(v);
+                  if (n.has(sp.id)) n.delete(sp.id);
+                  else n.add(sp.id);
+                  return n;
+                })}
+                aria-expanded={stdOpen}
+                title={t('history.stdSteps', { n: sp.std.features.length })}
+                aria-label={t('history.stdSteps', { n: sp.std.features.length })}
+                data-testid={`stdgroup-toggle-${fi}`}
+              >
+                <Icon.chevron />
+              </button>
+              <button className="history-item" onClick={(e) => (e.shiftKey ? sp.bodies.forEach((b) => select(b, true)) : setState({ selection: [...sp.bodies] }))} title={t('history.stdHint')}>
+                <Icon.cube />
+                <span className="history-name">{sp.name}</span>
+                <span className="history-summary">{t('history.stdSteps', { n: sp.std.features.length })}</span>
+                {stdErr && <span className="history-warn"><Icon.warn /></span>}
+              </button>
+              <span className="history-actions">
+                <button className="icon-btn ghost" onClick={() => deleteStdPart(sp.id)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`stdgroup-delete-${fi}`}>
+                  <Icon.trash />
+                </button>
+              </span>
+            </li>
+          );
+          if (sp && !stdOpen) return <Fragment key={f.id}>{doc.rollback === fi && <RollbackBar listRef={listRef} />}{stdRow}</Fragment>;
           const err = errors.get(f.id);
           const off = inactiveReason(doc, f.id);
           const fmt = (v: number) => formatLength(v, unit, lang);
@@ -2610,9 +2709,10 @@ export function HistoryPanel() {
           return (
             <Fragment key={f.id}>
             {doc.rollback === fi && <RollbackBar listRef={listRef} />}
+            {stdRow}
             <li
               data-fi={fi}
-              className={`${selection.includes(f.id) ? 'selected' : ''} ${err && !off ? 'has-error' : ''} ${off ? `off ${off}` : ''} ${dropAt === fi ? 'drop-target' : ''}`}
+              className={`${sp ? 'std-member ' : ''}${selection.includes(f.id) ? 'selected' : ''} ${err && !off ? 'has-error' : ''} ${off ? `off ${off}` : ''} ${dropAt === fi ? 'drop-target' : ''}`}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData('text/x-forma-feature', f.id);

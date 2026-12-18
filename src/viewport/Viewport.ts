@@ -3447,6 +3447,8 @@ export class Viewport {
 function inPlacedPart(doc: FormaDocument, id: string): boolean {
   const body = bodyIdOf(doc, id) ?? (isSketch(findFeature(doc, id)) ? bodyIdOf(doc, pushPullFor(doc, id)?.id ?? '') : undefined);
   const part = body ? doc.parts?.find((p) => p.bodies.includes(body)) : undefined;
+  // a standard part picked as a whole changes size in its card, not by dragging single steps
+  if (part?.std && part.bodies.includes(id)) return true;
   return !!part && isPlaced(part.move, part.turn);
 }
 

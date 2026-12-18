@@ -171,6 +171,8 @@ export function deserialize(text: string): FormaDocument {
     for (const p of parts) {
       if (p.joint !== undefined && !jointOk(p.joint)) delete p.joint;
       if (p.fixed !== undefined && p.fixed !== true) delete p.fixed;
+      if (p.std !== undefined && !(p.std && typeof p.std.item === 'string' && typeof p.std.size === 'string' && Array.isArray(p.std.features) && p.std.features.every((x) => typeof x === 'string'))) delete p.std;
+      else if (p.std && p.std.at !== undefined && !(Array.isArray(p.std.at) && p.std.at.length === 2 && p.std.at.every((v) => Number.isFinite(v)))) delete p.std.at;
     }
     if (parts.length) doc.parts = parts;
   }

@@ -617,6 +617,8 @@ export interface Part {
   fixed?: boolean;
   /** how the part moves in the motion study (axis, drive); without one the part stands still */
   joint?: Joint;
+  /** standard part from the library: item, size, choices and the steps that build it (shown as one row) */
+  std?: { item: string; size: string; params?: Record<string, number>; features: string[]; at?: [number, number] };
 }
 
 /**
