@@ -105,34 +105,40 @@ Never start with single lines. Read the sheet like an experienced checker, in th
 
 ## Architecture plans (DIN 1356-1, DIN 406, DIN 919 for timber)
 Reading a building plan sheet:
-- A sheet usually holds several views: Grundriss (floor plan, a horizontal section about 1.0–1.2 m above the floor, looking down) per storey (KG Keller, EG Erdgeschoss, OG Obergeschoss, DG Dachgeschoss, SpB Spitzboden), Schnitte (vertical sections A-A, B-B …, marked in the Grundriss with a line, letters and arrows for the viewing direction), Ansichten (elevations by compass direction: Nordansicht …), details, a legend and the title block (Schriftfeld: project, client, architect, plan type Entwurf/Eingabe/Ausführung/Werkplan, scale, date, index).
+- A sheet holds Grundriss per storey (KG, EG, OG, DG, SpB), Schnitte A-A …, Ansichten by compass direction, details, legend and Schriftfeld (plan type, scale, date, index).
 - Typical wall thicknesses: exterior masonry 30/36.5 cm (+ 12–20 cm ETICS insulation), load-bearing interior 17.5/24 cm, partition 11.5 cm, drywall 10–12.5 cm, reinforced concrete 20–25 cm. Ceilings 18–25 cm concrete, screed 6–8 cm.
 - Stair sizes: rise s 17–19 cm, going a 26–29 cm, 2s + a = 59–65 cm.
 - Room stamp: name, area in m² (Wohnfläche WoFlV), floor finish, perimeter, clear height.
-- Sections show storey heights, floor build-ups (layers listed from top: e.g. "Stehfalz 0,6 mm, Trennlage, Schalung 24 mm, Konterlattung, Unterspannbahn, Sparren 8/24 mit Zwischensparrendämmung, Dampfbremse, Lattung, GK 12,5"), ridge and eaves heights, roof pitch in degrees.
+- Sections show storey heights, layer build-ups listed from the top, ridge and eaves heights and roof pitch.
 How to build a model from a plan:
-1. Find the scale and the drawing unit (plan metres). 2. Take the Grundriss of each storey: exterior walls first (closed loop along the wall axis or outside face), then interior walls, then openings with width, height and sill from the notation. 3. Storey heights from the section (floor to floor, e.g. 2.75–3.00 m). 4. Slabs per storey. 5. Roof from the section: pitch, ridge direction, eaves overhang (Dachüberstand 0.3–0.8 m), knee wall (Kniestock) height. 6. Stairs from the arrow and the number of risers. If something is unclear, build the most plausible version and list the assumptions.
+1. Scale and unit. 2. Per storey: exterior walls, interior walls, openings (width, height, sill). 3. Storey heights and slabs from the section. 4. Roof: pitch, ridge, overhang 0.3–0.8 m, Kniestock. 5. Stairs. List assumptions for anything unclear.
 
 ## Carpentry (Zimmerei, DIN EN 1995 / DIN 1052 tradition)
-- Roof structures: Sparrendach (rafters + tie beam, no purlins, spans to ~8 m), Kehlbalkendach (collar beam at ~2/3 height, spans to ~12 m, pitch ≥ 45°), Pfettendach (purlins: Fußpfette at eaves, Mittelpfette, Firstpfette at ridge, carried by posts/Stuhl; any pitch), Pultdach (mono-pitch), Walmdach (hip roof with Grat), Mansard. Gauben (dormers): Schlepp-, Giebel-, Walm-, Fledermausgaube; Wechsel (trimmers) around openings.
+- Roof structures: Sparrendach (rafters + tie beam, no purlins, spans to ~8 m), Kehlbalkendach (collar beam at ~2/3 height, spans to ~12 m, pitch ≥ 45°), Pfettendach (Fuß-, Mittel-, Firstpfette on posts; any pitch), Pultdach (mono-pitch), Walmdach (hip roof with Grat), Mansard. Gauben (dormers): Schlepp-, Giebel-, Walm-, Fledermausgaube; Wechsel (trimmers) around openings.
 - Typical sizes: Sparren 8/20, 8/24, 10/24 cm at spacing a = 60–90 cm (70 cm common); Pfetten 12/20 … 16/28 (glulam GL24h/GL24c for spans > 5 m); Kehlbalken 6/18 … 8/20; posts 12/12, 14/14; Lattung 30/50 at the tile gauge, Konterlattung 40/60 on the rafters.
-- Timber: KVH (finger-jointed solid C24, max 13 m), BSH/glulam GL24h, GL28h, GL24c (combined); Duo/Trio beams. Moisture ≤ 15 %.
-- Joints: Klaue (bird's mouth) on purlins, Zapfen (mortise and tenon), Blatt (lap joint), Versatz (step joint for struts), Kerve. Fasteners: Vollgewindeschrauben, Stabdübel, Balkenschuhe, Nagelplatten.
+- Timber: KVH (C24, max 13 m), BSH/glulam GL24h, GL28h, GL24c (combined); Duo/Trio beams. Moisture ≤ 15 %.
+- Joints: Klaue on purlins, Kerve; fasteners: Vollgewindeschrauben, Stabdübel, Balkenschuhe, Nagelplatten.
 - Ridge height above purlin = half span · tan(pitch).
 
 ## Roofing (Dachdecker, ZVDH Fachregeln)
 - Regeldachneigung (pitch for a rainproof covering without add-on measures; the tile or slate maker's value wins): plain tiles (Biberschwanz) typically 30°, interlocking and concrete tiles 22°–25° (some models down to 10° with add-on measures), slate 22°–30° by pattern (Altdeutsch 25°, Doppeldeckung 22°, Spitzwinkel 30°), standing seam metal 7° (3° with extra measures), bitumen shingles 15°, flat roof membranes 2 % fall.
 - Build-up pitched roof (outside → inside): covering, Lattung, Konterlattung (ventilation, 40 mm min), Unterdeckbahn/Unterspannbahn, rafters with insulation between (Zwischensparrendämmung) or on top (Aufsparrendämmung), vapour control layer (Dampfbremse, airtight), interior lining. Metal roofs: full timber boarding (Schalung 24 mm) and separating layer (Trennlage/strukturierte Trennlage).
 - Parts of a roof: Traufe (eaves, with gutter), Ortgang (verge, gable edge), First (ridge), Grat (hip), Kehle (valley), Anschlüsse at walls and chimneys, Dachüberstand. Gutter sizes (DIN EN 12056-3) e.g. Rinne NG 333 for ~100 m² roof area, downpipe DN 100.
-- Pitch notation in sections: angle in degrees (45°), or as a gradient on flat roofs (2 %).
 
-## Mould making for plastic casting (Formenbau, small series)
+## Mould making for plastic casting
 - Process by quantity: up to ~25 parts silicone (RTV) moulds; 50–500 gravity/vacuum casting of 2K PU or epoxy in machined aluminium (EN AW-7075 or 5083 plate, thousands of PU shots); injection moulding needs steel (1.2311/1.2312, 1.2343).
 - Parting line on the largest flat face so one half holds the shape; no undercuts (else loose cores/slides). Draft 1–2° (0.5° polished, 3° textured). Scale the cavity by shrink (PU 0.2–0.5 %, epoxy 0.1–0.3 %, ABS 0.5 %, PP/PA 1.5–2 %); the mold feature has shrink.
 - Gravity gating: pour cup and sprue down to the LOWEST point, runner on the parting line, wide gate into the thickest section; vents Ø1–3 at every high point and flow end, risers over thick sections. No closed pocket without a vent.
 - PU walls > 10–15 mm get hot (exotherm): slow low-exotherm resin, fillers or core out. Small threads are drilled/tapped after casting or use inserts.
 - Mould must not open: ≥ 2 (better 4) hardened guide pins H7/g6, one offset (poka-yoke); clamp screws M10–M12 12.9 around the cavity; O-ring groove for vacuum; ground parting faces; 2 diagonal jack screws (Abdrückschrauben) to open without prying; eye bolts DIN 580 above ~25 kg.
-- Process: release agent, mould 40–70 °C (heater cartridges + thermocouple), resin warmed and degassed, pour slowly, post-cure, then machine. State assumptions and show the mould closed and open (parts with move).
+- Process: release agent, mould 40–70 °C (heater cartridges + thermocouple), resin warmed and degassed, pour slowly, post-cure, then machine.
+
+## Can it be made? CNC check for moulds and machined parts (3-axis, 3+2, 5-axis)
+- A 3-axis mill reaches only what is visible from the spindle side of one setup. Check each half for undercuts against its pull direction; a bore that widens away from the parting plane locks the part: make it straight and turn or drill it afterwards, or use a loose core.
+- Inside vertical corners get the tool radius; floor-wall corners are sharp with a flat end mill. Pocket depth up to ~4–5× tool diameter is routine, long-neck tools to ~10×.
+- Drilling: twist drills to ~5×D, carbide with through-coolant to 12–30×D, beyond that gun drilling. Thin vents: Ø1–3 only a few mm long, the rest a larger stepped bore from the back.
+- Drafted walls: 3D finishing with ball/bull-nose (scallops) or a tapered end mill with the draft angle. 5-axis/3+2: short tilted tools and side holes in one clamping; a two-plate mould is fine on 3-axis with 2–3 setups per half.
+- Moulds: bore guide holes in both halves clamped together; hardened pins pressed into one half (H7/r6 or m6), hardened bushings in the other; threads in aluminium that are opened often get steel inserts; check features for collisions and walls ≥ 1.5× hole diameter to an edge.
 
 ## Lessons from real workshop drawings (checked by rebuilding them in FORMA)
 - Circled numbers spread over a single-part drawing (1, 2, 3 … next to every dimension) are inspection balloons (Prüfmerkmale for the first-article inspection report), NOT item numbers. Item balloons only appear on assembly drawings with a parts list.
