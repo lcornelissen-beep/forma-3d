@@ -1,6 +1,7 @@
 import { buildHoleDecor } from './holeDecor';
 import { motionMatrix } from '../core/motion';
-import { motionClock } from '../app/motionClock';
+import { flowClock, motionClock } from '../app/motionClock';
+import { simulateFlow, type FlowLine, type FlowResult } from '../core/flowSim';
 import type { Part } from '../core/model';
 import { saveFile } from '../app/files';
 import { labelTargets, PartLabels } from './partLabels';
@@ -13,7 +14,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, triMesh, type EdgeGraph, type TriMesh } from './subpick';
 import { bodyMaterial, boxProjectUVs, curvatureMaterial, draftMaterial, glassMaterial, overhangMaterial, pullVector, zebraMaterial } from './materials';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
 import { frameGeometry } from './frameMesh';
 import { deformScale, femColor, femView, type FemView } from '../core/femState';
@@ -146,7 +147,12 @@ interface Hit {
   point: THREE.Vector3;
   normal: THREE.Vector3;
   fillable: boolean;
+  /** copy of a part that was hit (assemblies) */
+  instance?: string;
 }
+
+/** From this many bodies on, static bodies are merged per material and hovering skips the scene rebuild. */
+const LARGE_MODEL = 60;
 
 interface PlanSnap extends Vec2 {
   label: MessageKey;
@@ -654,8 +660,9 @@ export class Viewport {
       if (!m.geometry?.userData.shared) m.geometry?.dispose();
       if (o instanceof THREE.InstancedMesh) o.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
+      // shared materials live in the caches of the scene builder
+      if (Array.isArray(mat)) mat.forEach((x) => !x.userData.shared && x.dispose());
+      else if (!mat?.userData.shared) mat?.dispose();
     });
     g.clear();
   }
@@ -754,47 +761,114 @@ export class Viewport {
     return line;
   }
 
+  /** materials and plain geometries are reused between scene builds (large models rebuild fast) */
+  private matCache = new Map<string, THREE.MeshStandardMaterial>();
+  private geoCache = new Map<string, THREE.BufferGeometry>();
+  private edgeGeoCache = new WeakMap<THREE.BufferGeometry, Map<number, THREE.EdgesGeometry>>();
+  private edgeMats = new Map<number, THREE.LineBasicMaterial>();
+
+  private material(id: string | undefined, look: { base: number; accent: number; hover: number }, state: 'normal' | 'selected' | 'hover', doubleSide = false) {
+    const key = `${id ?? ''}|${look.base}|${look.accent}|${look.hover}|${state}|${doubleSide ? 2 : 1}`;
+    let m = this.matCache.get(key);
+    if (!m) {
+      m = bodyMaterial(id, look, state);
+      if (doubleSide) m.side = THREE.DoubleSide;
+      m.userData.shared = true;
+      this.matCache.set(key, m);
+    }
+    return m;
+  }
+
+  private geometry(solid: SolidShape, make: () => THREE.BufferGeometry) {
+    const key = JSON.stringify([solid.frame, solid.sweep, solid.revolve, solid.side, solid.subd, solid.box, solid.outline, solid.y0, solid.y1]);
+    let g = this.geoCache.get(key);
+    if (!g) {
+      if (this.geoCache.size > 4000) {
+        for (const old of this.geoCache.values()) old.dispose();
+        this.geoCache.clear();
+      }
+      g = make();
+      g.userData.shared = true;
+      this.geoCache.set(key, g);
+    }
+    return g;
+  }
+
+  private edges(geo: THREE.BufferGeometry, angle: number) {
+    let byAngle = this.edgeGeoCache.get(geo);
+    if (!byAngle) this.edgeGeoCache.set(geo, (byAngle = new Map()));
+    let e = byAngle.get(angle);
+    if (!e) {
+      e = new THREE.EdgesGeometry(geo, angle);
+      if (geo.userData.shared) e.userData.shared = true;
+      byAngle.set(angle, e);
+    }
+    return e;
+  }
+
+  private edgeMaterial(color: number) {
+    let m = this.edgeMats.get(color);
+    if (!m) {
+      m = new THREE.LineBasicMaterial({ color });
+      m.userData.shared = true;
+      this.edgeMats.set(color, m);
+    }
+    return m;
+  }
+
   private plainSolid(solid: SolidShape, s: AppState, p: Palette) {
     const selected = this.isSolidSelected(solid, s);
     const look = { base: p.solid, accent: p.accent, hover: p.hover };
-    const base = bodyMaterial(solid.material, look, selected ? 'selected' : 'normal');
+    const base = this.material(solid.material, look, selected ? 'selected' : 'normal');
     // parts of stairs and roof infills pick and highlight as the whole stair / roof
     const pickId = solid.copyOf ?? (solid.fixed && solid.id.includes(':') ? solid.profileId : solid.id);
     const hover = this.hover && this.hover.kind === 'solid' && this.hover.id === pickId ? this.hover : null;
-    const hoverMat = () => bodyMaterial(solid.material, look, 'hover');
+    const hoverMat = () => this.material(solid.material, look, 'hover');
     const h = solid.y1 - solid.y0;
     let mesh: THREE.Mesh;
     let geo: THREE.BufferGeometry;
     if (solid.frame) {
-      geo = frameGeometry(solid.frame);
-      boxProjectUVs(geo);
+      const fr = solid.frame;
+      geo = this.geometry(solid, () => {
+        const g = frameGeometry(fr);
+        boxProjectUVs(g);
+        return g;
+      });
       mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
     } else if (solid.sweep) {
       const sw = solid.sweep;
-      const curve = new THREE.CatmullRomCurve3(sw.pathPoints.map((q) => new THREE.Vector3(q.x, sw.elevation, q.y)), sw.closed, 'centripetal');
-      geo = new THREE.TubeGeometry(curve, Math.max(16, sw.pathPoints.length * 4), Math.max(0.01, sw.radius), 16, sw.closed);
-      boxProjectUVs(geo);
+      geo = this.geometry(solid, () => {
+        const curve = new THREE.CatmullRomCurve3(sw.pathPoints.map((q) => new THREE.Vector3(q.x, sw.elevation, q.y)), sw.closed, 'centripetal');
+        const g = new THREE.TubeGeometry(curve, Math.max(16, sw.pathPoints.length * 4), Math.max(0.01, sw.radius), 16, sw.closed);
+        boxProjectUVs(g);
+        return g;
+      });
       mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
     } else if (solid.revolve) {
       const rv = solid.revolve;
-      const pts = [...rv.points, rv.points[0]].map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
-      geo = new THREE.LatheGeometry(pts, 64, 0, (rv.angle * Math.PI) / 180);
-      geo.translate(rv.axis.x, solid.y0, rv.axis.y);
-      boxProjectUVs(geo);
-      const m = base.clone();
-      m.side = THREE.DoubleSide;
+      geo = this.geometry(solid, () => {
+        const pts = [...rv.points, rv.points[0]].map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
+        const g = new THREE.LatheGeometry(pts, 64, 0, (rv.angle * Math.PI) / 180);
+        g.translate(rv.axis.x, solid.y0, rv.axis.y);
+        boxProjectUVs(g);
+        return g;
+      });
+      const m = this.material(solid.material, look, selected ? 'selected' : 'normal', true);
       mesh = new THREE.Mesh(geo, hover ? hoverMat() : m);
     } else if (solid.side) {
       const sd = solid.side;
-      const shape = new THREE.Shape(sd.points.map((q) => new THREE.Vector2(q.x, q.y)));
-      geo = new THREE.ExtrudeGeometry(shape, { depth: sd.length, bevelEnabled: false });
-      // local x → u, local y → up the (possibly sloped) plane, local z → its normal (plan y = world z)
-      const ax = faceAxes({ origin: sd.origin, u: sd.u, tilt: sd.tilt, base: sd.base });
-      const m = new THREE.Matrix4().makeBasis(v3(ax.u), v3(ax.v), v3(ax.n));
-      m.setPosition(ax.o.x, ax.o.y, ax.o.z);
-      geo.applyMatrix4(m);
-      geo.computeVertexNormals();
-      boxProjectUVs(geo);
+      geo = this.geometry(solid, () => {
+        const shape = new THREE.Shape(sd.points.map((q) => new THREE.Vector2(q.x, q.y)));
+        const g = new THREE.ExtrudeGeometry(shape, { depth: sd.length, bevelEnabled: false });
+        // local x → u, local y → up the (possibly sloped) plane, local z → its normal (plan y = world z)
+        const ax = faceAxes({ origin: sd.origin, u: sd.u, tilt: sd.tilt, base: sd.base });
+        const m = new THREE.Matrix4().makeBasis(v3(ax.u), v3(ax.v), v3(ax.n));
+        m.setPosition(ax.o.x, ax.o.y, ax.o.z);
+        g.applyMatrix4(m);
+        g.computeVertexNormals();
+        boxProjectUVs(g);
+        return g;
+      });
       mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
     } else if (solid.subd) {
       const d = subdMeshData(solid.outline, solid.y0, solid.y1, solid.subd);
@@ -807,14 +881,16 @@ export class Viewport {
       mesh = new THREE.Mesh(geo, hover ? hoverMat() : base);
     } else if (solid.box) {
       const b = solid.box;
-      geo = new THREE.BoxGeometry(b.w, h, b.d);
-      boxProjectUVs(geo, new THREE.Vector3(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2));
+      geo = this.geometry(solid, () => {
+        const g = new THREE.BoxGeometry(b.w, h, b.d);
+        boxProjectUVs(g, new THREE.Vector3(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2));
+        return g;
+      });
       const mats = BOX_FACES.map((face) => (hover && (s.tool === 'select' || hover.face === face) ? hoverMat() : base));
       mesh = new THREE.Mesh(geo, mats);
       mesh.position.set(b.x + b.w / 2, solid.y0 + h / 2, b.z + b.d / 2);
     } else {
-      const shape = new THREE.Shape(solid.outline.map((q) => new THREE.Vector2(q.x, -q.y)));
-      geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+      geo = this.geometry(solid, () => new THREE.ExtrudeGeometry(new THREE.Shape(solid.outline.map((q) => new THREE.Vector2(q.x, -q.y))), { depth: h, bevelEnabled: false }));
       // ExtrudeGeometry groups: 0 = caps, 1 = side walls
       const capHover = hover && (s.tool === 'select' || hover.face === 'y+' || hover.face === 'y-');
       const sideHover = hover && (s.tool === 'select' || hover.face === 'side');
@@ -825,7 +901,7 @@ export class Viewport {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { kind: 'solid', id: pickId, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd, sel: selected };
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, solid.subd ? 40 : 25), new THREE.LineBasicMaterial({ color: p.edge })));
+    mesh.add(new THREE.LineSegments(this.edges(geo, solid.subd ? 40 : 25), this.edgeMaterial(p.edge)));
     if (solid.subd && selected) {
       // control cage of the subdivision surface
       const cage = extrusionCage(solid.outline, solid.y0, solid.y1, solid.subd.crease, solid.subd.rings ?? 0, solid.subd.moves);
@@ -1036,7 +1112,7 @@ export class Viewport {
   private kernelSolid(solid: SolidShape, m: MeshData, s: AppState, p: Palette) {
     const { geo, edges: eg } = this.kernelGeometry(m, !!solid.material);
     const hovered = this.hover?.kind === 'solid' && (this.hover.id === solid.id || solid.cuts.some((c) => c.id === this.hover?.id));
-    const mat = bodyMaterial(solid.material, { base: p.solid, accent: p.accent, hover: p.hover }, this.isSolidSelected(solid, s) ? 'selected' : hovered ? 'hover' : 'normal');
+    const mat = this.material(solid.material, { base: p.solid, accent: p.accent, hover: p.hover }, this.isSolidSelected(solid, s) ? 'selected' : hovered ? 'hover' : 'normal');
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1052,7 +1128,7 @@ export class Viewport {
       box: solid.box ?? null,
       cuts: solid.cuts.filter((c) => !c.exact).map((c) => ({ id: c.id, profileId: c.profileId, y0: c.y0 })),
     };
-    mesh.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: p.edge })));
+    mesh.add(new THREE.LineSegments(eg, this.edgeMaterial(p.edge)));
     return mesh;
   }
 
@@ -1061,6 +1137,133 @@ export class Viewport {
    * assembly costs a few draw calls instead of three per copy. The single meshes stay in the scene,
    * invisible, for picking, bounds and the photo renderer.
    */
+  /** number of bodies in the last scene build */
+  private solidCount = 0;
+
+  /**
+   * Large models: bodies that are neither selected nor under the mouse are merged into one mesh (and one
+   * line set for the edges) per material, so hundreds of parts cost a handful of draw calls. The original
+   * meshes stay in the scene, hidden, for picking.
+   */
+  private mergeStatic(s: AppState) {
+    const selected = new Set(s.selection);
+    const groups = new Map<string, THREE.Mesh[]>();
+    for (const o of this.model.children) {
+      const m = o as THREE.Mesh;
+      const ud = m.userData;
+      if (!m.isMesh || ud.kind !== 'solid' || !m.visible || ud.fem) continue;
+      // one material for all faces (boxes and cylinders use an array of the same material)
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.some((x) => x !== mats[0])) continue;
+      if (selected.has(ud.id) || (ud.instance && selected.has(ud.instance)) || this.hover?.id === ud.id) continue;
+      if (mats[0].transparent) continue;
+      if (!m.children.every((c) => c instanceof THREE.LineSegments && !(c instanceof LineSegments2))) continue;
+      const g = m.geometry;
+      if (!g.attributes.position || !g.attributes.normal) continue;
+      const key = `${ud.matKey ?? ''}|${g.attributes.uv ? 'uv' : ''}`;
+      const list = groups.get(key) ?? [];
+      list.push(m);
+      groups.set(key, list);
+    }
+    this.model.updateMatrixWorld(true);
+    const toModel = new THREE.Matrix4().copy(this.model.matrixWorld).invert();
+    const edgeGroups = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+    let merged = 0;
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map((m) => {
+        let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+        g.clearGroups();
+        g = g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toModel, m.matrixWorld));
+        return g;
+      });
+      const geo = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!geo) continue;
+      const first = list[0].material;
+      const mesh = new THREE.Mesh(geo, Array.isArray(first) ? first[0] : first);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData = { kind: 'merged', count: list.length };
+      mesh.raycast = () => {};
+      this.model.add(mesh);
+      for (const m of list) {
+        m.visible = false;
+        merged++;
+        for (const c of m.children as THREE.LineSegments[]) {
+          const mat = c.material as THREE.LineBasicMaterial;
+          const key = `${mat.color?.getHexString?.() ?? ''}|${mat.opacity}|${mat.type}`;
+          const e = edgeGroups.get(key) ?? { mat, geos: [] };
+          const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
+          for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
+          c.updateMatrixWorld();
+          e.geos.push(g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toModel, c.matrixWorld)));
+          edgeGroups.set(key, e);
+        }
+      }
+    }
+    for (const e of edgeGroups.values()) {
+      const geo = mergeGeometries(e.geos, false);
+      for (const g of e.geos) g.dispose();
+      if (!geo) continue;
+      const lines = new THREE.LineSegments(geo, e.mat.clone());
+      lines.userData = { kind: 'merged' };
+      lines.raycast = () => {};
+      this.model.add(lines);
+    }
+    this.renderer.domElement.dataset.merged = String(merged);
+  }
+
+  /** see-through highlight over the body under the mouse (large models: no scene rebuild on hover) */
+  private hoverLayer = new THREE.Group();
+  private hoverMat: THREE.MeshBasicMaterial | null = null;
+
+  private syncHoverOverlay() {
+    if (!this.hoverLayer.parent) this.scene.add(this.hoverLayer);
+    this.hoverLayer.clear();
+    const h = this.hover;
+    if (!h || h.kind !== 'solid' || this.solidCount < LARGE_MODEL) return;
+    if (!this.hoverMat) this.hoverMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    this.hoverMat.color.setHex(PALETTES[getState().theme].hover);
+    this.model.updateMatrixWorld(true);
+    for (const o of this.model.children) {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.userData.kind !== 'solid' || m.userData.id !== h.id) continue;
+      const ov = new THREE.Mesh(m.geometry, this.hoverMat);
+      ov.matrixAutoUpdate = false;
+      ov.matrix.copy(m.matrixWorld);
+      ov.raycast = () => {};
+      this.hoverLayer.add(ov);
+    }
+  }
+
+  /** name of the part (or body) under the mouse, next to the cursor */
+  private hoverTip: HTMLDivElement | null = null;
+
+  private syncHoverTip(e?: { clientX: number; clientY: number }) {
+    const h = this.hover;
+    const s = getState();
+    let name = '';
+    if (h?.kind === 'solid' && s.tool === 'select' && !s.labels && this.solidCount > 1) {
+      const info = partOfInstance(s.doc, h.instance ?? h.id);
+      name = info?.part.name ?? findFeature(s.doc, h.id)?.name ?? '';
+    }
+    if (!this.hoverTip) {
+      this.hoverTip = document.createElement('div');
+      this.hoverTip.className = 'hover-tip';
+      this.hoverTip.dataset.testid = 'hover-tip';
+      this.container.appendChild(this.hoverTip);
+    }
+    const tip = this.hoverTip;
+    tip.hidden = !name;
+    if (!name) return;
+    if (tip.textContent !== name) tip.textContent = name;
+    if (e) {
+      const r = this.container.getBoundingClientRect();
+      tip.style.transform = `translate(${Math.round(e.clientX - r.left + 14)}px, ${Math.round(e.clientY - r.top + 16)}px)`;
+    }
+  }
+
   private drawInstanced(list: THREE.Mesh[]) {
     const first = list[0];
     const geo = first.geometry;
@@ -1147,7 +1350,17 @@ export class Viewport {
 
   private buildModel(s: AppState) {
     const t0 = performance.now();
-    this.buildModelInner(s);
+    const h = this.hover;
+    // large models: the body under the mouse is drawn like the others (merged / instanced), the highlight is an overlay
+    if (h?.kind === 'solid' && s.tool === 'select' && this.solidCount >= LARGE_MODEL) {
+      this.hover = null;
+      try {
+        this.buildModelInner(s);
+      } finally {
+        this.hover = h;
+      }
+    } else this.buildModelInner(s);
+    this.syncHoverOverlay();
     this.lastBuildMs = performance.now() - t0;
   }
 
@@ -1180,6 +1393,7 @@ export class Viewport {
       // a body is shown if it starts, ends or passes through the active storey (floor slabs end at its floor)
       if (outside(solid.y0) && outside(solid.y1) && !(st && solid.y0 < st.elevation && solid.y1 > st.elevation + st.height)) continue;
       const objs = this.solidObjects(solid, s, p, doc);
+      for (const o of objs) o.traverse((c) => { if (c.userData.kind === 'solid') c.userData.matKey = solid.material ?? ''; });
       // copies pick as the original body; `instance` tells which copy was grabbed (dragging)
       if (solid.copyOf) for (const o of objs) o.traverse((c) => { if (c.userData.kind === 'solid') c.userData.instance = solid.id; });
       if (solid.place) {
@@ -1229,6 +1443,8 @@ export class Viewport {
     this.moving = [...movingByPart.values()];
     if (s.foil) this.drawFoil(doc);
     for (const list of batches.values()) if (list.length >= INSTANCE_MIN) this.drawInstanced(list);
+    this.solidCount = res.solids.length;
+    if (res.solids.length >= LARGE_MODEL && !s.motion.open && !s.section && !s.analysis && !s.zebra && !s.femOpen) this.mergeStatic(s);
 
     if (s.camOpen && s.doc.cam?.length) this.model.add(...this.camLines(s));
 
@@ -1623,7 +1839,7 @@ export class Viewport {
         if (ud.box) face = BOX_FACES[h.face?.materialIndex ?? 2];
         else face = normal.y > 0.98 ? 'y+' : normal.y < -0.98 ? 'y-' : 'side';
       }
-      return { kind: ud.kind, id: ud.id, profileId: ud.profileId, face, point: h.point.clone(), normal, fillable: !!ud.fillable };
+      return { kind: ud.kind, id: ud.id, profileId: ud.profileId, face, point: h.point.clone(), normal, fillable: !!ud.fillable, instance: (ud as { instance?: string }).instance };
     }
     return null;
   }
@@ -2081,17 +2297,27 @@ export class Viewport {
       }
     }
     const hit = this.pick();
-    const changed = hit?.id !== this.hover?.id || hit?.face !== this.hover?.face;
+    const prev = this.hover;
+    const changed = hit?.id !== prev?.id || hit?.face !== prev?.face;
     this.hover = hit;
-    if (changed) this.buildModel(s);
+    if (changed) {
+      // large models in select mode: only the highlight changes, the scene stays as it is
+      const fast = this.solidCount >= LARGE_MODEL && s.tool === 'select' && (!hit || hit.kind === 'solid') && (!prev || prev.kind === 'solid');
+      if (fast) this.syncHoverOverlay();
+      else this.buildModel(s);
+    }
+    this.syncHoverTip(e);
     this.renderer.domElement.style.cursor = s.tool === 'select' ? (hit ? 'pointer' : 'default') : 'crosshair';
   };
 
   private onPointerLeave = () => {
     if (this.hover) {
+      const large = this.solidCount >= LARGE_MODEL && this.hover.kind === 'solid';
       this.hover = null;
-      this.buildModel(getState());
+      if (large) this.syncHoverOverlay();
+      else this.buildModel(getState());
     }
+    this.syncHoverTip();
     this.snapMarker.visible = false;
     this.guide.visible = false;
   };
@@ -2791,6 +3017,99 @@ export class Viewport {
     this.model.add(mesh);
   }
 
+  /** material flow animation: products as boxes moving between the stations (parts) and waiting in buffers */
+  private flowView: { line: FlowLine; res: FlowResult; at: THREE.Vector3[]; size: number } | null = null;
+  private flowMesh: THREE.InstancedMesh | null = null;
+  private flowLast = 0;
+
+  private stepFlow() {
+    const now = performance.now();
+    const dt = this.flowLast ? Math.min(0.1, (now - this.flowLast) / 1000) : 0;
+    this.flowLast = now;
+    const st = getState();
+    const line = st.flowOpen ? st.doc.flow : undefined;
+    if (!line) {
+      if (this.flowMesh) {
+        this.flowMesh.removeFromParent();
+        this.flowMesh.dispose();
+        this.flowMesh.geometry.dispose();
+        (this.flowMesh.material as THREE.Material).dispose();
+        this.flowMesh = null;
+        this.flowView = null;
+      }
+      flowClock.t = 0;
+      flowClock.playing = false;
+      return;
+    }
+    if (!this.flowView || this.flowView.line !== line) {
+      // where the stations stand: the middle of their part on top, else in a row along x
+      const all = new THREE.Box3();
+      this.model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && (o.userData.kind === 'solid' || o.userData.kind === 'merged' || o.userData.kind === 'instanced')) all.expandByObject(o);
+      });
+      const diag = all.isEmpty() ? 5 : all.getSize(new THREE.Vector3()).length();
+      const parts = st.doc.parts ?? [];
+      const at = line.stations.map((sta, i) => {
+        const part = sta.part ? (parts.find((p) => p.id === sta.part || p.name === sta.part) ?? parts.find((p) => p.name.startsWith(sta.part!))) : undefined;
+        if (part) {
+          const b = new THREE.Box3();
+          this.model.traverse((o) => {
+            if ((o as THREE.Mesh).isMesh && o.userData.kind === 'solid' && part.bodies.includes(o.userData.id)) b.expandByObject(o);
+          });
+          if (!b.isEmpty()) {
+            const c = b.getCenter(new THREE.Vector3());
+            return new THREE.Vector3(c.x, b.max.y, c.z);
+          }
+        }
+        const x0 = all.isEmpty() ? 0 : all.min.x;
+        return new THREE.Vector3(x0 + (i * diag) / Math.max(1, line.stations.length), all.isEmpty() ? 0 : all.max.y, all.isEmpty() ? 0 : all.max.z + diag * 0.05);
+      });
+      this.flowView = { line, res: simulateFlow(line), at, size: Math.min(0.4, Math.max(0.04, diag * 0.012)) };
+      if (!this.flowMesh) {
+        this.flowMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 }), 600);
+        this.flowMesh.raycast = () => {};
+        this.flowMesh.userData = { kind: 'flow' };
+        this.scene.add(this.flowMesh);
+      }
+    }
+    const v = this.flowView;
+    if (flowClock.playing) flowClock.t = (flowClock.t + dt * flowClock.speed) % 600;
+    const t = flowClock.t;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3(v.size, v.size * 0.6, v.size);
+    let n = 0;
+    const p = new THREE.Vector3();
+    // pieces on the way between stations
+    for (const mv of v.res.moves) {
+      if (mv.t > t) break;
+      if (t > mv.t + mv.dur || n >= 500) continue;
+      const a = v.at[mv.from];
+      const b = v.at[mv.to];
+      if (!a || !b) continue;
+      const k = (t - mv.t) / mv.dur;
+      p.lerpVectors(a, b, k);
+      p.y += Math.sin(k * Math.PI) * v.size * 3 + v.size * 0.4;
+      m.compose(p, q, sc);
+      this.flowMesh!.setMatrixAt(n++, m);
+    }
+    // pieces waiting in the buffers (a stack next to the station, at most 12 shown)
+    const inner = v.line.stations.map((s, i) => ({ s, i })).filter((x) => x.s.kind !== 'source' && x.s.kind !== 'sink');
+    const lv = v.res.levels[Math.min(v.res.levels.length - 1, Math.floor(t / 10))] ?? [];
+    lv.forEach((count, j) => {
+      const at = v.at[inner[j + 1]?.i ?? -1];
+      if (!at) return;
+      for (let c = 0; c < Math.min(12, count) && n < 600; c++) {
+        p.set(at.x - v.size * 2 + (c % 3) * v.size * 1.1, at.y + v.size * 0.4 + Math.floor(c / 3) * v.size * 0.7, at.z + v.size * 2);
+        m.compose(p, q, sc);
+        this.flowMesh!.setMatrixAt(n++, m);
+      }
+    });
+    this.flowMesh!.count = n;
+    this.flowMesh!.instanceMatrix.needsUpdate = true;
+    this.renderer.domElement.dataset.flowPieces = String(n);
+  }
+
   /** Motion study: moves the parts with joints to the pose at the current time. */
   private stepMotion() {
     const now = performance.now();
@@ -2831,6 +3150,7 @@ export class Viewport {
       }
     }
     this.stepMotion();
+    this.stepFlow();
     if (this.anim) {
       const k = Math.min(1, (performance.now() - this.anim.start) / 350);
       const e = 1 - Math.pow(1 - k, 3);

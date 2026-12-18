@@ -710,6 +710,10 @@ export interface FormaDocument {
   motionSteps?: MotionStep[];
   /** milling operations (2,5D CAM) on plan sketches */
   cam?: import('./cam').CamOp[];
+  /** web line (film, paper, strip): path of the web through the machine for the web tension simulation */
+  web?: import('./webTension').WebLine;
+  /** material flow of a production line: stations, buffers, products (takt simulation) */
+  flow?: import('./flowSim').FlowLine;
 }
 
 /** A face picked for a study: its triangles (world, 9 numbers each), centre, normal if flat, area. */

@@ -24,7 +24,7 @@ function streamOf<B>(create: (body: B) => Promise<unknown> | unknown) {
 
 describe('assistant tools', () => {
   it('describes every tool with an object schema', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'build_machine', 'add_components', 'set_joint', 'set_sequence', 'show_plan', 'ask_choice', 'run_command']);
+    expect(TOOLS.map((t) => t.name)).toEqual(['update_feature', 'add_features', 'delete_features', 'set_variable', 'define_parts', 'strength_check', 'build_machine', 'add_components', 'set_joint', 'set_sequence', 'show_plan', 'ask_choice', 'read_knowledge', 'set_simulation', 'run_command']);
     for (const t of TOOLS) expect(t.input_schema.type).toBe('object');
   });
 
@@ -118,7 +118,7 @@ function plates(): FormaDocument {
 }
 
 describe('constructor tools', () => {
-  it('groups bodies into named parts, sets materials and turns labels on', () => {
+  it('groups bodies into named parts, sets materials and leaves the names to mouse-over', () => {
     const out = applyTool(plates(), 'define_parts', {
       parts: [
         { name: 'Grundplatte', bodies: ['p1'], material: 'steel' },
@@ -126,7 +126,7 @@ describe('constructor tools', () => {
       ],
     });
     expect(out.isError).toBe(false);
-    expect(out.labels).toBe(true);
+    expect(out.labels).toBe(false);
     expect(out.doc!.parts!.map((p) => [p.name, p.bodies, p.qty])).toEqual([['Grundplatte', ['p1'], undefined], ['Steg', ['p2'], 2]]);
     expect(out.doc!.features.find((f) => f.id === 'p2')).toMatchObject({ material: 'aluminium' });
     expect(out.result).toContain('Defined 2 parts');
@@ -214,8 +214,11 @@ describe('assistant turn', () => {
     expect(system).toHaveLength(2);
     expect(system[0].cache_control).toBeUndefined();
     expect(system[1].cache_control).toEqual({ type: 'ephemeral' });
-    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode', 'EN ISO 12100', 'EN ISO 13857', '2023/1230', 'Slitter rewinder', 'L10', 'Reading any technical drawing', 'ISO 7519', 'ISO 2553', 'ISO 21920', 'Holzliste', 'Lauflinie', 'Dachaufsicht', 'inspection balloons', 'Modelling recipes in FORMA', 'PCD', 'Mould making for plastic casting', 'Abdrückschrauben', 'poka-yoke', 'gun drilling', 'tapered end mill'])
+    for (const term of ['first-angle', 'DIN 1356', 'Rohbaumaße', 'Kehlbalkendach', 'Regeldachneigung', 'ISO 4762', 'constructor mode', 'EN ISO 12100', 'EN ISO 13857', '2023/1230', 'Slitter rewinder', 'L10', 'Reading any technical drawing', 'ISO 7519', 'ISO 2553', 'ISO 21920', 'Holzliste', 'Lauflinie', 'Dachaufsicht', 'inspection balloons', 'Modelling recipes in FORMA', 'PCD', 'read_knowledge moulds_cnc', 'read_knowledge'])
       expect(system.map((b) => b.text).join('\n')).toContain(term);
+    // the deep chapters come from the library on demand
+    const lib = applyTool(house(), 'read_knowledge', { topic: 'moulds_cnc' }).result;
+    for (const term of ['Mould making for plastic casting', 'Abdrückschrauben', 'poka-yoke', 'gun drilling', 'tapered end mill']) expect(lib).toContain(term);
   });
 
   it('runs the strength check through the app and reports its numbers', async () => {
@@ -285,5 +288,47 @@ describe('machine designer tools', () => {
     const q = applyTool(house(), 'ask_choice', { question: 'Wie viele Rollen pro Stunde?', options: ['1000', '3000'], recommended: 1 });
     expect(q.choice).toEqual({ question: 'Wie viele Rollen pro Stunde?', options: ['1000', '3000'], recommended: 1 });
     expect(applyTool(house(), 'ask_choice', { question: 'x', options: ['nur eine'] }).isError).toBe(true);
+  });
+
+  it('reads a chapter of the expert library and names the topics for an unknown one', () => {
+    const r = applyTool(house(), 'read_knowledge', { topic: 'electrical' });
+    expect(r.isError).toBe(false);
+    expect(r.result).toContain('EN 60204-1');
+    expect(r.result).toContain('STO');
+    const bad = applyTool(house(), 'read_knowledge', { topic: 'astrology' });
+    expect(bad.isError).toBe(true);
+    expect(bad.result).toContain('web_handling');
+  });
+
+  it('simulates a web line and a material flow, stores both and opens the panel', () => {
+    const web = {
+      material: 'pet', thickness: 50, width: 1000, speed: 200,
+      elements: [
+        { kind: 'unwind', name: 'Abwickler', diameter: 800, tension: 1000, span: 1 },
+        { kind: 'idler', name: 'Leitwalze', diameter: 100, wrap: 90, span: 1 },
+        { kind: 'nip', name: 'Zugwerk', diameter: 200, wrap: 180, draw: 0.2, span: 2 },
+        { kind: 'winder', name: 'Aufwickler', diameter: 160, tension: 900, taper: 30 },
+      ],
+    };
+    const w = applyTool(house(), 'set_simulation', { web }, 'de');
+    expect(w.isError).toBe(false);
+    expect(w.command).toBe('webTension');
+    expect(w.doc!.web!.elements).toHaveLength(4);
+    expect(w.result).toContain('Spans');
+    const flow = { product: 'Spender', unit: 'Stk', hours: 8, demand: 1500, stations: [
+      { kind: 'source', name: 'Blech', cycle: 0 },
+      { kind: 'process', name: 'Laser', cycle: 8, buffer: 10 },
+      { kind: 'process', name: 'Kanten', cycle: 20, buffer: 10 },
+      { kind: 'assembly', name: 'Montage', cycle: 15 },
+      { kind: 'sink', name: 'Versand', cycle: 0 },
+    ] };
+    const f = applyTool(w.doc!, 'set_simulation', { flow }, 'de');
+    expect(f.isError).toBe(false);
+    expect(f.command).toBe('flowSim');
+    expect(f.doc!.web).toBeDefined();
+    expect(f.result).toContain('Kanten [BOTTLENECK]');
+    expect(f.result).toContain('demand NOT met');
+    expect(applyTool(house(), 'set_simulation', {}).isError).toBe(true);
+    expect(applyTool(house(), 'set_simulation', { web: { material: 'gold' } }).isError).toBe(true);
   });
 });

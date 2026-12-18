@@ -13,6 +13,8 @@ import { PrintPanel } from './PrintPanel';
 import { CamPanel } from './CamPanel';
 import { MacroPanel } from './MacroPanel';
 import { MotionPanel } from './MotionPanel';
+import { WebPanel } from './WebPanel';
+import { FlowPanel } from './FlowPanel';
 import { MachineDialog } from './MachineDialog';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
@@ -807,6 +809,8 @@ export function App() {
       <CamPanel />
       <MacroPanel />
       <MotionPanel />
+      <WebPanel />
+      <FlowPanel />
       <MachineDialog />
       <ContextMenu />
       <ToastView />

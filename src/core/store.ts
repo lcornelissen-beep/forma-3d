@@ -234,6 +234,10 @@ export interface AppState {
   femOpen: boolean;
   /** milling panel (2,5D CAM): operations on plan sketches, toolpaths shown in the view */
   camOpen: boolean;
+  /** web tension panel (film / paper / strip running through the machine) */
+  webOpen: boolean;
+  /** material flow panel (stations, buffers, takt, bottleneck) */
+  flowOpen: boolean;
   /** Makros panel (scripts with the forma interface) */
   macroOpen: boolean;
   /** 3D-print panel (size, closed mesh, material, overhangs, 3MF) */
@@ -291,10 +295,10 @@ export function openMotion() {
   const moving = (state.doc.parts ?? []).some((p) => p.joint);
   if (!moving) {
     toast(t('toast.motion.none'));
-    setState({ motion: { ...state.motion, open: true, playing: false } });
+    setState({ motion: { ...state.motion, open: true, playing: false }, webOpen: false, flowOpen: false });
     return;
   }
-  setState({ motion: { ...state.motion, open: true, playing: true }, femOpen: false, camOpen: false });
+  setState({ motion: { ...state.motion, open: true, playing: true }, femOpen: false, camOpen: false, webOpen: false, flowOpen: false });
 }
 
 export function setStickyTool(on: boolean) {
@@ -377,6 +381,8 @@ export function createInitialState(): AppState {
     femOpen: false,
     printOpen: false,
     camOpen: false,
+    webOpen: false,
+    flowOpen: false,
     macroOpen: false,
     print: { status: 'idle' },
     fem: { status: 'idle', progress: 0, deform: true },
@@ -1853,7 +1859,7 @@ export function openStudy(): boolean {
     const material = res.solids.find((x) => x.id === body)?.material;
     commit({ ...state.doc, study: { body, fixtures: [], loads: [], ...(material ? { material } : {}) } });
   }
-  setState({ femOpen: true, assistantOpen: false, macroOpen: false, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
+  setState({ femOpen: true, assistantOpen: false, macroOpen: false, webOpen: false, flowOpen: false, pickFilter: 'face', selection: [], subSel: [], tool: 'select', hint: 'hint.fem.pick' });
   return true;
 }
 
@@ -2324,7 +2330,7 @@ export function toggleAnalysis(kind: AnalysisState['kind']) {
 
 /** Opens the milling panel; a selected closed plan sketch gets a first operation (pocket). */
 export function openCam() {
-  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false, macroOpen: false });
+  setState({ camOpen: true, printOpen: false, femOpen: false, assistantOpen: false, macroOpen: false, webOpen: false, flowOpen: false });
   const id = state.selection[0];
   const f = id ? state.doc.features.find((x) => x.id === id) : undefined;
   if (f && isSketch(f) && !f.face && !(state.doc.cam ?? []).some((c) => c.target === f.id)) addCamOp('pocket');
@@ -2375,4 +2381,14 @@ export function removeCamOp(id: string) {
   if (ops.length) doc.cam = ops;
   else delete doc.cam;
   commit(doc);
+}
+
+/** Opens the web tension panel (the side panel slot is shared with motion, FEM and milling). */
+export function openWeb() {
+  setState({ webOpen: true, flowOpen: false, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
+}
+
+/** Opens the material flow panel. */
+export function openFlow() {
+  setState({ flowOpen: true, webOpen: false, femOpen: false, camOpen: false, printOpen: false, macroOpen: false, motion: { ...state.motion, open: false, playing: false } });
 }

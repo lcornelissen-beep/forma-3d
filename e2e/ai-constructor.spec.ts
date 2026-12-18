@@ -57,12 +57,11 @@ test('AI constructor: builds step by step, names the parts in the view, checks t
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('ai-answer').last()).toContainText('Fertig: Wandhalter', { timeout: 120_000 });
 
-  // every step went in as its own undo step, the parts carry names in the view
+  // every step went in as its own undo step, the parts carry names
   const parts = await page.evaluate(() => (window as any).__forma.parts().map((p: any) => p.name));
   expect(parts).toEqual(['Grundplatte', 'Steg']);
-  await expect(page.locator('canvas[data-labels="2"]')).toHaveCount(1);
-  await expect(page.getByTestId('part-label')).toHaveText(['Grundplatte', 'Steg']);
-  await expect(page.getByTestId('part-label').first()).toBeVisible();
+  // names only on mouse-over, no permanent labels
+  await expect(page.locator('canvas[data-labels="0"]')).toHaveCount(1);
   await expect(page.getByTestId('ai-action').filter({ hasText: 'Festigkeit' })).toContainText('MPa');
 
   // the check's numbers went back to Claude

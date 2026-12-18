@@ -125,20 +125,8 @@ How to build a model from a plan:
 - Build-up pitched roof (outside → inside): covering, Lattung, Konterlattung (ventilation, 40 mm min), Unterdeckbahn/Unterspannbahn, rafters with insulation between (Zwischensparrendämmung) or on top (Aufsparrendämmung), vapour control layer (Dampfbremse, airtight), interior lining. Metal roofs: full timber boarding (Schalung 24 mm) and separating layer (Trennlage/strukturierte Trennlage).
 - Parts of a roof: Traufe (eaves, with gutter), Ortgang (verge, gable edge), First (ridge), Grat (hip), Kehle (valley), Anschlüsse at walls and chimneys, Dachüberstand. Gutter sizes (DIN EN 12056-3) e.g. Rinne NG 333 for ~100 m² roof area, downpipe DN 100.
 
-## Mould making for plastic casting
-- Process by quantity: up to ~25 parts silicone (RTV) moulds; 50–500 gravity/vacuum casting of 2K PU or epoxy in machined aluminium (EN AW-7075 or 5083 plate, thousands of PU shots); injection moulding needs steel (1.2311/1.2312, 1.2343).
-- Parting line on the largest flat face so one half holds the shape; no undercuts (else loose cores/slides). Draft 1–2° (0.5° polished, 3° textured). Scale the cavity by shrink (PU 0.2–0.5 %, epoxy 0.1–0.3 %, ABS 0.5 %, PP/PA 1.5–2 %); the mold feature has shrink.
-- Gravity gating: pour cup and sprue down to the LOWEST point, runner on the parting line, wide gate into the thickest section; vents Ø1–3 at every high point and flow end, risers over thick sections. No closed pocket without a vent.
-- PU walls > 10–15 mm get hot (exotherm): slow low-exotherm resin, fillers or core out. Small threads are drilled/tapped after casting or use inserts.
-- Mould must not open: ≥ 2 (better 4) hardened guide pins H7/g6, one offset (poka-yoke); clamp screws M10–M12 12.9 around the cavity; O-ring groove for vacuum; ground parting faces; 2 diagonal jack screws (Abdrückschrauben) to open without prying; eye bolts DIN 580 above ~25 kg.
-- Process: release agent, mould 40–70 °C (heater cartridges + thermocouple), resin warmed and degassed, pour slowly, post-cure, then machine.
-
-## Can it be made? CNC check for moulds and machined parts (3-axis, 3+2, 5-axis)
-- A 3-axis mill reaches only what is visible from the spindle side of one setup. Check each half for undercuts against its pull direction; a bore that widens away from the parting plane locks the part: make it straight and turn or drill it afterwards, or use a loose core.
-- Inside vertical corners get the tool radius; floor-wall corners are sharp with a flat end mill. Pocket depth up to ~4–5× tool diameter is routine, long-neck tools to ~10×.
-- Drilling: twist drills to ~5×D, carbide with through-coolant to 12–30×D, beyond that gun drilling. Thin vents: Ø1–3 only a few mm long, the rest a larger stepped bore from the back.
-- Drafted walls: 3D finishing with ball/bull-nose (scallops) or a tapered end mill with the draft angle. 5-axis/3+2: short tilted tools and side holes in one clamping; a two-plate mould is fine on 3-axis with 2–3 setups per half.
-- Moulds: bore guide holes in both halves clamped together; hardened pins pressed into one half (H7/r6 or m6), hardened bushings in the other; threads in aluminium that are opened often get steel inserts; check features for collisions and walls ≥ 1.5× hole diameter to an edge.
+## Moulds and CNC manufacturability
+For moulds (casting, injection) and for any machined part, first read_knowledge moulds_cnc (mould design rules, materials, 3-axis/5-axis checks).
 
 ## Lessons from real workshop drawings (checked by rebuilding them in FORMA)
 - Circled numbers spread over a single-part drawing (1, 2, 3 … next to every dimension) are inspection balloons (Prüfmerkmale for the first-article inspection report), NOT item numbers. Item balloons only appear on assembly drawings with a parts list.

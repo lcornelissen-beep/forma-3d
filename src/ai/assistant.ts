@@ -17,6 +17,9 @@ import { BODY_SIDES } from '../core/femPick';
 import { KNOWLEDGE } from './knowledge';
 import { addKit, buildMachine, components, Kit, type ComponentSpec } from '../core/machineKit';
 import { cycleTime } from '../core/motion';
+import { sanitizeWebLine, simulateWeb, webReport, WEB_MATERIALS } from '../core/webTension';
+import { flowReport, sanitizeFlow, simulateFlow } from '../core/flowSim';
+import { LIBRARY_TOPICS, readKnowledge } from './library';
 
 export const MODEL = 'claude-opus-5-5';
 export const KEY_STORAGE = 'forma.anthropicKey';
@@ -26,7 +29,7 @@ const MAX_STEPS = 30;
 export const ALLOWED_COMMANDS = [
   'view.top', 'view.front', 'view.right', 'view.iso', 'zoomFit',
   'zebra', 'sun', 'photo', 'drawing', 'drawingSection', 'archSheet', 'bom',
-  'undo', 'redo', 'selectAll', 'labels', 'motion', 'collisions',
+  'undo', 'redo', 'selectAll', 'labels', 'motion', 'collisions', 'webTension', 'flowSim',
 ] as const;
 
 const MATERIAL_IDS = MATERIALS.map((m) => m.id);
@@ -80,7 +83,7 @@ export const TOOLS: BetaTool[] = [
   {
     name: 'define_parts',
     description:
-      'Make the model an assembly: group bodies into named parts (bill of materials, exploded view, drawings) and show the part names as labels with leader lines in the 3D view. Replaces the list of parts; a part keeps its placement if its name stays the same. Optionally sets the material of the bodies.',
+      'Make the model an assembly: group bodies into named parts (bill of materials, exploded view, drawings) ; the part name appears when the mouse is over a part. Replaces the list of parts; a part keeps its placement if its name stays the same. Optionally sets the material of the bodies.',
     input_schema: {
       type: 'object',
       properties: {
@@ -97,7 +100,7 @@ export const TOOLS: BetaTool[] = [
             required: ['name', 'bodies'],
           },
         },
-        show_labels: { type: 'boolean', description: 'show the part names in the 3D view (default true)' },
+        show_labels: { type: 'boolean', description: 'show ALL part names permanently with leader lines (default false: names appear on mouse-over, which keeps large plants readable). Only true if the user asks for it.' },
       },
       required: ['parts'],
     },
@@ -219,8 +222,44 @@ export const TOOLS: BetaTool[] = [
     },
   },
   {
+    name: 'read_knowledge',
+    description: `Read a chapter of the expert library before you design or simulate in that field (numbers, standards, process chains, typical cycle times). Topics: ${LIBRARY_TOPICS.join(', ')}. Read the ones the job touches (often two or three) at the start; they cost nothing for the user.`,
+    input_schema: { type: 'object', properties: { topic: { type: 'string', enum: LIBRARY_TOPICS } }, required: ['topic'] },
+  },
+  {
+    name: 'set_simulation',
+    description: 'Set up and run a process simulation; returns the full result table, the panel opens for the user. web = web tension of a film/paper/foil/tape/strip line: material, thickness µm, width mm, speed m/min and elements in web order (kind unwind|idler|driven|nip|dancer|loadcell|process|winder; diameter mm, wrap °, span m to the next, draw % for driven/nip, tension N for unwind/dancer/loadcell/winder, taper % for the winder, temperature °C for hot process zones, part = part name in the model). flow = material flow with takt: product, unit, hours, demand, stations in order (kind source|process|assembly|inspection|transport|robot|pack|sink; cycle s, machines, batch, setup min + lot, mtbf/mttr min, scrap %, buffer places after, transport s, part = part name so pieces move on the model). Read the result like an engineer, fix issues (slip, wrinkles, over-tension, bottleneck) and run again.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        web: {
+          type: 'object',
+          properties: {
+            material: { type: 'string', enum: WEB_MATERIALS.map((m) => m.id) },
+            thickness: { type: 'number' },
+            width: { type: 'number' },
+            speed: { type: 'number' },
+            elements: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string' }, name: { type: 'string' }, part: { type: 'string' }, diameter: { type: 'number' }, wrap: { type: 'number' }, span: { type: 'number' }, draw: { type: 'number' }, tension: { type: 'number' }, taper: { type: 'number' }, temperature: { type: 'number' }, mu: { type: 'number' } }, required: ['kind', 'name'] } },
+          },
+          required: ['material', 'thickness', 'width', 'speed', 'elements'],
+        },
+        flow: {
+          type: 'object',
+          properties: {
+            product: { type: 'string' },
+            unit: { type: 'string' },
+            hours: { type: 'number' },
+            demand: { type: 'number' },
+            stations: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string' }, name: { type: 'string' }, part: { type: 'string' }, cycle: { type: 'number' }, machines: { type: 'number' }, batch: { type: 'number' }, setup: { type: 'number' }, lot: { type: 'number' }, mtbf: { type: 'number' }, mttr: { type: 'number' }, scrap: { type: 'number' }, buffer: { type: 'number' }, transport: { type: 'number' } }, required: ['kind', 'name', 'cycle'] } },
+          },
+          required: ['product', 'stations'],
+        },
+      },
+    },
+  },
+  {
     name: 'run_command',
-    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off, motion opens the motion study and plays it, collisions checks parts for collisions.`,
+    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off, motion opens the motion study and plays it, collisions checks parts for collisions, webTension / flowSim open the web tension and material flow panels.`,
     input_schema: {
       type: 'object',
       properties: { id: { type: 'string', enum: [...ALLOWED_COMMANDS] } },
@@ -260,6 +299,8 @@ Designing something new (constructor mode), e.g. "I want to produce a roll of ad
 - If loads are known, run strength_check on the most loaded part, report stress, safety and deflection in one line, and if the safety is below about 1.5, make that part stronger and check again.
 - If the user asks for a drawing, call run_command drawing at the end.
 - At the end say in a few sentences what you built: process, main numbers (speed, power, cycle time, output per hour), the safety concept (guards, e-stops, light curtains with their standards) and that it is a draft for a qualified engineer to check (risk assessment, CE).
+- Before designing in a field, read the matching chapters with read_knowledge (see its topic list).
+- For a production line or plant, simulate it: set_simulation flow (stations, cycle times, buffers, failures, demand) shows output, takt, bottleneck and pieces moving on the model; for film, paper, tape, foil or strip lines also set_simulation web (tensions, slip, wrinkles, drive power). Report the deciding numbers and fix what the result flags.
 - Architecture plans: build every wall, opening, slab, stair and roof you can read; a roof gets its real covering material and the house its facade materials.`;
 
 export interface StateSnapshot {
@@ -425,7 +466,7 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
     }
     const features = doc.features.map((f) => (material.has(f.id) && MATERIAL_TYPES.has(f.type) ? ({ ...f, material: material.get(f.id) } as Feature) : f));
     const after = { ...doc, features, parts };
-    const labels = o.show_labels !== false;
+    const labels = o.show_labels === true;
     return { doc: after, labels, summary: parts.map((p) => p.name).join(', '), result: `Defined ${parts.length} parts: ${parts.map((p) => `${p.name} (${p.bodies.length} ${p.bodies.length > 1 ? 'bodies' : 'body'})`).join(', ')}.${labels ? ' Labels are shown.' : ''}${errorsFor(doc, after)}`, isError: false };
   }
   if (name === 'build_machine') {
@@ -532,6 +573,36 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
     if (typeof o.question !== 'string' || options.length < 2) return fail('Need a question and 2 to 5 options.');
     const recommended = typeof o.recommended === 'number' && o.recommended >= 0 && o.recommended < options.length ? Math.floor(o.recommended) : 0;
     return { choice: { question: o.question, options, recommended }, summary: o.question, result: 'The question is shown with buttons. End your answer now; the user\'s click comes as the next message.', isError: false };
+  }
+  if (name === 'read_knowledge') {
+    const r = readKnowledge(o.topic);
+    return r.ok ? { summary: String(o.topic), result: r.text, isError: false } : fail(r.text);
+  }
+  if (name === 'set_simulation') {
+    if (!o.web && !o.flow) return fail('Give web or flow (or both).');
+    let next = doc;
+    const parts: string[] = [];
+    const summary: string[] = [];
+    let command: string | undefined;
+    if (o.web) {
+      const web = sanitizeWebLine(o.web);
+      if (!web) return fail(`web needs material (${WEB_MATERIALS.map((m) => m.id).join(', ')}), thickness, width, speed and at least two elements with a known kind.`);
+      const res = simulateWeb(web);
+      next = { ...next, web };
+      parts.push(webReport(web, res));
+      summary.push(`${hostLang === 'en' ? 'Web tension' : 'Bahnzug'}: ${res.issues} ${hostLang === 'en' ? 'issues' : 'Hinweise'}`);
+      command = 'webTension';
+    }
+    if (o.flow) {
+      const flow = sanitizeFlow(o.flow);
+      if (!flow) return fail('flow needs stations with kind, name and cycle (s); at least one working station.');
+      const res = simulateFlow(flow);
+      next = { ...next, flow };
+      parts.push(flowReport(flow, res));
+      summary.push(`${hostLang === 'en' ? 'Material flow' : 'Materialfluss'}: ${Math.round(res.perHour)}/h`);
+      command = 'flowSim';
+    }
+    return { doc: next, command, summary: summary.join(' · '), result: parts.join('\n\n'), isError: false };
   }
   if (name === 'run_command') {
     const id = o.id;

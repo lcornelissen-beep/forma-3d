@@ -71,7 +71,7 @@ export function AssistantPanel() {
   const t = useT();
   const open = useStore((s) => s.assistantOpen);
   // the strength check panel sits at the right edge too: the chat moves next to it
-  const beside = useStore((s) => s.femOpen || s.motion.open);
+  const beside = useStore((s) => s.femOpen || s.motion.open || s.webOpen || s.flowOpen);
   const [key, setKey] = useState(readKey);
   const [keyDraft, setKeyDraft] = useState('');
   const [editingKey, setEditingKey] = useState(false);

@@ -1,4 +1,6 @@
 import type { Feature, FormaDocument, Part, SheetInfo, Study, StudyFace, StudyLoad } from './model';
+import { sanitizeWebLine } from './webTension';
+import { sanitizeFlow } from './flowSim';
 import { GDT_SYMS } from './model';
 
 export const AUTOSAVE_KEY = 'forma.autosave.v1';
@@ -232,6 +234,10 @@ export function deserialize(text: string): FormaDocument {
     );
     if (ops.length) doc.cam = ops as unknown as NonNullable<FormaDocument['cam']>;
   }
+  const web = sanitizeWebLine(o.web);
+  if (web) doc.web = web;
+  const flow = sanitizeFlow(o.flow);
+  if (flow) doc.flow = flow;
   const st = o.study as Study | undefined;
   if (st && typeof st === 'object' && typeof st.body === 'string' && Array.isArray(st.fixtures) && Array.isArray(st.loads)) {
     const v3 = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(isNum);
