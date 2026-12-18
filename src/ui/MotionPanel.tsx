@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { devicesOf, grafcet, signalsAt } from '../core/electric';
-import { exportSignalCsv } from '../app/commands';
+import { exportSignalCsv, runCommand } from '../app/commands';
 import { cycleTime, driveText } from '../core/motion';
 import { setState, useStore } from '../core/store';
 import { motionClock } from '../app/motionClock';
@@ -117,6 +117,7 @@ function PlcView({ now, running }: { now: number; running: boolean }) {
   const devices = useMemo(() => devicesOf(doc, lang), [doc, lang]);
   const graf = useMemo(() => grafcet(doc, devices, lang), [doc, devices, lang]);
   const sig = signalsAt(doc, devices, now, running);
+  const notes = useStore((s) => s.cabinetNotes);
   const cyc = cycleTime(doc);
   const tc = cyc ? now % cyc : now;
   const active = !running ? 0 : (graf.find((g) => g.n > 0 && tc >= g.start && tc < g.end)?.n ?? 0);
@@ -158,8 +159,17 @@ function PlcView({ now, running }: { now: number; running: boolean }) {
       {io('Q')}
       <div className="plc-actions">
         <button className="btn" onClick={() => setState({ schematic: { open: true, sheet: 0 } })} data-testid="plc-schematic">{t('plc.schematic')}</button>
+        <button className="btn" onClick={() => runCommand('cabinet')} data-testid="plc-cabinet">{t('plc.cabinet')}</button>
         <button className="btn" onClick={exportSignalCsv} data-testid="plc-csv">{t('plc.csv')}</button>
       </div>
+      {notes && (
+        <>
+          <h3 className="small">{t('plc.cabinetTitle')}</h3>
+          <ul className="plc-notes" data-testid="plc-cabinet-notes">
+            {notes.map((n, i) => <li key={i}>{n}</li>)}
+          </ul>
+        </>
+      )}
       <p className="field-note">{t('plc.note')}</p>
     </>
   );

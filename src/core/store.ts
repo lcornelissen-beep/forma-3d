@@ -227,6 +227,8 @@ export interface AppState {
   calc: { open: boolean; tab: 'stack' | 'bolt' | 'bearing' | 'shaft'; bolt?: string; bearing?: string };
   /** circuit diagram dialog (sheets drawn from the machine) and the sheet shown */
   schematic: { open: boolean; sheet: number };
+  /** what the last control cabinet layout says (size, spare, heat), shown on the PLC tab */
+  cabinetNotes: string[] | null;
   /** result of the last collision check: overlapping body pairs (null = not checked) */
   collisions: { a: string; b: string; volume: number }[] | null;
   /** face-to-face contact in progress: part to place and its picked face (step 2 picks the target) */
@@ -387,6 +389,7 @@ export function createInitialState(): AppState {
     check: { open: false, running: false, findings: null, focus: null },
     calc: { open: false, tab: 'stack' },
     schematic: { open: false, sheet: 0 },
+    cabinetNotes: null,
     stdParts: false,
     assistantOpen: false,
     stickyTool: p.stickyTool,

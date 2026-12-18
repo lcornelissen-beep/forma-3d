@@ -12,6 +12,7 @@ import { validFeature } from '../core/persistence';
 import { rebuild } from '../core/rebuild';
 import { designCheck, findingText } from '../core/designCheck';
 import { schematic, schematicSummary } from '../core/schematic';
+import { buildCabinet } from '../core/cabinet';
 import { applyParams, evalVariables } from '../core/variables';
 import { isValidVariableName } from '../core/units';
 import { MATERIALS } from '../core/materials';
@@ -32,7 +33,7 @@ const MAX_STEPS = 30;
 export const ALLOWED_COMMANDS = [
   'view.top', 'view.front', 'view.right', 'view.iso', 'zoomFit',
   'zebra', 'sun', 'photo', 'drawing', 'drawingSection', 'archSheet', 'bom',
-  'undo', 'redo', 'selectAll', 'labels', 'motion', 'plc', 'schematic', 'collisions', 'designCheck', 'webTension', 'flowSim',
+  'undo', 'redo', 'selectAll', 'labels', 'motion', 'plc', 'schematic', 'cabinet', 'collisions', 'designCheck', 'webTension', 'flowSim',
 ] as const;
 
 const MATERIAL_IDS = MATERIALS.map((m) => m.id);
@@ -280,7 +281,7 @@ export const TOOLS: BetaTool[] = [
   },
   {
     name: 'run_command',
-    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing / drawingSection open a technical drawing, archSheet the elevations and section sheet, bom the bill of materials, zebra the surface check, sun / photo the lighting and photorealistic view, labels switches the part names in the 3D view on or off, motion opens the motion study and plays it, plc shows its PLC signals and GRAFCET, schematic draws the circuit diagram (returns its sheets), collisions checks parts for collisions, designCheck reviews the model before release (returns the findings: build errors, tap drills, thread engagement, edge distance, threads, fixing, pockets; walls and collisions follow in the panel), webTension / flowSim open the web tension and material flow panels.`,
+    description: `Run an app command: ${ALLOWED_COMMANDS.join(', ')}. drawing(Section) = technical drawing, archSheet = elevations and section, bom = parts list, zebra = surface check, sun / photo = light and render, labels = part names on/off, motion = play the motion study, plc = PLC signals and GRAFCET, schematic = circuit diagram (returns sheets), cabinet = build the control cabinet (returns size, spare, heat), collisions = part collisions, designCheck = review before release (returns findings), webTension / flowSim = web tension and material flow panels.`,
     input_schema: {
       type: 'object',
       properties: { id: { type: 'string', enum: [...ALLOWED_COMMANDS] } },
@@ -661,6 +662,12 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       const found = designCheck(doc, res.solids, res.errors);
       const text = found.length ? found.map((f) => `- ${f.level}: ${findingText(f, 'en')}`).join('\n') : 'No findings.';
       return { command: id, summary: id, result: `Design check (rules on the history; wall thickness and collisions follow in the panel):\n${text}`, isError: false };
+    }
+    if (id === 'cabinet') {
+      if (!(doc.parts ?? []).some((p) => p.joint?.drive)) return fail('The machine has no drives yet: add joints with drives first.');
+      const built = buildCabinet(doc, 'en');
+      const { result, plan } = built;
+      return { doc: addKit(built.doc, result), summary: id, result: plan.notes.join('\n'), isError: false };
     }
     if (id === 'schematic') return { command: id, summary: id, result: schematicSummary(schematic(doc, 'en'), 'en'), isError: false };
     return { command: id, summary: id, result: `Ran ${id}.`, isError: false };

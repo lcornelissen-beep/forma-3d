@@ -4,6 +4,8 @@ import { collisionFinding, designCheck, matGroup, MIN_WALL, minWall, wallFinding
 import { tbItem } from '../core/toolbox/catalog';
 import { devicesOf, signalCsv } from '../core/electric';
 import { schematic } from '../core/schematic';
+import { buildCabinet } from '../core/cabinet';
+import { addKit } from '../core/machineKit';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
@@ -438,6 +440,17 @@ export async function releaseVersion() {
 export function currentSchematic() {
   const st = store.getState();
   return schematic(st.doc, st.lang === 'en' ? 'en' : 'de');
+}
+
+/** Lays out and builds the control cabinet next to the machine (from its circuit diagram). */
+export function placeCabinet() {
+  const st = store.getState();
+  if (!(st.doc.parts ?? []).some((p) => p.joint?.drive)) return store.toast(store.t('plc.empty'));
+  const { result, plan, doc } = buildCabinet(st.doc, st.lang === 'en' ? 'en' : 'de');
+  store.commit(addKit(doc, result), { selection: [] });
+  store.setState({ cabinetNotes: plan.notes });
+  setTimeout(() => viewport?.zoomToFit(), 50);
+  return plan;
 }
 
 function openSchematic() {
@@ -914,6 +927,7 @@ export const commands: Command[] = [
     else store.toast(store.t('parts.copy.none'), 'error');
   } },
   { id: 'stdParts', title: 'cmd.stdParts', keywords: 'normteile normteil schraube schrauben mutter muttern scheibe unterlegscheibe zylinderschraube sechskant din iso 4017 4762 4032 7089 m8 toolbox standard parts bolt screw nut washer library normteil-bibliothek werkzeugbank bibliothek katalog lager kugellager wälzlager zahnrad kettenrad riemenscheibe passfeder sicherungsring stift bolzen o-ring dichtung flansch rohr profil hutschiene klemme motor zylinder bearing gear sprocket pulley key circlip pin seal flange pipe rail', run: () => store.setState({ stdParts: true }) },
+  { id: 'cabinet', title: 'cmd.cabinet', keywords: 'schaltschrank schrank elektro elektrik montageplatte hutschiene kabelkanal klemmen klemmleiste bestückung aufbau wärme verlustleistung lüfter kühlgerät en 61439 control cabinet enclosure panel layout din rail wire duct terminals heat losses cooling', run: () => void placeCabinet() },
   { id: 'schematic', title: 'cmd.schematic', keywords: 'stromlaufplan schaltplan elektroplan elektrik elektro eplan iec 60617 81346 hauptstromkreis motor schütz motorschutz not-halt sicherheitsschaltgerät sps karte klemmen betriebsmittelliste circuit diagram wiring diagram schematic electrical main circuit contactor emergency stop device list', run: openSchematic },
   { id: 'plc', title: 'cmd.plc', keywords: 'sps plc steuerung elektrik elektro signale signalliste ein ausgänge e/a io zuordnungsliste grafcet ablaufsteuerung schrittkette bmk betriebsmittelkennzeichen iec 81346 sensor ventil schütz taster not-halt virtuelle inbetriebnahme signals inputs outputs sequence step chain electrical virtual commissioning', run: () => store.openPlc() },
   { id: 'calc', title: 'cmd.calc', keywords: 'rechner berechnen berechnung maßkette toleranzkette toleranzrechnung schraube schraubenberechnung vdi 2230 vorspannkraft anziehdrehmoment lager lebensdauer l10 iso 281 welle wellenberechnung torsion biegung festigkeit calculator tolerance stack bolt preload torque bearing life shaft strength', run: () => store.openCalc() },
@@ -1008,7 +1022,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
-  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
+  { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'cabinet', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
 ];
