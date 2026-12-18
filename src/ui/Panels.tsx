@@ -8,7 +8,8 @@ import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../cor
 import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
 import { tbDims, tbItem, tbParams } from '../core/toolbox/catalog';
-import { type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
+import { datumLetters, faceAnchor, fitsFor, GDT_CHARS, GDT_NEEDS_DATUM, GDT_ROUND, nextDatum, nominal, pmiText, PMI_RA, toBody, type PmiKind } from '../core/pmi';
+import { GDT_SYMS, type GdtSym, type Part, DEFAULT_LAYER, findFeature, inactiveReason, isSketch, layersOf, pushPullFor, storeysOf, type Feature, type PushPullFeature, type PolylineFeature, type PatternFeature, type MateRef } from '../core/model';
 import { dist, ellipseOf, ellipsePoints, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
@@ -17,7 +18,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -1193,8 +1194,111 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
         )}
         <button className="chip" data-testid="sub-measure" onClick={() => runCommand('tool.measure')}>{t('sub.measure')}</button>
       </div>
+      {el.kind === 'face' && <PmiSection key={`${el.body}:${(el.center ?? []).map((v) => v.toFixed(5)).join(',')}:${el.area ?? 0}`} face={el} />}
       <p className="muted small">{t('sub.more')}</p>
     </aside>
+  );
+}
+
+/** Tolerances on a picked face (model-based definition): fit on round faces, geometric tolerance, datum, surface. */
+function PmiSection({ face }: { face: SubElement }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const lang = useStore((s) => (s.lang === 'en' ? 'en' : 'de'));
+  const anchor = useMemo(() => faceAnchor(face), [face]);
+  const cyl = anchor?.cyl ?? null;
+  const d = cyl ? nominal(cyl.radius) : 0;
+  const [kind, setKind] = useState<PmiKind>(cyl ? 'fit' : 'gdt');
+  const [fit, setFit] = useState<string>('');
+  const syms = GDT_SYMS.filter((x) => cyl || (!GDT_ROUND.includes(x) && x !== 'position'));
+  const [sym, setSym] = useState<GdtSym>(cyl ? 'cylindricity' : 'flatness');
+  const [value, setValue] = useState('0,05');
+  const letters = datumLetters(doc);
+  const [datum, setDatum] = useState('');
+  const [ra, setRa] = useState(1.6);
+  if (!anchor) return null;
+  const solid = rebuild(doc).solids.find((x) => x.id === face.body);
+  const base = face.body.replace(/~\d+$/, '');
+  const local = toBody(solid?.place, anchor.p, anchor.n);
+  const cylLocal = cyl ? (() => { const c = toBody(solid?.place, cyl.center, cyl.axis); return { d, axis: c.n, c: c.p, hole: cyl.hole }; })() : undefined;
+  const fits = fitsFor(cyl?.hole ?? true);
+  const curFit = (fits as string[]).includes(fit) ? (fit as Fit) : fits[0];
+  const dev = cyl ? fitDeviations(curFit, d) : null;
+  const needs = GDT_NEEDS_DATUM.includes(sym);
+  const num = Number(value.replace(',', '.'));
+  const ok = kind !== 'gdt' || (num > 0 && (!needs || !!datum));
+  const add = () => {
+    const at = { body: base, p: local.p, n: local.n };
+    if (kind === 'fit' && cylLocal) addPmi({ ...at, kind: 'fit', fit: curFit, cyl: cylLocal });
+    else if (kind === 'gdt') addPmi({ ...at, kind: 'gdt', sym, value: num, ...(datum && needs ? { datum } : {}), ...(cylLocal ? { cyl: cylLocal } : {}) });
+    else if (kind === 'datum') addPmi({ ...at, kind: 'datum', letter: nextDatum(doc) });
+    else if (kind === 'surface') addPmi({ ...at, kind: 'surface', ra });
+  };
+  const onBody = (doc.pmi ?? []).filter((n) => n.body === base);
+  return (
+    <div className="pmi-section" data-testid="pmi-section">
+      <div className="section-label">{t('pmi.title')}</div>
+      {cyl && <p className="small" data-testid="pmi-cyl">{t(cyl.hole ? 'pmi.bore' : 'pmi.shaft', { d: String(d).replace('.', lang === 'de' ? ',' : '.') })}</p>}
+      <div className="chips" role="group" aria-label={t('pmi.title')}>
+        {(['fit', 'gdt', 'datum', 'surface'] as const).filter((k) => k !== 'fit' || cyl).map((k) => (
+          <button key={k} className={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)} data-testid={`pmi-kind-${k}`}>{t(`pmi.kind.${k}`)}</button>
+        ))}
+      </div>
+      {kind === 'fit' && cyl && (
+        <label className="field">
+          <span>{t('props.fit')}</span>
+          <select value={curFit} onChange={(e) => setFit(e.target.value)} data-testid="pmi-fit">
+            {fits.map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
+        </label>
+      )}
+      {kind === 'fit' && dev && <p className="field-note" data-testid="pmi-fit-note">{t('props.fit.note', { up: deviationText(dev.upper, lang), low: deviationText(dev.lower, lang) })}</p>}
+      {kind === 'gdt' && (
+        <>
+          <label className="field">
+            <span>{t('pmi.sym')}</span>
+            <select value={syms.includes(sym) ? sym : syms[0]} onChange={(e) => setSym(e.target.value as GdtSym)} data-testid="pmi-sym">
+              {syms.map((x) => <option key={x} value={x}>{GDT_CHARS[x]} {t(`gdt.${x}` as MessageKey)}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t('pmi.value')}</span>
+            <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} data-testid="pmi-value" />
+          </label>
+          {needs && (
+            <label className="field">
+              <span>{t('pmi.datum')}</span>
+              <select value={datum} onChange={(e) => setDatum(e.target.value)} data-testid="pmi-datum">
+                <option value="">{letters.length ? '–' : t('pmi.noDatum')}</option>
+                {letters.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </label>
+          )}
+        </>
+      )}
+      {kind === 'datum' && <p className="small">{t('pmi.datumNext', { l: nextDatum(doc) })}</p>}
+      {kind === 'surface' && (
+        <label className="field">
+          <span>Ra (µm)</span>
+          <select value={ra} onChange={(e) => setRa(Number(e.target.value))} data-testid="pmi-ra">
+            {PMI_RA.map((v) => <option key={v} value={v}>{String(v).replace('.', lang === 'de' ? ',' : '.')}</option>)}
+          </select>
+        </label>
+      )}
+      <div className="chips">
+        <button className="chip on" disabled={!ok} onClick={add} data-testid="pmi-add">{t('pmi.add')}</button>
+      </div>
+      {onBody.length > 0 && (
+        <ul className="pmi-list" data-testid="pmi-list">
+          {onBody.map((n) => (
+            <li key={n.id}>
+              <span className={`pmi-tag ${n.kind}`}>{pmiText(n, lang)}</span>
+              <button className="icon-btn ghost small" onClick={() => removePmi(n.id)} title={t('history.delete')} aria-label={t('history.delete')} data-testid={`pmi-del-${n.id}`}><Icon.trash /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

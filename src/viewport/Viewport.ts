@@ -5,6 +5,8 @@ import { simulateFlow, type FlowLine, type FlowResult } from '../core/flowSim';
 import type { Part } from '../core/model';
 import { saveFile } from '../app/files';
 import { labelTargets, PartLabels } from './partLabels';
+import { PmiLabels } from './pmiLabels';
+import { pmiInWorld, pmiText } from '../core/pmi';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
@@ -276,6 +278,7 @@ export class Viewport {
   private face: SketchFace | null = null;
   private dimLayer: HTMLDivElement;
   private partLabels: PartLabels;
+  private pmiLabels: PmiLabels;
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
   private last: Partial<AppState> = {};
@@ -420,6 +423,7 @@ export class Viewport {
     this.dimLayer.className = 'dim-layer';
     container.appendChild(this.dimLayer);
     this.partLabels = new PartLabels(container);
+    this.pmiLabels = new PmiLabels(container);
 
     // axis triad bottom left: shows how the model is turned, click an axis for that view
     this.gizmo = document.createElement('canvas');
@@ -516,6 +520,7 @@ export class Viewport {
     this.renderer.domElement.remove();
     this.dimLayer.remove();
     this.partLabels.dispose();
+    this.pmiLabels.dispose();
     this.gizmo.remove();
     this.navHint.remove();
   }
@@ -606,6 +611,7 @@ export class Viewport {
     this.syncRefPlanes(s);
     if (force || s.doc !== this.last.doc || s.quick !== this.last.quick || s.photo !== this.last.photo) this.syncHoleDecor(s);
     if (force || s.doc !== this.last.doc || s.labels !== this.last.labels || s.photo !== this.last.photo) this.syncLabels(s);
+    if (force || s.doc !== this.last.doc || s.photo !== this.last.photo || s.lang !== this.last.lang || s.workspace !== this.last.workspace || s.explode !== this.last.explode) this.syncPmi(s);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -2730,6 +2736,15 @@ export class Viewport {
     this.measureLabels();
   }
 
+  /** Tolerance notes on faces (hidden in the photo view and while parts are pulled apart). */
+  private syncPmi(s: AppState) {
+    const show = !s.photo && s.workspace === 'model' && !(s.explode > 0);
+    const lang = s.lang === 'en' ? 'en' : 'de';
+    const list = show ? pmiInWorld(s.doc, rebuild(s.doc).solids).map(({ note, p, n }) => ({ id: note.id, kind: note.kind, text: pmiText(note, lang), p, n })) : [];
+    this.pmiLabels.set(list);
+    this.renderer.domElement.setAttribute('data-pmi', String(list.length));
+  }
+
   private measureLabels() {
     this.partLabels.measure((bodies) => {
       const b = new THREE.Box3();
@@ -3216,6 +3231,7 @@ export class Viewport {
       if (this.frameNo % 20 === 0) this.measureLabels();
       this.partLabels.position((v) => this.toScreen(v), this.container.clientWidth, this.container.clientHeight);
     }
+    if (this.pmiLabels.count) this.pmiLabels.position((v) => this.toScreen(v), this.container.clientWidth, this.container.clientHeight, this.camera.position.length() * 0.02 + 0.01);
     this.drawGizmo();
     this.publishSelRect();
   };

@@ -1,3 +1,4 @@
+import { applyPmiFits, pmiSheetNotes } from '../core/pmi';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
@@ -435,13 +436,18 @@ export async function makeDrawing(section = false) {
     const base = { title: doc.name || 'FORMA', date, lang, materialName: (id: string) => store.t(`mat.${id}` as never) };
     const pages: DrawingPage[] = [];
     const views = await project(specs, kept);
-    pages.push({ name: doc.name || store.t('drawing.sheet.assembly'), views, meta: { ...base, skipped: smooth.length, bom, axes: drawingAxes(doc, kept), ...(section ? { section: { pos: midOf(kept) } } : {}) } });
+    const axesOf = (list: typeof kept) => applyPmiFits(doc, list, drawingAxes(doc, list), (a) => ({ center: a.center, dir: a.dir, r: a.r, from: a.from, to: a.to, note: { d: a.d, fit: a.fit } }));
+    const pmiOf = (list: typeof kept) => {
+      const notes = pmiSheetNotes(doc, list);
+      return notes.length ? { pmi: notes } : {};
+    };
+    pages.push({ name: doc.name || store.t('drawing.sheet.assembly'), views, meta: { ...base, skipped: smooth.length, bom, axes: axesOf(kept), ...pmiOf(kept), ...(section ? { section: { pos: midOf(kept) } } : {}) } });
     if (parts.length >= 2) {
       for (const p of parts) {
         const mine = kept.filter((s) => p.bodies.includes(s.id));
         const sp = specOf(mine);
         if (!sp.length) continue;
-        pages.push({ name: p.name, views: await project(sp, mine), meta: { ...base, axes: drawingAxes(doc, mine), ...(section ? { section: { pos: midOf(mine) } } : {}) } });
+        pages.push({ name: p.name, views: await project(sp, mine), meta: { ...base, axes: axesOf(mine), ...pmiOf(mine), ...(section ? { section: { pos: midOf(mine) } } : {}) } });
       }
     }
     lastDrawing = { pages, section };

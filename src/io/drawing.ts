@@ -50,6 +50,8 @@ export interface SheetMeta {
   info?: import('../core/model').SheetInfo;
   /** multi-sheet drawing: this sheet's index (0 = first) and the number of sheets */
   page?: { index: number; of: number };
+  /** tolerances set on the 3D model: frames, datums and surfaces placed on the views */
+  pmi?: import('../core/pmi').PmiSheetNote[];
 }
 
 export interface SheetResult {
@@ -542,21 +544,29 @@ function gdtSymbol(sym: GdtSym, cx: number, cy: number): string {
 }
 
 /** Tolerance frame (ISO 1101) with a leader to its point, or a datum feature symbol, on the sheet. */
-export function sheetNote(n: SheetNote, v: ProjectedView, s: number, ox: number, oy: number, lang: 'de' | 'en'): string {
+export function sheetNote(n: SheetNote, v: ProjectedView, s: number, ox: number, oy: number, lang: 'de' | 'en', opt: { out?: [number, number]; lift?: number } = {}): string {
   const px = ox + (n.p[0] - v.box[0]) * s;
   const py = oy + (n.p[1] - v.box[1]) * s;
   if (n.kind === 'datum') {
-    // filled triangle on the edge, a short stem up, the letter in a square
-    const tri = `<path d="M ${f(px - 1.6)} ${f(py)} L ${f(px + 1.6)} ${f(py)} L ${f(px)} ${f(py - 2.6)} Z" fill="#000"/>`;
-    return `<g class="datum" data-datum="${esc(n.letter)}" stroke="#000" stroke-width="0.25" fill="none">${tri}<path d="M ${f(px)} ${f(py - 2.6)} V ${f(py - 6)}"/><rect x="${f(px - 3)}" y="${f(py - 12)}" width="6" height="6"/><text x="${f(px)}" y="${f(py - 7.8)}" text-anchor="middle" class="mid" stroke="none" fill="#000">${esc(n.letter)}</text></g>`;
+    // filled triangle on the edge, a short stem away from the face, the letter in a square
+    const [ux, uy] = opt.out ?? [0, -1];
+    const [qx, qy] = [-uy, ux];
+    const at = (a: number, b: number) => `${f(px + ux * a + qx * b)} ${f(py + uy * a + qy * b)}`;
+    const bx = px + ux * 9;
+    const by = py + uy * 9;
+    const tri = `<path d="M ${at(0, -1.6)} L ${at(0, 1.6)} L ${at(2.6, 0)} Z" fill="#000"/>`;
+    return `<g class="datum" data-datum="${esc(n.letter)}" stroke="#000" stroke-width="0.25" fill="none">${tri}<path d="M ${at(2.6, 0)} L ${at(6, 0)}"/><rect x="${f(bx - 3)}" y="${f(by - 3)}" width="6" height="6"/><text x="${f(bx)}" y="${f(by + 1.2)}" text-anchor="middle" class="mid" stroke="none" fill="#000">${esc(n.letter)}</text></g>`;
   }
   const value = (n.sym === 'position' || n.sym === 'concentricity' ? 'Ø' : '') + tolText(n.value, lang);
   const vw = Math.max(8, 2.5 + value.length * 1.7);
   const cells = [6, vw, ...(n.datum ? [6] : [])];
   const w = cells.reduce((a, b) => a + b, 0);
-  const fx = px + 6;
-  const fy = py - 14;
-  const out: string[] = [`<path d="M ${f(px)} ${f(py)} L ${f(fx)} ${f(fy + 6)}"/>`, `<path d="M ${f(px)} ${f(py)} l 1.2 -2.6 l -2.4 0.6 z" fill="#000"/>`, `<rect x="${f(fx)}" y="${f(fy)}" width="${f(w)}" height="6"/>`];
+  // the frame sits beside the face, away from it (above by default), stacked when several share a point
+  const [ux, uy] = opt.out ?? [0, -1];
+  const lift = opt.lift ?? 0;
+  const fx = ux < -0.5 ? px - 6 - w : px + 6;
+  const fy = uy > 0.5 ? py + 8 + lift : py - 14 - lift;
+  const out: string[] = [`<path d="M ${f(px)} ${f(py)} L ${f(ux < -0.5 ? fx + w : fx)} ${f(fy + 3)}"/>`, `<path d="M ${f(px)} ${f(py)} l 1.2 -2.6 l -2.4 0.6 z" fill="#000"/>`, `<rect x="${f(fx)}" y="${f(fy)}" width="${f(w)}" height="6"/>`];
   let x = fx;
   for (const cw of cells.slice(0, -1)) {
     x += cw;
@@ -652,6 +662,17 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   for (const n of (meta.info?.notes ?? []).filter(onPage)) {
     const [v, x, y] = placed[n.view];
     parts.push(sheetNote(n, v, scale, x, y, meta.lang));
+  }
+  // tolerances from the 3D model
+  for (const n of meta.pmi ?? []) {
+    const [v, x, y] = placed[n.view];
+    if (n.kind === 'surface') {
+      const px = x + (n.p[0] - v.box[0]) * scale;
+      const py = y + (n.p[1] - v.box[1]) * scale;
+      const ra = 'Ra ' + (meta.lang === 'de' ? String(n.ra).replace('.', ',') : String(n.ra));
+      // ISO 21920-1 symbol standing on the face: tick with the bar, value above the bar
+      parts.push(`<g class="pmi-surface" data-ra="${esc(ra)}" fill="none" stroke="#000" stroke-width="0.35"><path d="M ${f(px - 1.7)} ${f(py - 3)} L ${f(px)} ${f(py)} L ${f(px + 3.3)} ${f(py - 7)} H ${f(px + 14)} M ${f(px - 1.7)} ${f(py - 3)} H ${f(px + 1.7)}"/><text x="${f(px + 4)}" y="${f(py - 8)}" class="mid" stroke="none" fill="#000">${esc(ra)}</text></g>`);
+    } else parts.push(sheetNote(n, v, scale, x, y, meta.lang, { out: n.out, lift: (n.kind === 'gdt' ? n.stack ?? 0 : 0) * 8 }).replace('<g class="', '<g data-pmi="1" class="'));
   }
   const snaps: NonNullable<SheetResult['snaps']> = [];
   for (const name of ['front', 'top', 'left'] as const) {

@@ -8,6 +8,8 @@ import { fixFor } from './fixes';
 import { currentMateAngle, mateKindFor, refAt, solveMates } from './mates';
 import { STD_SIZES, stdFeatures, stdName, type StdKind } from './stdparts';
 import { tbExtent, tbInsert, tbItem, tbName, tbParams } from './toolbox/catalog';
+import type { PmiNote } from './pmi';
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
 import { type SavedView, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
@@ -2272,6 +2274,20 @@ export function changeStdPart(partId: string, size: string, given: Record<string
   features.splice(index < 0 ? features.length : Math.min(index, features.length), 0, ...added);
   const next: Part = { ...part, name: built.part.name, bodies: built.part.bodies, std: built.part.std };
   commit({ ...cleared, features, parts: (cleared.parts ?? []).map((p) => (p.id === partId ? next : p)) }, { selection: [...next.bodies] });
+}
+
+/** Puts a tolerance note on a picked face of the model (one undo step); returns its id. */
+export function addPmi(note: DistributiveOmit<PmiNote, 'id'>): string {
+  const id = newId('pmi');
+  // the face stays picked: several notes often go on one face (flatness, then a datum)
+  commit({ ...state.doc, pmi: [...(state.doc.pmi ?? []), { ...note, id } as PmiNote] }, { subSel: state.subSel });
+  toast(t('pmi.added'));
+  return id;
+}
+
+export function removePmi(id: string) {
+  const left = (state.doc.pmi ?? []).filter((n) => n.id !== id);
+  commit({ ...state.doc, pmi: left.length ? left : undefined }, { subSel: state.subSel });
 }
 
 /** Deletes a standard part from the library completely: its steps and the part entry (one undo step). */

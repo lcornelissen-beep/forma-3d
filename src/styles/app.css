@@ -692,3 +692,18 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .history .std-toggle.open svg { transform: rotate(90deg); }
 .history li.std-member { margin-left: var(--space-4); border-left: 2px solid var(--border); }
 .history li.std-group .history-item { flex: 1; }
+
+/* tolerances on the 3D model (PMI) */
+.pmi-layer { z-index: 1; }
+.pmi-lines line { stroke: var(--text-muted); stroke-width: 1; }
+.pmi-lines circle { fill: var(--text-muted); }
+.pmi-label { position: absolute; left: 0; top: 0; display: flex; align-items: stretch; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1; white-space: nowrap; color: var(--text); background: var(--surface-solid); border: 1px solid var(--text-muted); border-radius: 2px; padding: 4px 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+.pmi-label.gdt { padding: 0; }
+.pmi-label.gdt span { padding: 4px 6px; }
+.pmi-label.gdt span + span { border-left: 1px solid var(--text-muted); }
+.pmi-label.datum { font-weight: 700; min-width: 20px; justify-content: center; }
+.pmi-label.fit { border-color: var(--accent); }
+.pmi-section { margin-top: var(--space-3); border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.pmi-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.pmi-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.pmi-tag { font-family: var(--font-mono); font-size: var(--text-xs); }

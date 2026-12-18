@@ -432,3 +432,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 - KI: Werkzeug `add_standard_part` (Teil, Größe, Wahlwerte, Ort, Stückzahl), Kapitel `standard_parts` in `read_knowledge` listet den Katalog.
 - KI-Wissen (18.12.): neue Kapitel `product_development`, `machine_elements`, `electrical_design`, `plant_engineering` in `ai/libraryEngineering.ts` (eigene Worte; GPS/Passungen, VDI 2230, ISO 281, IEC 81346, Kabelauslegung, EN 61439, ISO 13849-1:2023, ISO 13855, Maschinenverordnung ab 20.01.2027, ISO 10628, ISO 14122).
 - Lückenanalyse (Produkt, Anlage, Elektro) mit Plan: als Dokument bei Leonard. Reihenfolge: Toleranzen am 3D-Modell → Gewinde als Geometrie → Konstruktionsprüfung → Toleranzkette/Rechner → Bedienung → Elektro oder Anlagenbau.
+
+## Technik 23 (Toleranzen am 3D-Modell, 18.12. abends)
+- `core/pmi.ts`: Notizen an Flächen (`doc.pmi`): Passung ISO 286 auf runden Flächen (Bohrung/Welle wird aus den Dreiecken erkannt: Achse = kleinster Eigenvektor der Normalen, Kreis-Fit nach Kåsa), Form-/Lagetoleranz ISO 1101 (mit Bezug, wo nötig), Bezug ISO 5459 (nächster freier Buchstabe), Oberfläche Ra. Punkt und Normale in Körperkoordinaten, damit sie mit verschobenen Bauteilen mitgehen.
+- Bedienung: Fläche wählen (Filter „Fläche“) → Abschnitt „Toleranz am Modell“ im Flächenfenster; die Fläche bleibt nach dem Setzen gewählt; Liste mit Löschen; ein Undo-Schritt je Notiz.
+- Anzeige: `viewport/pmiLabels.ts`, Rahmen/Bezug/Passung neben der Fläche entlang ihrer Normale, im Fotomodus und in der Explosionsansicht aus.
+- Zeichnung: Passungen gehen an die Achsen (`applyPmiFits`, auch bei Drehteilen/Importen neue Achsen), Rahmen und Bezüge auf die Ansicht, in der die Fläche als Kante erscheint (gestapelt, nach außen gerichtet), Oberflächensymbol mit Ra.

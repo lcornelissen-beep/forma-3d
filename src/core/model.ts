@@ -716,6 +716,8 @@ export interface FormaDocument {
   web?: import('./webTension').WebLine;
   /** material flow of a production line: stations, buffers, products (takt simulation) */
   flow?: import('./flowSim').FlowLine;
+  /** tolerances on the 3D model: fits, geometric tolerances, datums, surfaces on picked faces */
+  pmi?: import('./pmi').PmiNote[];
 }
 
 /** A face picked for a study: its triangles (world, 9 numbers each), centre, normal if flat, area. */
