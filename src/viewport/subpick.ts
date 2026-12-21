@@ -203,10 +203,13 @@ export interface EdgeInfo {
   closed: boolean;
   /** set when all points lie on one circle */
   radius?: number;
+  /** centre of that circle */
+  center?: V;
 }
 
 export function edgeInfo(chain: { pts: V[]; closed: boolean }): EdgeInfo {
   const p = chain.pts;
+  let center: V | undefined;
   let length = 0;
   for (let i = 1; i < p.length; i++) length += len(sub(p[i], p[i - 1]));
   if (chain.closed && p.length > 2) length += len(sub(p[0], p[p.length - 1]));
@@ -226,17 +229,59 @@ export function edgeInfo(chain: { pts: V[]; closed: boolean }): EdgeInfo {
       const off: V = [(t1[0] + t2[0]) / (2 * n2), (t1[1] + t2[1]) / (2 * n2), (t1[2] + t2[2]) / (2 * n2)];
       const ctr: V = [a[0] + off[0], a[1] + off[1], a[2] + off[2]];
       const r = len(off);
-      if (p.every((q) => Math.abs(len(sub(q, ctr)) - r) < r * 0.01)) radius = r;
+      if (p.every((q) => Math.abs(len(sub(q, ctr)) - r) < r * 0.01)) {
+        radius = r;
+        center = ctr;
+      }
     }
   }
-  return { pts: p.flat(), length, closed: chain.closed, ...(radius ? { radius } : {}) };
+  return { pts: p.flat(), length, closed: chain.closed, ...(radius ? { radius } : {}), ...(center ? { center } : {}) };
+}
+
+/** Body edges lying in one plane, as references for sketching (SolidWorks: snap to model geometry). */
+export interface PlaneRefs {
+  segs: [V, V][];
+  corners: V[];
+  /** middles of straight edges */
+  mids: V[];
+  /** centres of round edges (holes, arcs) */
+  centers: V[];
+}
+
+/** Every edge of the graph whose points all lie on the plane (point p0, unit normal n), with corners, middles and centres. */
+export function planeRefs(g: EdgeGraph, p0: V | null, n: V | null, tol = 1e-5): PlaneRefs {
+  const on = (p: V) => !p0 || !n || Math.abs(dot(n, sub(p, p0))) < tol;
+  const out: PlaneRefs = { segs: [], corners: [], mids: [], centers: [] };
+  const done = new Set<number>();
+  const nSeg = g.segs.length / 6;
+  for (let s = 0; s < nSeg; s++) {
+    if (done.has(s)) continue;
+    const a = segEnd(g, s, 0);
+    const b = segEnd(g, s, 1);
+    if (!on(a) || !on(b) || len(sub(a, b)) === 0) continue;
+    const chain = edgeChain(g, s);
+    // mark the chain's segments as done
+    const keys = new Set(chain.pts.map((q) => g.key(q)));
+    for (const q of chain.pts) for (const t of g.ends.get(g.key(q)) ?? []) if (keys.has(g.key(segEnd(g, t, 0))) && keys.has(g.key(segEnd(g, t, 1)))) done.add(t);
+    if (!chain.pts.every(on)) {
+      out.segs.push([a, b]);
+      continue;
+    }
+    const pts = chain.pts;
+    for (let i = 0; i + 1 < pts.length + (chain.closed ? 1 : 0); i++) out.segs.push([pts[i], pts[(i + 1) % pts.length]]);
+    const info = edgeInfo(chain);
+    if (info.center) out.centers.push(info.center);
+    else if (pts.length === 2) out.mids.push([(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2, (pts[0][2] + pts[1][2]) / 2]);
+  }
+  for (const c of g.corners) if (on(c)) out.corners.push(c);
+  return out;
 }
 
 /** Distance between two picked elements (corner, edge or face); flat faces use their plane. */
 export function distanceBetween(
-  a: { kind: string; pts?: number[]; tris?: number[]; normal?: V; center?: V },
-  b: { kind: string; pts?: number[]; tris?: number[]; normal?: V; center?: V },
-): { distance: number; delta?: V; parallel?: boolean } {
+  a: { kind: string; pts?: number[]; tris?: number[]; normal?: V; center?: V; radius?: number },
+  b: { kind: string; pts?: number[]; tris?: number[]; normal?: V; center?: V; radius?: number },
+): { distance: number; delta?: V; parallel?: boolean; centers?: boolean } {
   const pointsOf = (e: typeof a) => {
     const arr = e.kind === 'face' ? (e.tris ?? []) : (e.pts ?? []);
     const out: V[] = [];
@@ -246,6 +291,14 @@ export function distanceBetween(
   if (a.kind === 'vertex' && b.kind === 'vertex' && a.pts && b.pts) {
     const d = sub(at(b.pts, 0), at(a.pts, 0));
     return { distance: len(d), delta: d };
+  }
+  // like SolidWorks: round edges (holes) measure from their centre
+  const pointOf = (e: typeof a): V | null => (e.kind === 'vertex' && e.pts ? at(e.pts, 0) : e.kind === 'edge' && e.radius && e.center ? e.center : null);
+  const ca = pointOf(a);
+  const cb = pointOf(b);
+  if (ca && cb && (a.kind === 'edge' || b.kind === 'edge')) {
+    const d = sub(cb, ca);
+    return { distance: len(d), delta: d, centers: true };
   }
   // two parallel flat faces: their gap
   if (a.kind === 'face' && b.kind === 'face' && a.normal && b.normal && a.center && b.center && Math.abs(dot(a.normal, b.normal)) > 0.9999) {

@@ -10,6 +10,8 @@ export interface MeasurePick {
   n: V3 | null;
   /** body the point lies on */
   body?: string;
+  /** what the point snapped to: corner, middle of an edge, centre of a hole/arc, an edge or a face */
+  snap?: 'corner' | 'mid' | 'center' | 'edge' | 'face';
 }
 
 export interface MeasureResult {

@@ -31,7 +31,8 @@ const addr = (io: 'I' | 'Q', n: number) => `%${io}${Math.floor(n / 8)}.${n % 8}`
 
 /** Parts that move by themselves (a drive), in model order. */
 function driven(doc: FormaDocument): Part[] {
-  return (doc.parts ?? []).filter((p) => p.joint?.drive && !p.joint.follows);
+  // taught robot/servo paths run in their own controller, not on contactors and valves
+  return (doc.parts ?? []).filter((p) => p.joint?.drive && !p.joint.follows && p.joint.drive.mode !== 'path');
 }
 
 export function devicesOf(doc: FormaDocument, lang: 'de' | 'en'): ElDevice[] {
@@ -104,7 +105,8 @@ export function signalsAt(doc: FormaDocument, devices: ElDevice[], t: number, ru
         break;
       }
       case 'sensor': {
-        const amp = p?.joint?.drive && p.joint.drive.mode !== 'turn' ? Math.abs(p.joint.drive.amp) : 0;
+        const dr = p?.joint?.drive;
+        const amp = dr && (dr.mode === 'swing' || dr.mode === 'stroke') ? Math.abs(dr.amp) : 0;
         const v = p && running ? Math.abs(jointValue(doc, p, t, { sequence: steps.length > 0 })) : 0;
         const unitV = p?.joint?.kind === 'revolute' ? (amp * Math.PI) / 180 : amp;
         const share = unitV > 0 ? v / unitV : 0;
@@ -119,7 +121,7 @@ export function signalsAt(doc: FormaDocument, devices: ElDevice[], t: number, ru
 /** Phase 0…1 of a free-running stroke (no sequence steps). */
 function jointPhase(p: Part, t: number): number {
   const d = p.joint?.drive;
-  if (!d || d.mode === 'turn') return 0;
+  if (!d || d.mode === 'turn' || d.mode === 'path') return 0;
   const ph = t / Math.max(0.05, d.period) + (d.phase ?? 0) / (2 * Math.PI);
   return ph - Math.floor(ph);
 }

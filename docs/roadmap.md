@@ -512,7 +512,17 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Neue Materialien: Nadelholz C24, Brettschichtholz GL24h. Tests: roofFrame.test.ts, e2e/roof-frame.spec.ts.
 - Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
 
-## Technik 37 (Darstellung, Einstieg, Handy, 21.12.)
+## Technik 37 (Anwählen, Messen und Skizzieren wie SolidWorks, 21.12.)
+- Ohne Filter: im Auswählen mit „Körper“ leuchten Ecken (≤ 9 px) und Kanten (≤ 4 px) unter der Maus auf, ein Klick wählt sie (Länge, Radius, Koordinaten), Umschalt + Klick nimmt ein zweites Element dazu (Abstand). Mitten auf der Fläche bleibt es der Körper. Bei sehr großen Baugruppen (≥ 60 Körper) aus.
+- Runde Kanten kennen ihre Mitte: zwei Bohrungen, Ecke ↔ Bohrung messen von Mitte zu Mitte („Mittenabstand“).
+- Messen: Fang auf Ecken, Kantenmitten und Bohrungs-/Bogenmitten (12 px), dann auf Kanten, sonst Fläche; Punkt unter der Maus als Marke mit Fangart, Ergebnis als Beschriftung an der Messlinie.
+- Skizzieren auf Flächen (auch seitlich): Kanten, Ecken, Kantenmitten und Bohrungsmitten der Körper in dieser Ebene sind Fangpunkte und Linien (`planeRefs` in viewport/subpick.ts). Raster feiner (1-2-5-Reihe, etwa 4 px), damit kleine Teile (80 × 80 mm) sauber gehen.
+- Bohrungen rasten auf Skizzenpunkte, Kreismitten, Kantenmitten und Ecken der Fläche ein (Hole-Wizard-Prinzip).
+- Punkte einer Linie beim Zeichnen waren fest 5 cm groß (auf kleinen Teilen riesig): jetzt immer etwa 9 px, ohne Abstand zur Fläche.
+- Bohrung per Maß: im Bohrungsfenster und in den Eigenschaften „Abstand von links/hinten/unten“ zu den Körperkanten (Flächen entlang der Hauptachsen).
+- Test: e2e/pick-like-solidworks.spec.ts, subpick.test.ts.
+
+## Technik 38 (Darstellung, Einstieg, Handy, 21.12.)
 - `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
 - Neutrales Tonemapping, ruhigeres Raster, dunkle Körperkanten. Gewählte Körper werden getönt und umrandet statt blau übermalt. „Alles zeigen“ und die Standardansichten halten das Modell zwischen den Leisten.
 - Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
