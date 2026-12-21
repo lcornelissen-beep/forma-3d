@@ -1068,7 +1068,8 @@ function LengthField({
         className={formula ? 'has-formula' : undefined}
         onFocus={(e) => {
           setEditing(formula ?? formatLength(value, unit, lang));
-          requestAnimationFrame(() => e.target.select());
+          // select() would take the focus back when the field was left before the next frame
+          requestAnimationFrame(() => document.activeElement === e.target && e.target.select());
         }}
         onChange={(e) => setEditing(e.target.value)}
         onBlur={commit}
