@@ -519,4 +519,5 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Skizzieren auf Flächen (auch seitlich): Kanten, Ecken, Kantenmitten und Bohrungsmitten der Körper in dieser Ebene sind Fangpunkte und Linien (`planeRefs` in viewport/subpick.ts). Raster feiner (1-2-5-Reihe, etwa 4 px), damit kleine Teile (80 × 80 mm) sauber gehen.
 - Bohrungen rasten auf Skizzenpunkte, Kreismitten, Kantenmitten und Ecken der Fläche ein (Hole-Wizard-Prinzip).
 - Punkte einer Linie beim Zeichnen waren fest 5 cm groß (auf kleinen Teilen riesig): jetzt immer etwa 9 px, ohne Abstand zur Fläche.
+- Bohrung per Maß: im Bohrungsfenster und in den Eigenschaften „Abstand von links/hinten/unten“ zu den Körperkanten (Flächen entlang der Hauptachsen).
 - Test: e2e/pick-like-solidworks.spec.ts, subpick.test.ts.

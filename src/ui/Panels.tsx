@@ -564,6 +564,7 @@ export function QuickPanel() {
           <button className="icon-btn" data-testid="quick-close" aria-label={t('quick.close')} onClick={() => closeQuick()}>×</button>
         </div>
         <p className="field-note" data-testid="hole-place-note">{t('hole.placeNote')}</p>
+        <HolePosition hole={f} />
         <HoleEditor hole={f} />
         <div className="chips">
           <button className="btn primary small" data-testid="quick-done" onClick={() => finishHole()}>✓ {t('hole.ok')}</button>
@@ -637,6 +638,38 @@ function FitSelect({ value, fits, d, onChange }: { value?: Fit; fits: Fit[]; d: 
       </label>
       {dev && <p className="field-note" data-testid="fit-note">{t('props.fit.note', { up: deviationText(dev.upper, lang), low: deviationText(dev.lower, lang) })}</p>}
     </>
+  );
+}
+
+/**
+ * Where the hole sits, as two distances from the edges of its body (like the positions of the SolidWorks
+ * Hole Wizard): typed values move the hole exactly. Only for faces lying along the main axes.
+ */
+function HolePosition({ hole }: { hole: import('../core/model').HoleFeature }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const body = useMemo(() => {
+    const id = bodyIdOf(doc, hole.target) ?? hole.target;
+    return rebuild(doc).solids.find((b) => b.id === id && b.outline.length >= 3);
+  }, [doc, hole.target]);
+  if (!body) return null;
+  const n = hole.normal;
+  const xs = body.outline.map((q) => q.x);
+  const zs = body.outline.map((q) => q.y);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  const p = hole.point;
+  type Axis = { key: 'x' | 'y' | 'z'; from: number; label: string };
+  const ax = (key: 'x' | 'y' | 'z'): Axis =>
+    key === 'x' ? { key, from: minX, label: t('hole.fromLeft') } : key === 'z' ? { key, from: minZ, label: t('hole.fromBack') } : { key, from: body.y0, label: t('hole.fromBottom') };
+  const along = Math.abs(n.y) > 0.999 ? [ax('x'), ax('z')] : Math.abs(n.z) > 0.999 ? [ax('x'), ax('y')] : Math.abs(n.x) > 0.999 ? [ax('z'), ax('y')] : null;
+  if (!along) return null;
+  return (
+    <div className="hole-position" data-testid="hole-position">
+      {along.map((a) => (
+        <LengthField key={a.key} label={a.label} testId={`hole-pos-${a.key}`} value={p[a.key] - a.from} onCommit={(v) => editFeature(hole.id, { point: { ...p, [a.key]: a.from + v } })} />
+      ))}
+    </div>
   );
 }
 
@@ -1831,7 +1864,14 @@ export function PropertiesPanel() {
       <aside className="panel right floating" data-testid="properties">
         <h2>{t('props.title')}</h2>
         <NameField feature={f} />
-        {quickOpen ? <p className="field-note">{t('hint.hole.size')}</p> : <HoleEditor hole={f} />}
+        {quickOpen ? (
+          <p className="field-note">{t('hint.hole.size')}</p>
+        ) : (
+          <>
+            <HolePosition hole={f} />
+            <HoleEditor hole={f} />
+          </>
+        )}
       </aside>
     );
   if (f.type === 'pattern')

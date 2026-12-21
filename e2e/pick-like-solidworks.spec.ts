@@ -112,3 +112,22 @@ test('sketching on a side face snaps to the corners and edge middles of the body
     [40, 0],
   ]);
 });
+
+test('a hole is placed by typing its distances from the edges (Hole Wizard positions)', async ({ page }) => {
+  await open(page);
+  // select the hole in the timeline: its position from the left and from the back
+  await page.getByText('Bohrung', { exact: true }).first().click();
+  await expect(page.getByTestId('hole-position')).toBeVisible();
+  const x = page.getByTestId('hole-pos-x');
+  const z = page.getByTestId('hole-pos-z');
+  await expect(x).toHaveValue('20 mm');
+  await expect(z).toHaveValue('60 mm');
+  await x.fill('25');
+  await x.press('Enter');
+  await z.fill('40');
+  await z.press('Enter');
+  const hole = await page.evaluate(() => ((window as any).__forma.features() as any[]).find((f) => f.type === 'hole'));
+  expect(hole.point.x).toBeCloseTo(0.025, 6);
+  expect(hole.point.z).toBeCloseTo(0.04, 6);
+  expect(hole.point.y).toBeCloseTo(0.02, 6);
+});
