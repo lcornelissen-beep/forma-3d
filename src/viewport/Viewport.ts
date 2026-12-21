@@ -2924,7 +2924,7 @@ export class Viewport {
   /** Shows, sizes and highlights the three main planes (Top, Front, Right) around the origin. */
   private navButtons: { LEFT: THREE.MOUSE; MIDDLE: THREE.MOUSE; RIGHT: THREE.MOUSE } = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   private orbit: { pivot: THREE.Vector3; x: number; y: number; moved: boolean; id: number; t: number } | null = null;
-  private glide: { yaw: number; pitch: number; pivot: THREE.Vector3 } | null = null;
+  private glide: { yaw: number; pitch: number; pivot: THREE.Vector3; t: number } | null = null;
 
   /** Turns camera and target together about a pivot: yaw about world up, pitch about the camera's right axis. */
   private turnAbout(pivot: THREE.Vector3, yaw: number, pitch: number) {
@@ -2945,6 +2945,8 @@ export class Viewport {
   }
 
   private onOrbitDown = (e: PointerEvent) => {
+    // any new press stops the turn that is still gliding out, also when it starts a pan
+    this.glide = null;
     if (e.pointerType === 'touch' || !this.controls.enabled) return;
     const key = (['LEFT', 'MIDDLE', 'RIGHT'] as const)[e.button];
     if (!key) return;
@@ -2968,7 +2970,6 @@ export class Viewport {
       window.addEventListener('pointerup', restore, true);
       return;
     }
-    this.glide = null;
     this.anim = null;
     // pivot: the point of the model under the mouse, else the current centre of the view
     this.setMouse(e);
@@ -2993,7 +2994,7 @@ export class Viewport {
     this.turnAbout(o.pivot, yaw, pitch);
     const now = performance.now();
     const dt = Math.max(8, now - o.t);
-    this.glide = { yaw: (yaw * 16) / dt, pitch: (pitch * 16) / dt, pivot: o.pivot };
+    this.glide = { yaw: (yaw * 16) / dt, pitch: (pitch * 16) / dt, pivot: o.pivot, t: now };
     o.t = now;
     o.x = e.clientX;
     o.y = e.clientY;
@@ -3545,9 +3546,14 @@ export class Viewport {
       this.controls.maxDistance = Math.max(sceneScale(getState()) * 400, reach);
     }
     if (this.glide && !this.orbit) {
-      this.turnAbout(this.glide.pivot, this.glide.yaw, this.glide.pitch);
-      this.glide.yaw *= 0.86;
-      this.glide.pitch *= 0.86;
+      // fades out by time, not by frames: a slow computer must not keep turning for seconds
+      const now = performance.now();
+      const left = 0.86 ** ((now - this.glide.t) / 16);
+      const turn = (1 - left) / (1 - 0.86);
+      this.turnAbout(this.glide.pivot, this.glide.yaw * turn, this.glide.pitch * turn);
+      this.glide.yaw *= left;
+      this.glide.pitch *= left;
+      this.glide.t = now;
       if (Math.abs(this.glide.yaw) + Math.abs(this.glide.pitch) < 2e-4) this.glide = null;
     }
     this.controls.update();
