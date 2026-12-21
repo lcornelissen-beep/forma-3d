@@ -5,7 +5,7 @@
 import * as store from '../core/store';
 import { rebuild } from '../core/rebuild';
 import { BODY_SIDES, sideFace, type BodySide } from '../core/femPick';
-import { FEM_MATERIALS } from '../core/fem';
+import { FEM_MATERIALS, femMaterial } from '../core/fem';
 import type { LoadDir, Study } from '../core/model';
 import type { ToolOutcome } from '../ai/assistant';
 import { bodyMesh, runStudy } from './simulation';
@@ -25,7 +25,7 @@ export async function aiStrengthCheck(o: Record<string, unknown>): Promise<ToolO
   if (!(force > 0) || !Number.isFinite(force)) return fail('force_n must be a positive number of newtons.');
   const dir = o.direction as LoadDir;
   if (!DIRS.includes(dir)) return fail(`direction must be one of ${DIRS.join(', ')}.`);
-  if (o.material !== undefined && !(typeof o.material === 'string' && o.material in FEM_MATERIALS)) return fail(`material must be one of ${Object.keys(FEM_MATERIALS).join(', ')}.`);
+  if (o.material !== undefined && !(typeof o.material === 'string' && (o.material === 'steel' || femMaterial(o.material).id !== 'steel'))) return fail(`material must be a library material with strength values, e.g. ${Object.keys(FEM_MATERIALS).join(', ')}, s355, c45, 42crmo4, 1.4301, 6082, 7075, pa6, pom-c.`);
   let tris: Float32Array;
   try {
     tris = (await bodyMesh(doc, solid)).tris;

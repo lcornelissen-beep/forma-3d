@@ -10,6 +10,7 @@
 
 import { tbIndex } from '../core/toolbox/catalog';
 import { LIBRARY_ENGINEERING } from './libraryEngineering';
+import { ENGINEERING, FINISHES } from '../core/materials';
 
 export const LIBRARY: Record<string, { title: string; text: string }> = {
   web_handling: {
@@ -128,6 +129,14 @@ Stairs DIN 18065: step rule 2·riser + going = 59–65 cm, residential riser 14�
 Building simulation workflow: geometry (rooms, U-values, windows with g-value), use profiles (people 70–100 W, machines, lighting 5–10 W/m²), weather data (test reference year DWD), ventilation, then annual heating/cooling demand and overheating hours; structural checks per member with load paths (roof → rafters → purlins → walls → foundations).`,
   },
   ...LIBRARY_ENGINEERING,
+  materials: {
+    title: 'Materials and surface finishes: library ids, grades, typical values, which to choose',
+    text: `Set material = "<id>" or "<id>+<finish>" (define_parts, or the material field of a feature). Engineering grades (id: designation, Re/Rm MPa, density):
+${ENGINEERING.map((m) => `${m.id}: ${m.grade} ${Math.round((m.yield ?? 0) / 1e6)}/${Math.round((m.rm ?? 0) / 1e6)} ${m.density}`).join('; ')}.
+Quick looks without a grade: steel (S235), stainless (1.4301), aluminium (6082), brass, bronze, pom, black (ABS), rubber, polycarbonate, mesh, machineBlue/ral7035/safetyYellow (painted steel look), oak, spruce, glulam …
+Finishes after "+": ${FINISHES.map((f) => f.id).join(', ')}. Metal treatments only on metals: anodized* on aluminium/titanium; zinc*, hot-dip-galvanized, black-oxide, phosphated, nitrided, cathodic-dip on steel and cast iron; ralNNNN = powder coating on any metal or plastic.
+How designers choose (typical machine building practice): welded frames and base plates S235/S355 powder coated (RAL 7035, 5010, 7016) or hot-dip galvanized outdoors; machined plates and brackets S355 or 6082/5083 (plates) anodized; shafts C45 ground (bearing seats h6/k6), highly loaded shafts and gears 42CrMo4+QT or case-hardened 16MnCr5/20MnCr5 (gears, cams, pins), rollers and guides 100Cr6 hardened and ground or hard-chrome; screws 8.8/10.9 zinc-blue or zinc-flake, stainless A2/A4 = 1.4301/1.4404; bearing housings EN-GJL-250 or EN-GJS-400 painted; turned small parts 11SMnPb30 zinc-blue or 1.4305; bushes CuSn8/CuSn12 or POM-C/PA6; wear strips and chain guides PE-UHMW; food and pharma contact 1.4301/1.4404 brushed or bead-blasted, POM-C/PE-HD white; moulds 1.2312 (prehardened), inserts 1.2379; guards polycarbonate; seals NBR, EPDM for water/steam; roller covers PU 90 Shore A; lightweight arms 7075 or TiAl6V4. Name the grade and finish in the part list and drawing title block.`,
+  },
 };
 
 export const LIBRARY_TOPICS = [...Object.keys(LIBRARY), 'standard_parts'];

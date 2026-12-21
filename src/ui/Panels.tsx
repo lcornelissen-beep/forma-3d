@@ -22,14 +22,14 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addDormer, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addDormer, materialName, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
-import { MATERIALS } from '../core/materials';
+import { ENGINEERING, MATERIALS, MATERIAL_GROUPS, finishesFor, materialById, splitMaterial } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import { dormerSides } from '../core/dormer';
 import type { MessageKey } from '../i18n';
@@ -446,29 +446,74 @@ export function MeasureBox() {
   );
 }
 
+/** Quick looks as swatches; engineering grades (EN designation, material number) and surface finishes as lists, like SolidWorks' material and appearance. */
+const QUICK_MATERIALS = MATERIALS.filter((m) => !ENGINEERING.includes(m));
 function MaterialPicker({ featureId, value }: { featureId: string; value?: string }) {
   const t = useT();
+  const { base, finish } = splitMaterial(value);
+  const def = materialById(base);
+  const finishes = finishesFor(def);
+  const set = (material: string | undefined) => editFeature(featureId, { material } as Partial<Feature>);
+  const withFinish = (b: string, f?: string) => (f && finishesFor(materialById(b)).some((x) => x.id === f) ? `${b}+${f}` : b);
+  const n = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return (
-    <div className="field material-field">
-      <span>{t('props.material')}</span>
-      <div className="swatches" role="radiogroup" aria-label={t('props.material')}>
-        <button className={`swatch default ${!value ? 'on' : ''}`} role="radio" aria-checked={!value} title={t('mat.default')} aria-label={t('mat.default')} data-testid="material-default" onClick={() => editFeature(featureId, { material: undefined } as Partial<Feature>)} />
-        {MATERIALS.map((m) => (
-          <button
-            key={m.id}
-            className={`swatch ${value === m.id ? 'on' : ''} ${m.pattern ? `pat-${m.pattern}` : ''} ${m.metalness > 0.5 ? 'metal' : ''} ${m.opacity ? 'glass' : ''}`}
-            style={{ ['--swatch' as string]: `#${m.color.toString(16).padStart(6, '0')}` }}
-            role="radio"
-            aria-checked={value === m.id}
-            title={t(`mat.${m.id}`)}
-            aria-label={t(`mat.${m.id}`)}
-            data-testid={`material-${m.id}`}
-            onClick={() => editFeature(featureId, { material: m.id } as Partial<Feature>)}
-          />
-        ))}
+    <>
+      <div className="field material-field">
+        <span>{t('props.material')}</span>
+        <div className="swatches" role="radiogroup" aria-label={t('props.material')}>
+          <button className={`swatch default ${!value ? 'on' : ''}`} role="radio" aria-checked={!value} title={t('mat.default')} aria-label={t('mat.default')} data-testid="material-default" onClick={() => set(undefined)} />
+          {QUICK_MATERIALS.map((m) => (
+            <button
+              key={m.id}
+              className={`swatch ${base === m.id ? 'on' : ''} ${m.pattern ? `pat-${m.pattern}` : ''} ${m.metalness > 0.5 ? 'metal' : ''} ${m.opacity ? 'glass' : ''}`}
+              style={{ ['--swatch' as string]: `#${m.color.toString(16).padStart(6, '0')}` }}
+              role="radio"
+              aria-checked={base === m.id}
+              title={t(`mat.${m.id}`)}
+              aria-label={t(`mat.${m.id}`)}
+              data-testid={`material-${m.id}`}
+              onClick={() => set(withFinish(m.id, finish))}
+            />
+          ))}
+        </div>
       </div>
-      <small className="muted">{t(value ? `mat.${value}` : 'mat.default')}</small>
-    </div>
+      <label className="field">
+        <span>{t('props.grade')}</span>
+        <select data-testid="material-grade" value={def && ENGINEERING.includes(def) ? base : ''} onChange={(e) => set(e.target.value ? withFinish(e.target.value, finish) : undefined)}>
+          <option value="">{t('props.gradeNone')}</option>
+          {MATERIAL_GROUPS.map((g) => {
+            const list = ENGINEERING.filter((m) => m.group === g);
+            return list.length ? (
+              <optgroup key={g} label={t(`matgroup.${g}`)}>
+                {list.map((m) => (
+                  <option key={m.id} value={m.id}>{t(`mat.${m.id}`)}</option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
+      </label>
+      {base && finishes.length > 0 && (
+        <label className="field">
+          <span>{t('props.finish')}</span>
+          <select data-testid="material-finish" value={finish ?? ''} onChange={(e) => set(e.target.value ? `${base}+${e.target.value}` : base)}>
+            <option value="">{t('finish.none')}</option>
+            {finishes.map((f) => (
+              <option key={f.id} value={f.id}>{t(`finish.${f.id}`)}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p className="field-note" data-testid="material-name">
+        {materialName(value)}
+        {def?.E && def.yield && def.density ? (
+          <>
+            <br />
+            <span data-testid="material-values">{t('props.matValues', { e: Math.round(def.E / 1e8) / 10, re: n(def.yield / 1e6), rm: n((def.rm ?? def.yield) / 1e6), rho: n(def.density) })}</span>
+          </>
+        ) : null}
+      </p>
+    </>
   );
 }
 

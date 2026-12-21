@@ -575,7 +575,7 @@ export function exportBomCsv() {
   if (!rows) return;
   const lang = store.getState().lang;
   const name = `${fileBase()}-stueckliste.csv`;
-  download(bomCsv(rows, lang, (id) => store.t(`mat.${id}`)), name, 'text/csv');
+  download(bomCsv(rows, lang, (id) => store.materialName(id)), name, 'text/csv');
   store.toast(store.t('toast.exportedCad', { name }));
 }
 
@@ -645,7 +645,7 @@ export async function makeDrawing(section = false) {
     const date = new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB');
     const parts = liveParts(doc, solids);
     const bom = parts.length ? await currentBom() : undefined;
-    const base = { title: doc.name || 'FORMA', date, lang, materialName: (id: string) => store.t(`mat.${id}` as never) };
+    const base = { title: doc.name || 'FORMA', date, lang, materialName: (id: string) => store.materialName(id) };
     const pages: DrawingPage[] = [];
     const views = await project(specs, kept);
     const axesOf = (list: typeof kept) =>

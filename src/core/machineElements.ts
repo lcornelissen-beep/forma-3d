@@ -172,7 +172,7 @@ export const HEX: Record<string, [s: number, k: number, d2: number, h: number]> 
  */
 export function boltHead(f: Frame3, size: string, a: number, u: number, v: number): string[] {
   const [s, k, d2, h] = HEX[size] ?? HEX.M10;
-  return [f.cylA(`ISO 7089 ${size}`, a, a + mm(h), u, v, mm(d2) / 2, 'steel'), f.prismA(`ISO 4017 ${size}`, hexPts(mm(s), u, v), a + mm(h), a + mm(h) + mm(k), 'steel')];
+  return [f.cylA(`ISO 7089 ${size}`, a, a + mm(h), u, v, mm(d2) / 2, 'steel+zinc-blue'), f.prismA(`ISO 4017 ${size}`, hexPts(mm(s), u, v), a + mm(h), a + mm(h) + mm(k), 'steel+zinc-blue')];
 }
 
 // ------------------------------------------------------------------ bearing units
@@ -211,22 +211,22 @@ export function pillowBlock(k: Kit, c: V3, axis: 'x' | 'z', d: number): { bodies
   const n = `${k.L('Stehlager', 'pillow block')} ${code}`;
   const ids: string[] = [];
   // base with rounded ends
-  ids.push(f.box(n, -mm(A) / 2, mm(A) / 2, -mm(L) / 2, mm(L) / 2, -mm(H), -mm(H) + mm(H1), 'machineBlue'));
+  ids.push(f.box(n, -mm(A) / 2, mm(A) / 2, -mm(L) / 2, mm(L) / 2, -mm(H), -mm(H) + mm(H1), 'gjl250+ral7016'));
   // pedestal (trapezoid), housing ring
   const top = R * 0.55;
-  ids.push(f.prismA(n, [{ x: -mm(L) * 0.32, y: -mm(H) + mm(H1) }, { x: mm(L) * 0.32, y: -mm(H) + mm(H1) }, { x: R * 0.95, y: -top }, { x: -R * 0.95, y: -top }], -mm(A) * 0.36, mm(A) * 0.36, 'machineBlue'));
-  ids.push(f.cylA(n, -mm(A) * 0.42, mm(A) * 0.42, 0, 0, R, 'machineBlue'));
+  ids.push(f.prismA(n, [{ x: -mm(L) * 0.32, y: -mm(H) + mm(H1) }, { x: mm(L) * 0.32, y: -mm(H) + mm(H1) }, { x: R * 0.95, y: -top }, { x: -R * 0.95, y: -top }], -mm(A) * 0.36, mm(A) * 0.36, 'gjl250+ral7016'));
+  ids.push(f.cylA(n, -mm(A) * 0.42, mm(A) * 0.42, 0, 0, R, 'gjl250+ral7016'));
   // insert: inner ring sticks out on both sides, with the set screws on the collar
-  ids.push(f.cylA(`${n} ${k.L('Spannlager', 'insert')} UC${code.slice(3)}`, -mm(B) / 2, mm(B) / 2, 0, 0, mm(d) * 0.72 + 0.004, 'steel'));
-  ids.push(f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(d) * 0.72, mm(d) * 0.72 + 0.006, mm(B) * 0.36, 0, mm(d) * 0.09, 'black'));
+  ids.push(f.cylA(`${n} ${k.L('Spannlager', 'insert')} UC${code.slice(3)}`, -mm(B) / 2, mm(B) / 2, 0, 0, mm(d) * 0.72 + 0.004, '100cr6+ground'));
+  ids.push(f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(d) * 0.72, mm(d) * 0.72 + 0.006, mm(B) * 0.36, 0, mm(d) * 0.09, '42crmo4+black-oxide'));
   // grease nipple DIN 71412 on top
   ids.push(f.cylV(`${n} ${k.L('Schmiernippel', 'grease nipple')}`, R - 0.002, R + 0.01, 0, 0, 0.0035, 'brass'));
   // two hex bolts on the base (pointing up = along v)
   const vb = -mm(H) + mm(H1);
   const [s, kk, d2, hh] = HEX[bolt];
   for (const su of [-1, 1]) {
-    ids.push(f.cylV(`ISO 7089 ${bolt}`, vb, vb + mm(hh), 0, su * mm(J) / 2, mm(d2) / 2, 'steel'));
-    ids.push(f.prismV(`ISO 4017 ${bolt}`, hexPts(mm(s), 0, su * mm(J) / 2), vb + mm(hh), vb + mm(hh) + mm(kk), 'steel'));
+    ids.push(f.cylV(`ISO 7089 ${bolt}`, vb, vb + mm(hh), 0, su * mm(J) / 2, mm(d2) / 2, 'steel+zinc-blue'));
+    ids.push(f.prismV(`ISO 4017 ${bolt}`, hexPts(mm(s), 0, su * mm(J) / 2), vb + mm(hh), vb + mm(hh) + mm(kk), 'c45+zinc-blue'));
   }
   return { bodies: ids, code, H: mm(H), C, baseY: c[1] - mm(H) };
 }
@@ -241,16 +241,16 @@ export function flangeBearing(k: Kit, c: V3, axis: 'x' | 'z', out: 1 | -1, d: nu
   const f = new Frame3(k, c, axis, out);
   const n = `${k.L('Flanschlager', 'flange bearing')} ${code}`;
   const ids: string[] = [];
-  ids.push(f.prismA(n, chamferedSquare(mm(L), mm(L) * 0.2), 0, mm(T), 'machineBlue'));
-  ids.push(f.cylA(n, mm(T), mm(A), 0, 0, mm(L) * 0.36, 'machineBlue'));
-  ids.push(f.cylA(`${n} ${k.L('Spannlager', 'insert')}`, mm(A), mm(A) + mm(d) * 0.35, 0, 0, mm(d) * 0.72 + 0.004, 'steel'));
+  ids.push(f.prismA(n, chamferedSquare(mm(L), mm(L) * 0.2), 0, mm(T), 'gjl250+ral7016'));
+  ids.push(f.cylA(n, mm(T), mm(A), 0, 0, mm(L) * 0.36, 'gjl250+ral7016'));
+  ids.push(f.cylA(`${n} ${k.L('Spannlager', 'insert')}`, mm(A), mm(A) + mm(d) * 0.35, 0, 0, mm(d) * 0.72 + 0.004, '100cr6+ground'));
   ids.push(f.cylA(`${n} ${k.L('Schmiernippel', 'grease nipple')}`, mm(T), mm(T) + 0.008, mm(L) * 0.3, mm(L) * 0.3, 0.0035, 'brass'));
   const [s, kk, d2, hh] = HEX[bolt];
   for (const su of [-1, 1]) for (const sv of [-1, 1]) {
     const u = (su * mm(J)) / 2;
     const v = (sv * mm(J)) / 2;
-    ids.push(f.cylA(`ISO 7089 ${bolt}`, mm(T), mm(T) + mm(hh), u, v, mm(d2) / 2, 'steel'));
-    ids.push(f.prismA(`ISO 4017 ${bolt}`, hexPts(mm(s), u, v), mm(T) + mm(hh), mm(T) + mm(hh) + mm(kk), 'steel'));
+    ids.push(f.cylA(`ISO 7089 ${bolt}`, mm(T), mm(T) + mm(hh), u, v, mm(d2) / 2, 'steel+zinc-blue'));
+    ids.push(f.prismA(`ISO 4017 ${bolt}`, hexPts(mm(s), u, v), mm(T) + mm(hh), mm(T) + mm(hh) + mm(kk), 'c45+zinc-blue'));
   }
   return { bodies: ids, code, C };
 }
@@ -278,7 +278,7 @@ export function steppedShaft(k: Kit, name: string, start: V3, axis: Axis, segs: 
   const starts: number[] = [];
   for (const [d, len] of segs) {
     starts.push(a);
-    ids.push(f.cylA(name, a, a + mm(len), 0, 0, mm(d) / 2, 'steel'));
+    ids.push(f.cylA(name, a, a + mm(len), 0, 0, mm(d) / 2, 'c45+ground'));
     a += mm(len);
   }
   for (const [i, off, len] of keys) {
@@ -287,7 +287,7 @@ export function steppedShaft(k: Kit, name: string, start: V3, axis: Axis, segs: 
     const kk = keyFor(d);
     const a0 = starts[i] + mm(off);
     const v0 = mm(d) / 2 - mm(kk.t1);
-    ids.push(f.box(`${k.L('Passfeder', 'key')} DIN 6885 A ${kk.b}×${kk.h}×${len}`, a0, a0 + mm(len), -mm(kk.b) / 2, mm(kk.b) / 2, v0, v0 + mm(kk.h), 'steel'));
+    ids.push(f.box(`${k.L('Passfeder', 'key')} DIN 6885 A ${kk.b}×${kk.h}×${len}`, a0, a0 + mm(len), -mm(kk.b) / 2, mm(kk.b) / 2, v0, v0 + mm(kk.h), 'c45'));
   }
   return ids;
 }
@@ -302,8 +302,8 @@ export function jawCoupling(k: Kit, c: V3, axis: Axis, d: number): string[] {
     f.cylA(n, -mm(l) - 0.006, -0.006, 0, 0, mm(D) / 2, 'aluminium'),
     f.prismA(`${n} ${k.L('Zahnkranz 92 Shore A', 'spider 92 Shore A')}`, toothPts(mm(D) / 2 * 0.98, mm(D) / 2 * 0.62, 6), -0.006, 0.006, 'signalRed'),
     f.cylA(n, 0.006, mm(l) + 0.006, 0, 0, mm(D) / 2, 'aluminium'),
-    f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(D) / 2 - 0.001, mm(D) / 2 + 0.002, -mm(l) / 2 - 0.006, 0, 0.003, 'black'),
-    f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(D) / 2 - 0.001, mm(D) / 2 + 0.002, mm(l) / 2 + 0.006, 0, 0.003, 'black'),
+    f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(D) / 2 - 0.001, mm(D) / 2 + 0.002, -mm(l) / 2 - 0.006, 0, 0.003, '42crmo4+black-oxide'),
+    f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(D) / 2 - 0.001, mm(D) / 2 + 0.002, mm(l) / 2 + 0.006, 0, 0.003, '42crmo4+black-oxide'),
   ];
 }
 
@@ -356,15 +356,15 @@ export function gearMotorUnit(k: Kit, name: string, out: V3, axis: 'x' | 'z', ba
   const E2 = mm(d2 * 2);
   const gn = `${name} – ${k.L('Stirnradgetriebe', 'helical gear unit')}`;
   // output shaft with key
-  ids.push(f.cylA(`${gn} ${k.L('Abtriebswelle', 'output shaft')} Ø${d2}`, 0, E2 + 0.01, 0, 0, mm(d2) / 2, 'steel'));
+  ids.push(f.cylA(`${gn} ${k.L('Abtriebswelle', 'output shaft')} Ø${d2}`, 0, E2 + 0.01, 0, 0, mm(d2) / 2, '42crmo4+ground'));
   const kk = keyFor(d2);
-  ids.push(f.box(`${k.L('Passfeder', 'key')} DIN 6885 A ${kk.b}×${kk.h}`, mm(d2) * 0.2, E2 - mm(d2) * 0.2, -mm(kk.b) / 2, mm(kk.b) / 2, mm(d2) / 2 - mm(kk.t1), mm(d2) / 2 - mm(kk.t1) + mm(kk.h), 'steel'));
+  ids.push(f.box(`${k.L('Passfeder', 'key')} DIN 6885 A ${kk.b}×${kk.h}`, mm(d2) * 0.2, E2 - mm(d2) * 0.2, -mm(kk.b) / 2, mm(kk.b) / 2, mm(d2) / 2 - mm(kk.t1), mm(d2) / 2 - mm(kk.t1) + mm(kk.h), 'c45'));
   // output bearing cover, housing: lower block and rounded top
-  ids.push(f.cylA(gn, E2 - 0.008, E2, 0, 0, mm(d2) * 1.2, 'machineBlue'));
+  ids.push(f.cylA(gn, E2 - 0.008, E2, 0, 0, mm(d2) * 1.2, 'gjl250+ral5015'));
   const a0 = E2;
   const a1 = E2 + g * 1.05;
-  ids.push(f.box(gn, a0, a1, -g / 2, g / 2, -g * 0.72, g * 0.12, 'machineBlue'));
-  ids.push(f.cylA(gn, a0, a1, 0, g * 0.12, g / 2, 'machineBlue'));
+  ids.push(f.box(gn, a0, a1, -g / 2, g / 2, -g * 0.72, g * 0.12, 'gjl250+ral5015'));
+  ids.push(f.cylA(gn, a0, a1, 0, g * 0.12, g / 2, 'gjl250+ral5015'));
   // breather / oil level plug
   ids.push(f.cylV(`${gn} ${k.L('Entlüftung', 'breather')}`, g * 0.12 + g / 2 - 0.004, g * 0.12 + g / 2 + 0.012, (a0 + a1) / 2, 0, 0.007, 'brass'));
   let footY = out[1] - g * 0.72;
@@ -374,45 +374,45 @@ export function gearMotorUnit(k: Kit, name: string, out: V3, axis: 'x' | 'z', ba
     const p = f.w(a0 + g * 0.04, -g * 0.72, 0);
     const q = f.w(a1 - g * 0.04, g * 0.72, 0);
     foot = { min: [Math.min(p[0], q[0]), 0, Math.min(p[2], q[2])], size: [Math.abs(q[0] - p[0]), 0, Math.abs(q[2] - p[2])] };
-    ids.push(f.box(`${gn} ${k.L('Fuß', 'foot')}`, a0 + g * 0.04, a1 - g * 0.04, -g * 0.72, g * 0.72, -g * 0.72 - ft, -g * 0.72, 'machineBlue'));
+    ids.push(f.box(`${gn} ${k.L('Fuß', 'foot')}`, a0 + g * 0.04, a1 - g * 0.04, -g * 0.72, g * 0.72, -g * 0.72 - ft, -g * 0.72, 'gjl250+ral5015'));
     footY = out[1] - g * 0.72 - ft;
     const bolt = g > 0.2 ? 'M16' : g > 0.14 ? 'M12' : 'M10';
     const [s, kh, dw, hw] = HEX[bolt];
     for (const sa of [a0 + g * 0.18, a1 - g * 0.18]) for (const su of [-1, 1]) {
-      ids.push(f.cylV(`ISO 7089 ${bolt}`, -g * 0.72, -g * 0.72 + mm(hw), sa, su * g * 0.58, mm(dw) / 2, 'steel'));
-      ids.push(f.prismV(`ISO 4017 ${bolt}`, hexPts(mm(s), sa, su * g * 0.58), -g * 0.72 + mm(hw), -g * 0.72 + mm(hw) + mm(kh), 'steel'));
+      ids.push(f.cylV(`ISO 7089 ${bolt}`, -g * 0.72, -g * 0.72 + mm(hw), sa, su * g * 0.58, mm(dw) / 2, 'steel+zinc-blue'));
+      ids.push(f.prismV(`ISO 4017 ${bolt}`, hexPts(mm(s), sa, su * g * 0.58), -g * 0.72 + mm(hw), -g * 0.72 + mm(hw) + mm(kh), 'c45+zinc-blue'));
     }
   } else {
     // B5 flange at the output side with four bolts
     const fl = g * 0.85;
-    ids.push(f.prismA(`${gn} ${k.L('Flansch', 'flange')} B5`, chamferedSquare(fl * 1.3, fl * 0.25), E2 - 0.016, E2, 'machineBlue'));
+    ids.push(f.prismA(`${gn} ${k.L('Flansch', 'flange')} B5`, chamferedSquare(fl * 1.3, fl * 0.25), E2 - 0.016, E2, 'gjl250+ral5015'));
     const [s, kh] = HEX.M12;
-    for (const su of [-1, 1]) for (const sv of [-1, 1]) ids.push(f.prismA('ISO 4017 M12', hexPts(mm(s), su * fl * 0.48, sv * fl * 0.48), E2 - 0.016 - mm(kh), E2 - 0.016, 'steel'));
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) ids.push(f.prismA('ISO 4017 M12', hexPts(mm(s), su * fl * 0.48, sv * fl * 0.48), E2 - 0.016 - mm(kh), E2 - 0.016, 'c45+zinc-blue'));
   }
   // intermediate housing and motor flange
   const a2 = a1 + g * 0.28;
-  ids.push(f.box(gn, a1, a2, -g * 0.4, g * 0.4, -g * 0.34, g * 0.42, 'machineBlue'));
+  ids.push(f.box(gn, a1, a2, -g * 0.4, g * 0.4, -g * 0.34, g * 0.42, 'gjl250+ral5015'));
   const r = mm(m.dia) / 2;
   const mn = `${name} – ${o.servo ? k.L('Servomotor', 'servo motor') : `${k.L('Drehstrommotor IE3', 'induction motor IE3')} ${m.frame}`}`;
-  ids.push(f.cylA(mn, a2, a2 + 0.014, 0, 0, Math.max(r * 1.05, mm(m.P) / 2), 'machineBlue'));
+  ids.push(f.cylA(mn, a2, a2 + 0.014, 0, 0, Math.max(r * 1.05, mm(m.P) / 2), 'ac46000+ral5015'));
   const am = a2 + 0.014;
   const Lm = mm(m.L) * 0.72;
   if (o.servo) {
     const sq = r * 1.7;
-    ids.push(f.prismA(mn, chamferedSquare(sq, sq * 0.12), am, am + Lm, 'black'));
+    ids.push(f.prismA(mn, chamferedSquare(sq, sq * 0.12), am, am + Lm, 'ac46000+ral9005'));
     ids.push(f.box(`${mn} ${k.L('Stecker Leistung', 'power connector')}`, am + Lm * 0.6, am + Lm * 0.6 + 0.03, -0.015, 0.015, sq / 2, sq / 2 + 0.03, 'black'));
     ids.push(f.box(`${mn} ${k.L('Stecker Geber', 'encoder connector')}`, am + Lm * 0.82, am + Lm * 0.82 + 0.022, -0.011, 0.011, sq / 2, sq / 2 + 0.025, 'black'));
   } else {
-    ids.push(f.prismA(mn, finnedPts(r * 0.92, r * 0.1, 20), am, am + Lm, 'machineBlue'));
-    ids.push(f.cylA(`${mn} ${k.L('Lagerschild', 'end shield')}`, am + Lm, am + Lm + 0.02, 0, 0, r * 0.95, 'machineBlue'));
+    ids.push(f.prismA(mn, finnedPts(r * 0.92, r * 0.1, 20), am, am + Lm, 'ac46000+ral5015'));
+    ids.push(f.cylA(`${mn} ${k.L('Lagerschild', 'end shield')}`, am + Lm, am + Lm + 0.02, 0, 0, r * 0.95, 'gjl250+ral5015'));
     const cowl = am + Lm + 0.02;
     const Lc = mm(m.L) * 0.2;
-    ids.push(f.cylA(`${mn} ${k.L('Lüfterhaube', 'fan cowl')}`, cowl, cowl + Lc, 0, 0, r * 0.98, 'machineBlue'));
-    ids.push(f.prismA(`${mn} ${k.L('Lüftergitter', 'fan grille')}`, toothPts(r * 0.8, r * 0.55, 18), cowl + Lc, cowl + Lc + 0.003, 'black'));
+    ids.push(f.cylA(`${mn} ${k.L('Lüfterhaube', 'fan cowl')}`, cowl, cowl + Lc, 0, 0, r * 0.98, 'dc01+ral5015'));
+    ids.push(f.prismA(`${mn} ${k.L('Lüftergitter', 'fan grille')}`, toothPts(r * 0.8, r * 0.55, 18), cowl + Lc, cowl + Lc + 0.003, 'dc01+ral9005'));
     // terminal box with lid and cable gland
     const tb = am + Lm * 0.2;
-    ids.push(f.box(`${mn} ${k.L('Klemmenkasten', 'terminal box')}`, tb, tb + Lm * 0.36, -r * 0.42, r * 0.42, r * 0.9, r * 0.9 + r * 0.42, 'machineBlue'));
-    ids.push(f.box(`${mn} ${k.L('Klemmenkastendeckel', 'terminal box lid')}`, tb - 0.004, tb + Lm * 0.36 + 0.004, -r * 0.46, r * 0.46, r * 0.9 + r * 0.42, r * 0.9 + r * 0.42 + 0.008, 'machineBlue'));
+    ids.push(f.box(`${mn} ${k.L('Klemmenkasten', 'terminal box')}`, tb, tb + Lm * 0.36, -r * 0.42, r * 0.42, r * 0.9, r * 0.9 + r * 0.42, 'ac46000+ral5015'));
+    ids.push(f.box(`${mn} ${k.L('Klemmenkastendeckel', 'terminal box lid')}`, tb - 0.004, tb + Lm * 0.36 + 0.004, -r * 0.46, r * 0.46, r * 0.9 + r * 0.42, r * 0.9 + r * 0.42 + 0.008, 'ac46000+ral5015'));
     ids.push(f.cylU(`${mn} ${k.L('Kabelverschraubung M25', 'cable gland M25')}`, r * 0.42, r * 0.42 + 0.025, tb + Lm * 0.18, r * 0.9 + r * 0.2, 0.012, 'black'));
     ids.push(f.box(`${mn} ${k.L('Typenschild', 'name plate')}`, am + Lm * 0.6, am + Lm * 0.92, r * 1.0, r * 1.0 + 0.0015, -r * 0.22, r * 0.22, 'aluminium'));
   }
@@ -474,10 +474,10 @@ export function beltDrive(k: Kit, name: string, a: Vec2, b: Vec2, da: number, db
     const pts = toothPts(mm(d) / 2, mm(d) / 2 - 0.0034, z).map((p) => ({ x: p.x + c.x, y: p.y + c.y }));
     const n = `${name} – ${k.L('Zahnscheibe', 'pulley')} HTD 8M-${z} ${label}`;
     return [
-      f.prismA(n, pts, 0.002, mm(width) - 0.002, 'aluminium'),
-      f.cylA(`${n} ${k.L('Bordscheibe', 'flange')}`, 0, 0.002, c.x, c.y, mm(d) / 2 + 0.004, 'steel'),
-      f.cylA(`${n} ${k.L('Bordscheibe', 'flange')}`, mm(width) - 0.002, mm(width), c.x, c.y, mm(d) / 2 + 0.004, 'steel'),
-      f.cylA(`${n} ${k.L('Spannbuchse', 'taper bush')}`, -0.012, 0, c.x, c.y, mm(d) * 0.28, 'steel'),
+      f.prismA(n, pts, 0.002, mm(width) - 0.002, '6082+anodized'),
+      f.cylA(`${n} ${k.L('Bordscheibe', 'flange')}`, 0, 0.002, c.x, c.y, mm(d) / 2 + 0.004, 'steel+zinc-blue'),
+      f.cylA(`${n} ${k.L('Bordscheibe', 'flange')}`, mm(width) - 0.002, mm(width), c.x, c.y, mm(d) / 2 + 0.004, 'steel+zinc-blue'),
+      f.cylA(`${n} ${k.L('Spannbuchse', 'taper bush')}`, -0.012, 0, c.x, c.y, mm(d) * 0.28, 'gjl250+phosphated'),
     ];
   };
   const pa = pulley(a, da, 'A');
@@ -524,7 +524,7 @@ export function iso15552(k: Kit, name: string, base: V3, axis: Axis, sign: 1 | -
   const cap = mm(E) * 0.38;
   const n = `${name} – ISO 15552 Ø${bore}×${Math.round(strokeMm)}`;
   const barrel: string[] = [];
-  barrel.push(f.prismA(`${n} ${k.L('Lagerdeckel hinten', 'rear end cap')}`, chamferedSquare(mm(E), mm(E) * 0.14), 0, cap, 'aluminium'));
+  barrel.push(f.prismA(`${n} ${k.L('Lagerdeckel hinten', 'rear end cap')}`, chamferedSquare(mm(E), mm(E) * 0.14), 0, cap, '6082+anodized'));
   // profile barrel with one sensor slot per side
   const a2 = mm(E - 3) / 2;
   const sl = mm(E) * 0.07;
@@ -534,13 +534,13 @@ export function iso15552(k: Kit, name: string, base: V3, axis: Axis, sign: 1 | -
     const side: Vec2[] = [{ x: -a2, y: -a2 }, { x: -sl, y: -a2 }, { x: -sl * 0.7, y: -a2 + sl }, { x: sl * 0.7, y: -a2 + sl }, { x: sl, y: -a2 }];
     for (const p of side) prof.push({ x: p.x * Math.cos(rot) - p.y * Math.sin(rot), y: p.x * Math.sin(rot) + p.y * Math.cos(rot) });
   }
-  barrel.push(f.prismA(`${n} ${k.L('Profilrohr', 'profile barrel')}`, prof, cap, Ltot - cap, 'aluminium'));
-  barrel.push(f.prismA(`${n} ${k.L('Lagerdeckel vorn', 'front end cap')}`, chamferedSquare(mm(E), mm(E) * 0.14), Ltot - cap, Ltot, 'aluminium'));
-  barrel.push(f.cylA(`${n} ${k.L('Führungsbuchse', 'rod bearing')}`, Ltot, Ltot + mm(E) * 0.1, 0, 0, mm(dr) * 1.05, 'aluminium'));
+  barrel.push(f.prismA(`${n} ${k.L('Profilrohr', 'profile barrel')}`, prof, cap, Ltot - cap, '6060+anodized'));
+  barrel.push(f.prismA(`${n} ${k.L('Lagerdeckel vorn', 'front end cap')}`, chamferedSquare(mm(E), mm(E) * 0.14), Ltot - cap, Ltot, '6082+anodized'));
+  barrel.push(f.cylA(`${n} ${k.L('Führungsbuchse', 'rod bearing')}`, Ltot, Ltot + mm(E) * 0.1, 0, 0, mm(dr) * 1.05, '6082+anodized'));
   // cap screws (4 per cap) on the outer faces
   for (const su of [-1, 1]) for (const sv of [-1, 1]) {
-    barrel.push(f.cylA(`${n} ${k.L('Deckelschraube', 'cap screw')}`, -0.003, 0, (su * mm(TG)) / 2, (sv * mm(TG)) / 2, mm(E) * 0.07, 'steel'));
-    barrel.push(f.cylA(`${n} ${k.L('Deckelschraube', 'cap screw')}`, Ltot, Ltot + 0.003, (su * mm(TG)) / 2, (sv * mm(TG)) / 2, mm(E) * 0.07, 'steel'));
+    barrel.push(f.cylA(`${n} ${k.L('Deckelschraube', 'cap screw')}`, -0.003, 0, (su * mm(TG)) / 2, (sv * mm(TG)) / 2, mm(E) * 0.07, 'c45+zinc-blue'));
+    barrel.push(f.cylA(`${n} ${k.L('Deckelschraube', 'cap screw')}`, Ltot, Ltot + 0.003, (su * mm(TG)) / 2, (sv * mm(TG)) / 2, mm(E) * 0.07, 'c45+zinc-blue'));
   }
   // push-in fittings with tube stubs on top, cylinder switches in the side slot
   for (const ap of [cap / 2, Ltot - cap / 2]) {
@@ -551,15 +551,15 @@ export function iso15552(k: Kit, name: string, base: V3, axis: Axis, sign: 1 | -
   if (mount === 'foot') {
     // MS1 foot mountings under both caps (v = down)
     for (const [a0, a1] of [[-mm(E) * 0.25, cap], [Ltot - cap, Ltot + mm(E) * 0.25]]) {
-      barrel.push(f.box(`${n} ${k.L('Fußbefestigung', 'foot mounting')} MS1`, a0, a1, -mm(E) * 0.72, mm(E) * 0.72, -mm(E) / 2 - mm(E) * 0.12, -mm(E) / 2, 'steel'));
+      barrel.push(f.box(`${n} ${k.L('Fußbefestigung', 'foot mounting')} MS1`, a0, a1, -mm(E) * 0.72, mm(E) * 0.72, -mm(E) / 2 - mm(E) * 0.12, -mm(E) / 2, 'steel+zinc-blue'));
     }
   }
   // rod: inside up to the piston, nut, clevis
   const rod: string[] = [];
   const rn = `${name} – ${k.L('Kolbenstange', 'piston rod')} Ø${dr}`;
-  rod.push(f.cylA(rn, Ltot - mm(strokeMm) - cap * 0.5, Ltot + mm(out) - mm(dr) * 1.2, 0, 0, mm(dr) / 2, 'stainless'));
-  rod.push(f.prismA(`${rn} ${k.L('Kolbenstangenmutter', 'rod nut')}`, hexPts(mm(dr) * 1.55), Ltot + mm(out) - mm(dr) * 1.6, Ltot + mm(out) - mm(dr) * 1.1, 'steel'));
-  rod.push(f.box(`${rn} ${k.L('Gabelkopf', 'rod clevis')} ISO 8140`, Ltot + mm(out) - mm(dr) * 1.1, Ltot + mm(out) + mm(dr) * 1.4, -mm(dr) * 0.9, mm(dr) * 0.9, -mm(dr) * 0.9, mm(dr) * 0.9, 'steel'));
+  rod.push(f.cylA(rn, Ltot - mm(strokeMm) - cap * 0.5, Ltot + mm(out) - mm(dr) * 1.2, 0, 0, mm(dr) / 2, '1.4057+ground'));
+  rod.push(f.prismA(`${rn} ${k.L('Kolbenstangenmutter', 'rod nut')}`, hexPts(mm(dr) * 1.55), Ltot + mm(out) - mm(dr) * 1.6, Ltot + mm(out) - mm(dr) * 1.1, 'steel+zinc-blue'));
+  rod.push(f.box(`${rn} ${k.L('Gabelkopf', 'rod clevis')} ISO 8140`, Ltot + mm(out) - mm(dr) * 1.1, Ltot + mm(out) + mm(dr) * 1.4, -mm(dr) * 0.9, mm(dr) * 0.9, -mm(dr) * 0.9, mm(dr) * 0.9, 'steel+zinc-blue'));
   const force6 = 0.6 * Math.PI * (bore / 2) ** 2 * 0.9; // N at 6 bar, η 0.9
   return { barrel, rod, tip: f.w(Ltot + mm(out) + mm(dr) * 1.4, 0, 0), bore, force6 };
 }
@@ -609,11 +609,11 @@ export function linearAxis(k: Kit, o: LinearAxisOpts): { fixed: string[]; carria
   const ur = Wb / 2 - mm(bw) / 2 - 0.006;
   const n = o.name;
   const fixed: string[] = [];
-  fixed.push(f.box(`${n} – ${k.L('Grundplatte (Alu, gefräst)', 'base plate (aluminium, milled)')}`, 0, L, -Wb / 2, Wb / 2, 0, tb, 'aluminium'));
-  for (const su of [-1, 1]) fixed.push(f.box(`${n} – ${k.L('Profilschiene', 'profile rail')} ISO 12090 ${size}`, 0.01, L - 0.01, su * ur - mm(rw) / 2, su * ur + mm(rw) / 2, tb, tb + mm(rh), 'steel'));
+  fixed.push(f.box(`${n} – ${k.L('Grundplatte (Alu, gefräst)', 'base plate (aluminium, milled)')}`, 0, L, -Wb / 2, Wb / 2, 0, tb, '5083+milled'));
+  for (const su of [-1, 1]) fixed.push(f.box(`${n} – ${k.L('Profilschiene', 'profile rail')} ISO 12090 ${size}`, 0.01, L - 0.01, su * ur - mm(rw) / 2, su * ur + mm(rw) / 2, tb, tb + mm(rh), '100cr6+ground'));
   const axisV = tb + mm(H) * 0.55;
   // ball screw with bearing blocks
-  fixed.push(f.cylA(`${n} – ${k.L('Kugelgewindetrieb', 'ball screw')} Ø${ds}×${o.lead ?? 10}`, 0.03, L - 0.025, 0, axisV, mm(ds) / 2, 'steel'));
+  fixed.push(f.cylA(`${n} – ${k.L('Kugelgewindetrieb', 'ball screw')} Ø${ds}×${o.lead ?? 10}`, 0.03, L - 0.025, 0, axisV, mm(ds) / 2, '42crmo4+ground'));
   const blk = (a0: number, a1: number, label: string) => {
     fixed.push(f.box(`${n} – ${label}`, a0, a1, -mm(ds) * 1.9, mm(ds) * 1.9, tb, axisV + mm(ds) * 1.3, 'black'));
   };
@@ -621,18 +621,18 @@ export function linearAxis(k: Kit, o: LinearAxisOpts): { fixed: string[]; carria
   blk(L - 0.012 - mm(ds) * 1.4, L - 0.012, `${k.L('Loslager', 'floating bearing')} BF${ds - 4}`);
   // coupling housing and servo motor at the start (behind a = 0)
   const sq = mm(size <= 20 ? 80 : 100);
-  fixed.push(f.prismA(`${n} – ${k.L('Kupplungsgehäuse', 'coupling housing')}`, chamferedSquare(sq * 0.9, sq * 0.1).map((p) => ({ x: p.x, y: p.y + axisV })), -0.07, 0.012, 'aluminium'));
-  fixed.push(f.prismA(`${n} – ${k.L('Servomotor', 'servo motor')} ${size <= 20 ? '0,4' : '0,75'} kW`, chamferedSquare(sq, sq * 0.12).map((p) => ({ x: p.x, y: p.y + axisV })), -0.07 - sq * 1.9, -0.07, 'black'));
+  fixed.push(f.prismA(`${n} – ${k.L('Kupplungsgehäuse', 'coupling housing')}`, chamferedSquare(sq * 0.9, sq * 0.1).map((p) => ({ x: p.x, y: p.y + axisV })), -0.07, 0.012, '6082+anodized'));
+  fixed.push(f.prismA(`${n} – ${k.L('Servomotor', 'servo motor')} ${size <= 20 ? '0,4' : '0,75'} kW`, chamferedSquare(sq, sq * 0.12).map((p) => ({ x: p.x, y: p.y + axisV })), -0.07 - sq * 1.9, -0.07, 'ac46000+ral9005'));
   fixed.push(f.box(`${n} – ${k.L('Stecker', 'connector')}`, -0.07 - sq * 1.4, -0.07 - sq * 1.1, -0.014, 0.014, axisV + sq / 2, axisV + sq / 2 + 0.028, 'black'));
   // end stops, sensors (limit, home, limit) on the side
   for (const a of [0.012 + mm(ds) * 1.8, L - 0.012 - mm(ds) * 1.4 - 0.02]) fixed.push(f.cylA(`${n} – ${k.L('Endanschlag Gummipuffer', 'rubber end stop')}`, a, a + 0.02, ur, tb + mm(rh) + 0.012, 0.009, 'rubber'));
   for (const a of [0.08, L / 2, L - 0.08]) {
-    fixed.push(f.cylU(`${n} – ${k.L('Induktiver Sensor M8', 'inductive sensor M8')}`, Wb / 2, Wb / 2 + 0.035, a, tb * 0.5, 0.004, 'steel'));
+    fixed.push(f.cylU(`${n} – ${k.L('Induktiver Sensor M8', 'inductive sensor M8')}`, Wb / 2, Wb / 2 + 0.035, a, tb * 0.5, 0.004, 'cw614n+nickel'));
     fixed.push(f.cylU(`${n} – ${k.L('Sensorstecker M8', 'sensor connector M8')}`, Wb / 2 + 0.035, Wb / 2 + 0.05, a, tb * 0.5, 0.005, 'black'));
   }
   // cable chain: lower run on a tray beside the axis, with the bend
   const cw = 0.03;
-  fixed.push(f.box(`${n} – ${k.L('Energiekettenrinne', 'cable chain tray')}`, L * 0.15, L * 0.95, -Wb / 2 - cw - 0.012, -Wb / 2 - 0.002, 0, 0.004, 'aluminium'));
+  fixed.push(f.box(`${n} – ${k.L('Energiekettenrinne', 'cable chain tray')}`, L * 0.15, L * 0.95, -Wb / 2 - cw - 0.012, -Wb / 2 - 0.002, 0, 0.004, '6060+anodized'));
   const links = Math.max(4, Math.round((L * 0.45) / 0.03));
   for (let i = 0; i < links; i++) {
     const a = L * 0.5 + i * 0.03;
@@ -642,10 +642,10 @@ export function linearAxis(k: Kit, o: LinearAxisOpts): { fixed: string[]; carria
   const a0 = 0.012 + mm(ds) * 1.8 + 0.03;
   const plateL = mm(bl) * 2 + 0.04;
   const carriage: string[] = [];
-  for (const su of [-1, 1]) for (const da of [0, plateL - mm(bl)]) carriage.push(f.box(`${n} – ${k.L('Führungswagen', 'carriage block')} ${size}`, a0 + da, a0 + da + mm(bl), su * ur - mm(bw) / 2, su * ur + mm(bw) / 2, tb + 0.004, tb + mm(H), 'steel'));
+  for (const su of [-1, 1]) for (const da of [0, plateL - mm(bl)]) carriage.push(f.box(`${n} – ${k.L('Führungswagen', 'carriage block')} ${size}`, a0 + da, a0 + da + mm(bl), su * ur - mm(bw) / 2, su * ur + mm(bw) / 2, tb + 0.004, tb + mm(H), '100cr6+ground'));
   const tp = 0.02;
-  carriage.push(f.box(`${n} – ${k.L('Schlittenplatte (Alu)', 'carriage plate (aluminium)')}`, a0, a0 + plateL, -Wb / 2, Wb / 2, tb + mm(H), tb + mm(H) + tp, 'aluminium'));
-  carriage.push(f.box(`${n} – ${k.L('Mutterngehäuse', 'nut housing')}`, a0 + plateL / 2 - mm(ds) * 1.3, a0 + plateL / 2 + mm(ds) * 1.3, -mm(ds) * 1.3, mm(ds) * 1.3, axisV - mm(ds) * 1.2, tb + mm(H), 'aluminium'));
+  carriage.push(f.box(`${n} – ${k.L('Schlittenplatte (Alu)', 'carriage plate (aluminium)')}`, a0, a0 + plateL, -Wb / 2, Wb / 2, tb + mm(H), tb + mm(H) + tp, '6082+anodized'));
+  carriage.push(f.box(`${n} – ${k.L('Mutterngehäuse', 'nut housing')}`, a0 + plateL / 2 - mm(ds) * 1.3, a0 + plateL / 2 + mm(ds) * 1.3, -mm(ds) * 1.3, mm(ds) * 1.3, axisV - mm(ds) * 1.2, tb + mm(H), '6082+anodized'));
   const wAxis = f.w(1, 0, 0);
   const dir: V3 = [wAxis[0] - o.start[0], wAxis[1] - o.start[1], wAxis[2] - o.start[2]];
   return { fixed, carriage, top: o.start[1] + tb + mm(H) + tp, joint: { origin: f.w(a0, 0, axisV), axis: dir, amp: Math.min(o.stroke, L - plateL - 2 * (a0 - 0.0)), period: o.period ?? 3 } };
@@ -659,9 +659,9 @@ export function levellingFoot(k: Kit, x: number, z: number, thread = 'M16'): str
   const [s, kk] = HEX[thread] ?? HEX.M16;
   return [
     k.cylY(k.L('Stellfuß Gummiauflage', 'levelling foot rubber pad'), [x, 0, z], 0.04, 0.005, 'rubber'),
-    k.cylY(`${k.L('Stellfuß', 'levelling foot')} Ø80 ${thread}`, [x, 0.005, z], 0.038, 0.012, 'steel'),
-    k.cylY(`${k.L('Stellfuß Gewindespindel', 'levelling foot spindle')} ${thread}`, [x, 0.017, z], d / 2, 0.058, 'stainless'),
-    k.plan(`ISO 4032 ${thread}`, hexPts(mm(s), x, z), 0.05, mm(kk), 'steel'),
+    k.cylY(`${k.L('Stellfuß', 'levelling foot')} Ø80 ${thread}`, [x, 0.005, z], 0.038, 0.012, 'steel+zinc-blue'),
+    k.cylY(`${k.L('Stellfuß Gewindespindel', 'levelling foot spindle')} ${thread}`, [x, 0.017, z], d / 2, 0.058, '1.4301'),
+    k.plan(`ISO 4032 ${thread}`, hexPts(mm(s), x, z), 0.05, mm(kk), 'c45+zinc-blue'),
   ];
 }
 
@@ -708,9 +708,9 @@ export function weldFrame(k: Kit, o: WeldFrameOpts): { top: number; notes: strin
   // cross members on the top ring between the inner posts
   for (const x of xs.slice(1, -1)) ids.push(k.weld(k.L('Querträger', 'cross member'), [{ x, y: zi0 + a / 2 }, { x, y: zi1 - a / 2 }], false, sec.id, { y: hc }));
   // foot plates (welded) under every post
-  for (const x of xs) for (const z of [zi0, zi1]) ids.push(k.box(k.L('Fußplatte 100×100×12', 'foot plate 100×100×12'), [x - 0.05, 0.075, z - 0.05], [0.1, 0.012, 0.1], 'machineBlue'));
+  for (const x of xs) for (const z of [zi0, zi1]) ids.push(k.box(k.L('Fußplatte 100×100×12', 'foot plate 100×100×12'), [x - 0.05, 0.075, z - 0.05], [0.1, 0.012, 0.1], 's235+ral5015'));
   const label = sec.kind === 'shs' ? `${k.L('Quadratrohr', 'SHS')} ${sec.dims[0]}×${sec.dims[1]}×${sec.dims[2]}` : sec.id;
-  k.part(`${o.name} (${k.L('geschweißt, S235JRH', 'welded, S235JRH')}, ${label})`, ids, { material: 'machineBlue' });
+  k.part(`${o.name} (${k.L('geschweißt, S235JRH', 'welded, S235JRH')}, ${label})`, ids, { material: 's235+ral5015' });
   // levelling feet as one part with copies
   const foot = levellingFoot(k, xs[0], zi0);
   const copies = xs.flatMap((x) => [zi0, zi1].map((z) => ({ move: [x - xs[0], 0, z - zi0] as V3, turn: [0, 0, 0] as V3 }))).slice(1);
@@ -772,11 +772,11 @@ export function profileGuard(k: Kit, o: GuardOpts): { frame: string; door?: stri
   const nz = Math.max(1, Math.ceil((z1 - z0 - a) / 1.0));
   const xs = Array.from({ length: nx + 1 }, (_, i) => x0 + a / 2 + ((x1 - x0 - a) * i) / nx);
   const zs = Array.from({ length: nz + 1 }, (_, i) => z0 + a / 2 + ((z1 - z0 - a) * i) / nz);
-  const post = (x: number, z: number) => ids.push(k.plan(pn, pts.map((p) => ({ x: x + p.x, y: z + p.y })), y0, y1 - y0, 'aluminium'));
+  const post = (x: number, z: number) => ids.push(k.plan(pn, pts.map((p) => ({ x: x + p.x, y: z + p.y })), y0, y1 - y0, '6060+anodized'));
   for (const x of xs) for (const z of [zs[0], zs[zs.length - 1]]) post(x, z);
   for (const z of zs.slice(1, -1)) for (const x of [xs[0], xs[xs.length - 1]]) post(x, z);
-  const railX = (y: number, z: number) => ids.push(k.profileZY(pn, pts.map((p) => ({ x: z + p.x, y: y + p.y })), xs[0] + a / 2, xs[xs.length - 1] - xs[0] - a, 'aluminium'));
-  const railZ = (y: number, x: number) => ids.push(k.profileXY(pn, pts.map((p) => ({ x: x + p.x, y: y + p.y })), zs[0] + a / 2, zs[zs.length - 1] - zs[0] - a, 'aluminium'));
+  const railX = (y: number, z: number) => ids.push(k.profileZY(pn, pts.map((p) => ({ x: z + p.x, y: y + p.y })), xs[0] + a / 2, xs[xs.length - 1] - xs[0] - a, '6060+anodized'));
+  const railZ = (y: number, x: number) => ids.push(k.profileXY(pn, pts.map((p) => ({ x: x + p.x, y: y + p.y })), zs[0] + a / 2, zs[zs.length - 1] - zs[0] - a, '6060+anodized'));
   for (const y of [y0 + a / 2, y1 - a / 2]) {
     for (const z of [zs[0], zs[zs.length - 1]]) railX(y, z);
     for (const x of [xs[0], xs[xs.length - 1]]) railZ(y, x);
@@ -818,11 +818,11 @@ export function profileGuard(k: Kit, o: GuardOpts): { frame: string; door?: stri
     const tn = k.L('Tunnel Polycarbonat', 'tunnel polycarbonate');
     tunnels.push(k.box(tn, [xa, q.y1, q.z0], [L, 0.006, q.z1 - q.z0], 'polycarbonate'));
     for (const zz of [q.z0, q.z1 - 0.006]) tunnels.push(k.box(tn, [xa, q.y0, zz], [L, q.y1 - q.y0, 0.006], 'polycarbonate'));
-    tunnels.push(k.box(`${tn} ${k.L('Rahmen', 'frame')}`, [q.side === 'x0' ? xa : xa + L - 0.02, q.y0, q.z0 - 0.02], [0.02, q.y1 - q.y0 + 0.02, q.z1 - q.z0 + 0.04], 'aluminium'));
+    tunnels.push(k.box(`${tn} ${k.L('Rahmen', 'frame')}`, [q.side === 'x0' ? xa : xa + L - 0.02, q.y0, q.z0 - 0.02], [0.02, q.y1 - q.y0 + 0.02, q.z1 - q.z0 + 0.04], '6060+anodized'));
   }
   if (o.roof) panel(pc, [xs[0] + a / 2, y1 - a / 2 - 0.003, zs[0] + a / 2], [xs[xs.length - 1] - xs[0] - a, 0.006, zs[zs.length - 1] - zs[0] - a]);
   const frameName = `${o.name} (${pn}, ${pc})`;
-  k.part(frameName, ids, { material: 'aluminium' });
+  k.part(frameName, ids, { material: '6060+anodized' });
   if (tunnels.length) k.part(`${k.L('Durchlauftunnel', 'pass-through tunnels')} (${(o.openings ?? []).length}×, ISO 13857)`, tunnels, { material: 'polycarbonate' });
   let doorName: string | undefined;
   const notes = [
@@ -841,8 +841,8 @@ export function profileGuard(k: Kit, o: GuardOpts): { frame: string; door?: stri
     const dpts = aluProfilePts(da, da * 0.2);
     const d: string[] = [];
     const dn = `${k.L('Tür', 'door')} ${k.L('Alu-Profil 30', 'aluminium profile 30')}`;
-    for (const x of [dx0 + da / 2, dx1 - da / 2]) d.push(k.plan(dn, dpts.map((p) => ({ x: x + p.x, y: zf + da / 2 + p.y })), dy0, dy1 - dy0, 'aluminium'));
-    for (const y of [dy0 + da / 2, dy1 - da / 2]) d.push(k.profileZY(dn, dpts.map((p) => ({ x: zf + da / 2 + p.x, y: y + p.y })), dx0 + da, dx1 - dx0 - 2 * da, 'aluminium'));
+    for (const x of [dx0 + da / 2, dx1 - da / 2]) d.push(k.plan(dn, dpts.map((p) => ({ x: x + p.x, y: zf + da / 2 + p.y })), dy0, dy1 - dy0, '6060+anodized'));
+    for (const y of [dy0 + da / 2, dy1 - da / 2]) d.push(k.profileZY(dn, dpts.map((p) => ({ x: zf + da / 2 + p.x, y: y + p.y })), dx0 + da, dx1 - dx0 - 2 * da, '6060+anodized'));
     d.push(k.box(pc, [dx0 + da, dy0 + da, zf + da / 2 - 0.003], [dx1 - dx0 - 2 * da, dy1 - dy0 - 2 * da, 0.006], 'polycarbonate'));
     // handle and the actuator of the safety switch
     const hy = y0 + (y1 - y0) * 0.5;
@@ -850,7 +850,7 @@ export function profileGuard(k: Kit, o: GuardOpts): { frame: string; door?: stri
     for (const yy of [hy - 0.08, hy + 0.068]) d.push(k.box(k.L('Türgriff', 'door handle'), [dx1 - da - 0.02, yy, zf + da], [0.02, 0.012, 0.03], 'black'));
     d.push(k.box(k.L('Betätiger Sicherheitsschalter', 'safety switch actuator'), [dx1 - 0.03, hy + 0.15, zf + da], [0.03, 0.02, 0.015], 'steel'));
     doorName = `${k.L('Schutztür mit Griff', 'guard door with handle')} (${Math.round((dx1 - dx0) * 1000)}×${Math.round((dy1 - dy0) * 1000)})`;
-    k.part(doorName, d, { material: 'aluminium', joint: { kind: 'revolute', origin: [dx0, dy0, zf + da / 2], axis: [0, 1, 0], drive: { mode: 'stroke', amp: 80, period: 10, phase: Math.PI } } });
+    k.part(doorName, d, { material: '6060+anodized', joint: { kind: 'revolute', origin: [dx0, dy0, zf + da / 2], axis: [0, 1, 0], drive: { mode: 'stroke', amp: 80, period: 10, phase: Math.PI } } });
     // hinges on the left post, safety switch on the right post
     const hinge: string[] = [];
     for (const yy of [dy0 + 0.1, dy1 - 0.14]) hinge.push(k.box(k.L('Scharnier', 'hinge'), [dx0 - a / 2 - 0.004, yy, zf], [a / 2 + 0.024, 0.06, 0.012], 'black'));
@@ -864,7 +864,7 @@ export function profileGuard(k: Kit, o: GuardOpts): { frame: string; door?: stri
 /** Signal tower (red, yellow, green, buzzer) on a pole, base at `at` (top of the mounting surface). */
 export function stackLight(k: Kit, at: V3, pole = 0.2): string[] {
   const [x, y, z] = at;
-  const ids = [k.cylY(k.L('Signalsäule Fuß', 'signal tower base'), [x, y, z], 0.03, 0.02, 'black'), k.cylY(k.L('Signalsäule Rohr', 'signal tower pole'), [x, y + 0.02, z], 0.0125, pole, 'aluminium')];
+  const ids = [k.cylY(k.L('Signalsäule Fuß', 'signal tower base'), [x, y, z], 0.03, 0.02, 'black'), k.cylY(k.L('Signalsäule Rohr', 'signal tower pole'), [x, y + 0.02, z], 0.0125, pole, '6060+anodized')];
   let yy = y + 0.02 + pole;
   for (const [mat, n] of [['flowGreen', k.L('grün', 'green')], ['safetyYellow', k.L('gelb', 'yellow')], ['signalRed', k.L('rot', 'red')]] as const) {
     ids.push(k.cylY(`${k.L('Leuchtelement', 'light element')} ${n}`, [x, yy, z], 0.03, 0.045, mat));
@@ -879,11 +879,11 @@ export function operatorPanel(k: Kit, x: number, z: number, facing: 1 | -1, heig
   const fz = facing;
   const pz = z + fz * 0.25;
   const ids = [
-    k.box(k.L('Säule Bedienarm', 'column of the swivel arm'), [x - 0.04, 0, z - 0.04], [0.08, height - 0.25, 0.08], 'ral7035'),
-    k.box(k.L('Fußplatte Säule', 'column base plate'), [x - 0.12, 0, z - 0.12], [0.24, 0.015, 0.24], 'ral7035'),
+    k.box(k.L('Säule Bedienarm', 'column of the swivel arm'), [x - 0.04, 0, z - 0.04], [0.08, height - 0.25, 0.08], 'dc01+ral7035'),
+    k.box(k.L('Fußplatte Säule', 'column base plate'), [x - 0.12, 0, z - 0.12], [0.24, 0.015, 0.24], 'dc01+ral7035'),
     k.cylY(k.L('Gelenk', 'swivel joint'), [x, height - 0.25, z], 0.05, 0.05, 'black'),
-    k.box(k.L('Tragarm', 'support arm'), [x - 0.025, height - 0.2, Math.min(z, pz) - 0.0], [0.05, 0.05, Math.abs(pz - z)], 'ral7035'),
-    k.box(k.L('Bediengehäuse', 'panel enclosure'), [x - 0.25, height - 0.18, pz - (fz > 0 ? 0 : 0.1)], [0.5, 0.42, 0.1], 'ral7035'),
+    k.box(k.L('Tragarm', 'support arm'), [x - 0.025, height - 0.2, Math.min(z, pz) - 0.0], [0.05, 0.05, Math.abs(pz - z)], 'dc01+ral7035'),
+    k.box(k.L('Bediengehäuse', 'panel enclosure'), [x - 0.25, height - 0.18, pz - (fz > 0 ? 0 : 0.1)], [0.5, 0.42, 0.1], 'dc01+ral7035'),
     k.box(k.L('Touch-Display 15"', 'touch display 15"'), [x - 0.18, height - 0.07, fz > 0 ? pz + 0.1 : pz - 0.102], [0.33, 0.24, 0.002], 'black'),
     k.cylZ(k.L('NOT-HALT Taster', 'e-stop button'), [x + 0.2, height + 0.15, fz > 0 ? pz + 0.1 : pz - 0.125], 0.02, 0.025, 'signalRed'),
     k.cylZ(k.L('NOT-HALT Kragen', 'e-stop collar'), [x + 0.2, height + 0.15, fz > 0 ? pz + 0.1 : pz - 0.105], 0.028, 0.005, 'safetyYellow'),
@@ -902,9 +902,9 @@ export function proxSensor(k: Kit, tip: V3, axis: Axis, sign: 1 | -1, size = 12)
   return [
     f.cylA(n, 0, mm(size * 4.2), 0, 0, r, 'stainless'),
     f.cylA(`${n} ${k.L('Sensorfläche', 'sensing face')}`, -0.002, 0, 0, 0, r * 0.9, 'flowOrange'),
-    f.prismA(`ISO 4032 M${size}`, hexPts(mm(size * 1.45)), mm(size * 1.2), mm(size * 1.6), 'steel'),
-    f.prismA(`ISO 4032 M${size}`, hexPts(mm(size * 1.45)), mm(size * 1.9), mm(size * 2.3), 'steel'),
-    f.box(`${n} ${k.L('Haltewinkel', 'bracket')}`, mm(size * 1.6), mm(size * 1.9), -r * 2, r * 2, -r * 3, r * 2, 'stainless'),
+    f.prismA(`ISO 4032 M${size}`, hexPts(mm(size * 1.45)), mm(size * 1.2), mm(size * 1.6), 'cw614n+nickel'),
+    f.prismA(`ISO 4032 M${size}`, hexPts(mm(size * 1.45)), mm(size * 1.9), mm(size * 2.3), 'cw614n+nickel'),
+    f.box(`${n} ${k.L('Haltewinkel', 'bracket')}`, mm(size * 1.6), mm(size * 1.9), -r * 2, r * 2, -r * 3, r * 2, '1.4301'),
     f.cylA(`${n} ${k.L('Stecker M12', 'plug M12')}`, mm(size * 4.2), mm(size * 4.2) + 0.03, 0, 0, 0.0075, 'black'),
   ];
 }

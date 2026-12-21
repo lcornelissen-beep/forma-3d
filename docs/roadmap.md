@@ -512,6 +512,15 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Neue Materialien: Nadelholz C24, Brettschichtholz GL24h. Tests: roofFrame.test.ts, e2e/roof-frame.spec.ts.
 - Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
 
+## Technik 36b (Darstellung, Einstieg, Handy, 21.12.)
+- `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
+- Neutrales Tonemapping, ruhigeres Raster, dunkle Körperkanten. Gewählte Körper werden getönt und umrandet statt blau übermalt. „Alles zeigen“ und die Standardansichten halten das Modell zwischen den Leisten.
+- Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
+- Befehlssuche nimmt Eingaben direkt nach Strg+K an; ganze Synonyme („kiste“) kommen vor Teiltreffern. Tutorial „Erste Schritte“ folgt dem Fenster „Wie hoch?“.
+- Handy bis 700 px: eine Spalte, Werkzeuge zum Wischen, Fenster als Blatt über der Werkzeugleiste.
+- Behoben: Türen und Fenster in geschlossenen Wänden lagen je nach Zeichenrichtung neben der Wand und fehlten; Hauptebenen verdeckten nach der ersten Skizze die Zeichnung; rote Schnittkörper beim Öffnen; Konsolenfehler bei Bohrungen; Maßfelder sprangen nach Enter manchmal zurück in die Eingabe.
+- Tests: `examples.test.ts`, `primitives.test.ts`, `walls.openings.test.ts`, `e2e/start-examples.spec.ts`.
+
 ## Technik 37 (Anwählen, Messen und Skizzieren wie SolidWorks, 21.12.)
 - Ohne Filter: im Auswählen mit „Körper“ leuchten Ecken (≤ 9 px) und Kanten (≤ 4 px) unter der Maus auf, ein Klick wählt sie (Länge, Radius, Koordinaten), Umschalt + Klick nimmt ein zweites Element dazu (Abstand). Mitten auf der Fläche bleibt es der Körper. Bei sehr großen Baugruppen (≥ 60 Körper) aus.
 - Runde Kanten kennen ihre Mitte: zwei Bohrungen, Ecke ↔ Bohrung messen von Mitte zu Mitte („Mittenabstand“).
@@ -528,11 +537,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 - KI: Gauben immer als `dormer` mit Plan-Maßen, Plan genau befolgen (Maßketten, Anzahl prüfen, Ansichten vergleichen). Die Typen im KI-Auftrag enthalten nur noch Typen (ohne Funktionen aus model.ts): rund 12 KB Platz frei.
 - Test: core/dormer.test.ts (Kernel), e2e/dormer.spec.ts. Offen: Wechsel im Dachstuhl um Gauben, Roiguard-Flächen ohne Gaubenöffnung, Walmdach als Dachart.
 
-## Technik 39 (Darstellung, Einstieg, Handy, 21.12.)
-- `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
-- Neutrales Tonemapping, ruhigeres Raster, dunkle Körperkanten. Gewählte Körper werden getönt und umrandet statt blau übermalt. „Alles zeigen“ und die Standardansichten halten das Modell zwischen den Leisten.
-- Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
-- Befehlssuche nimmt Eingaben direkt nach Strg+K an; ganze Synonyme („kiste“) kommen vor Teiltreffern. Tutorial „Erste Schritte“ folgt dem Fenster „Wie hoch?“.
-- Handy bis 700 px: eine Spalte, Werkzeuge zum Wischen, Fenster als Blatt über der Werkzeugleiste.
-- Behoben: Türen und Fenster in geschlossenen Wänden lagen je nach Zeichenrichtung neben der Wand und fehlten; Hauptebenen verdeckten nach der ersten Skizze die Zeichnung; rote Schnittkörper beim Öffnen; Konsolenfehler bei Bohrungen; Maßfelder sprangen nach Enter manchmal zurück in die Eingabe.
-- Tests: `examples.test.ts`, `primitives.test.ts`, `walls.openings.test.ts`, `e2e/start-examples.spec.ts`.
+## Technik 39 (Werkstoffe und Oberflächen wie SolidWorks, 21.12.)
+- 60 Werkstoffe mit EN-Kurzname und Werkstoffnummer, E-Modul, Re/Rp0,2, Rm und Dichte (typische Werte): Bau-, Vergütungs-, Einsatz-, Werkzeugstahl, Feinblech, Edelstahl, Guss, Aluminium (Knet- und Guss), Kupfer/Messing/Bronze, Titan, Zink, Kunststoffe, Elastomere (`ENGINEERING` in core/materials.ts).
+- 37 Oberflächen (geschliffen, gebürstet, poliert, gestrahlt, verzinkt, brüniert, nitriert, vernickelt, hartverchromt, eloxiert in Farben, KTL, Pulverbeschichtung RAL). Gespeichert als `werkstoff+oberfläche` (z. B. `s355+ral5010`): Optik von der Oberfläche, Masse und Festigkeit vom Werkstoff. Nur passende Oberflächen werden angeboten (Eloxal nur auf Alu/Titan, Verzinken nur auf Stahl/Guss).
+- Eigenschaften: Farbfelder wie bisher, dazu Listen „Werkstoff“ (nach Gruppen) und „Oberfläche“, Kennwerte darunter. Stückliste, Zeichnungs-Schriftfeld, Festigkeit (FEM) und Konstruktionsprüfung nutzen die Werte.
+- Maschinenbaukasten mit echten Werkstoffen: Wellen C45 geschliffen, Abtriebswellen und Kugelgewinde 42CrMo4, Schrauben 8.8 verzinkt, Lagergehäuse Grauguss lackiert, Spannlager/Schienen 100Cr6, Motorgehäuse Alu-Druckguss, Zylinder eloxiert, Sensoren Messing vernickelt, Gestelle S235/S355 pulverbeschichtet.
+- KI: Wissen `materials` (read_knowledge) mit allen Ids, Kennwerten, Oberflächen und typischer Werkstoffwahl; define_parts und strength_check nehmen jede Id. Test: materials.test.ts, e2e/material-grades.spec.ts.

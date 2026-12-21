@@ -27,6 +27,7 @@ import { importDxf, type ImportedSketch } from '../io/dxf';
 import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
 import { defaultDormer, dormerSides, roofFaceSize } from './dormer';
+import { splitMaterial } from './materials';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
 export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole' | 'measure';
@@ -467,6 +468,13 @@ export function useStore<T>(selector: (s: AppState) => T): T {
 }
 
 export const t = (key: MessageKey | string, params?: Record<string, string | number>) => translate(state.lang, key, params);
+
+/** Name of a stored material in the user's language, with its surface finish ("Baustahl S355J2 · pulverbeschichtet RAL 5010"). */
+export function materialName(id: string | undefined): string {
+  const { base, finish } = splitMaterial(id);
+  if (!base) return t('mat.default');
+  return finish ? `${t(`mat.${base}`)} · ${t(`finish.${finish}`)}` : t(`mat.${base}`);
+}
 
 let toastId = 0;
 export function toast(text: string, kind: Toast['kind'] = 'info') {

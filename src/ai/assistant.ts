@@ -16,7 +16,7 @@ import { buildCabinet } from '../core/cabinet';
 import { designPlant } from '../core/piping';
 import { applyParams, evalVariables } from '../core/variables';
 import { isValidVariableName } from '../core/units';
-import { MATERIALS } from '../core/materials';
+import { MATERIALS, finishesFor, materialById, splitMaterial } from '../core/materials';
 import { BODY_SIDES } from '../core/femPick';
 import { KNOWLEDGE } from './knowledge';
 import { addKit, buildMachine, components, Kit, type ComponentSpec } from '../core/machineKit';
@@ -40,6 +40,12 @@ export const ALLOWED_COMMANDS = [
 ] as const;
 
 const MATERIAL_IDS = MATERIALS.map((m) => m.id);
+/** Library material, optionally with a finish that fits it ("s355+ral5010"). */
+export function knownMaterial(id: string): boolean {
+  const { base, finish } = splitMaterial(id);
+  const m = MATERIALS.find((x) => x.id === base);
+  return !!m && (!finish || finishesFor(materialById(base)).some((f) => f.id === finish));
+}
 
 export const TOOLS: BetaTool[] = [
   {
@@ -102,7 +108,7 @@ export const TOOLS: BetaTool[] = [
               name: { type: 'string', description: 'part name in the user\'s language, e.g. "Seitenwange links"' },
               bodies: { type: 'array', items: { type: 'string' }, description: 'ids of the body features (push/pull, revolve, loft …) that make this part' },
               qty: { type: 'number', description: 'how many the product needs (default 1)' },
-              material: { type: 'string', enum: MATERIAL_IDS, description: 'material of the bodies' },
+              material: { type: 'string', description: 'material id of the library, optionally + surface finish, e.g. "c45+ground", "s235+ral5010", "6082+anodized" (read_knowledge materials)' },
             },
             required: ['name', 'bodies'],
           },
@@ -124,7 +130,7 @@ export const TOOLS: BetaTool[] = [
         load_side: { type: 'string', enum: BODY_SIDES, description: 'side the force acts on' },
         force_n: { type: 'number', description: 'total force in newtons (1 t ≈ 9810 N)' },
         direction: { type: 'string', enum: ['down', 'up', 'normal', '+x', '-x', '+z', '-z'], description: 'direction of the force; normal = pressing into the face' },
-        material: { type: 'string', enum: ['steel', 'aluminium', 'oak', 'walnut', 'concrete', 'stone', 'glass', 'black', 'brick'], description: 'material for the check (default: the body\'s own, else steel S235)' },
+        material: { type: 'string', description: 'material id for the check, e.g. s355, 42crmo4, 6082, pa6 (default: the body\'s own, else steel S235)' },
       },
       required: ['body', 'fixed', 'load_side', 'force_n', 'direction'],
     },
@@ -542,7 +548,7 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       if (twice) return fail(`Body ${twice} is in two parts.`);
       for (const b of p.bodies as string[]) used.add(b);
       if (p.material !== undefined) {
-        if (typeof p.material !== 'string' || !MATERIAL_IDS.includes(p.material)) return fail(`parts[${i}]: unknown material. Use one of ${MATERIAL_IDS.join(', ')}.`);
+        if (typeof p.material !== 'string' || !knownMaterial(p.material)) return fail(`parts[${i}]: unknown material or finish "${String(p.material)}". Ids: ${MATERIAL_IDS.join(', ')}; finishes after +: read_knowledge materials.`);
         for (const b of p.bodies as string[]) material.set(b, p.material);
       }
       const prev = old.find((x) => x.name === p.name);

@@ -6,6 +6,7 @@
  */
 import { translate, type Lang } from '../i18n';
 import { liveParts } from './bom';
+import { materialById, splitMaterial, type MaterialGroup } from './materials';
 import { activeFeatures, type FormaDocument, type HoleFeature, type Vec2 } from './model';
 import type { V3 } from './placement';
 import type { RebuildError, SolidShape } from './rebuild';
@@ -53,7 +54,13 @@ const GROUP: Record<string, MatGroup> = {
   pom: 'plastic', black: 'plastic', polycarbonate: 'plastic', signalRed: 'plastic', rubber: 'plastic',
   oak: 'wood', walnut: 'wood',
 };
-export const matGroup = (m?: string): MatGroup => (m ? (GROUP[m] ?? 'other') : 'steel');
+const OF_GROUP: Partial<Record<MaterialGroup, MatGroup>> = { structural: 'steel', qt: 'steel', case: 'steel', tool: 'steel', sheet: 'steel', stainless: 'steel', titanium: 'steel', cast: 'cast', zinc: 'cast', aluminium: 'aluminium', copper: 'copper', plastic: 'plastic', elastomer: 'plastic', wood: 'wood' };
+export const matGroup = (m?: string): MatGroup => {
+  const base = splitMaterial(m).base;
+  if (!base) return 'steel';
+  const g = materialById(base)?.group;
+  return GROUP[base] ?? (g && OF_GROUP[g]) ?? 'other';
+};
 
 /**
  * Length of thread engagement in a tapped hole, as a multiple of d (rule of thumb for 8.8 screws,
