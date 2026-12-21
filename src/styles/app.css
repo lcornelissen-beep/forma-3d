@@ -502,9 +502,9 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 }
 
 /* measure panel */
-.measure-list { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--space-3); margin: var(--space-2) 0; font-size: var(--text-s); }
+.measure-list { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--space-3); margin: var(--space-2) 0; font-size: var(--text-s); }
 .measure-list dt { color: var(--text-muted); }
-.measure-list dd { margin: 0; text-align: right; white-space: nowrap; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.measure-list dd { margin: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .measure-list .measure-main { font-size: var(--text-m); font-weight: 600; color: var(--text); }
 
 .collisions { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); }

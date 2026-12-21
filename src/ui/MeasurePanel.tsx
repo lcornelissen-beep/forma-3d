@@ -10,6 +10,8 @@ import { materialById } from '../core/materials';
 import { formatLength } from '../core/units';
 import { findFeature } from '../core/model';
 
+const SNAP_TEXT = { corner: 'snap.corner', mid: 'snap.mid', center: 'snap.center', edge: 'snap.edge', face: 'snap.face' } as const;
+
 /** Right-hand panel of the measure tool: distance/angle of two picks and mass properties of a body. */
 export function MeasurePanel() {
   const t = useT();
@@ -78,7 +80,13 @@ export function MeasurePanel() {
       {!r && <p className="muted small">{t('measure.empty')}</p>}
       {picks.length === 1 && (
         <p className="small" data-testid="measure-point">
-          {t('measure.point', { n: 1 })}: {picks[0].p.map(L).join(', ')}
+          {t('measure.point', { n: 1 })}
+          {picks[0].snap && ` (${t(SNAP_TEXT[picks[0].snap])})`}: {picks[0].p.map(L).join(', ')}
+        </p>
+      )}
+      {picks.length === 2 && (
+        <p className="small muted" data-testid="measure-snaps">
+          {picks.map((q) => t(SNAP_TEXT[q.snap ?? 'face'])).join(' → ')}
         </p>
       )}
       {r && (

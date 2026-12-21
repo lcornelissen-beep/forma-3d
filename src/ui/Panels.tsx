@@ -1126,7 +1126,7 @@ function SubSelPanel({ items }: { items: SubElement[] }) {
         <h2>{t('sub.two')}</h2>
         <p className="muted small">{items.map((x) => t(`sub.${x.kind}` as MessageKey)).join(' · ')}</p>
         <dl className="readonly">
-          <dt>{d.parallel ? t('sub.parallel') : t('sub.distance')}</dt>
+          <dt>{d.parallel ? t('sub.parallel') : d.centers ? t('sub.centers') : t('sub.distance')}</dt>
           <dd data-testid="sub-distance">{fmt(d.distance)}</dd>
           {d.delta && (
             <>

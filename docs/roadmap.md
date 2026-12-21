@@ -511,3 +511,11 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Bedienung: Befehl „Dachstuhl (Zimmerer)“ (Architektur), nur Auswahlfelder; Grundriss aus dem gewählten Raum, First entlang der längeren Seite. KI: add_features [{type:'roof_frame', …}].
 - Neue Materialien: Nadelholz C24, Brettschichtholz GL24h. Tests: roofFrame.test.ts, e2e/roof-frame.spec.ts.
 - Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
+
+## Technik 37 (Anwählen, Messen und Skizzieren wie SolidWorks, 21.12.)
+- Ohne Filter: im Auswählen mit „Körper“ leuchten Ecken (≤ 9 px) und Kanten (≤ 4 px) unter der Maus auf, ein Klick wählt sie (Länge, Radius, Koordinaten), Umschalt + Klick nimmt ein zweites Element dazu (Abstand). Mitten auf der Fläche bleibt es der Körper. Bei sehr großen Baugruppen (≥ 60 Körper) aus.
+- Runde Kanten kennen ihre Mitte: zwei Bohrungen, Ecke ↔ Bohrung messen von Mitte zu Mitte („Mittenabstand“).
+- Messen: Fang auf Ecken, Kantenmitten und Bohrungs-/Bogenmitten (12 px), dann auf Kanten, sonst Fläche; Punkt unter der Maus als Marke mit Fangart, Ergebnis als Beschriftung an der Messlinie.
+- Skizzieren auf Flächen (auch seitlich): Kanten, Ecken, Kantenmitten und Bohrungsmitten der Körper in dieser Ebene sind Fangpunkte und Linien (`planeRefs` in viewport/subpick.ts). Raster feiner (1-2-5-Reihe, etwa 4 px), damit kleine Teile (80 × 80 mm) sauber gehen.
+- Bohrungen rasten auf Skizzenpunkte, Kreismitten, Kantenmitten und Ecken der Fläche ein (Hole-Wizard-Prinzip).
+- Test: e2e/pick-like-solidworks.spec.ts, subpick.test.ts.

@@ -15,7 +15,7 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
-import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, triMesh, type EdgeGraph, type TriMesh } from './subpick';
+import { edgeChain, edgeGraph, edgeInfo, faceInfo, faceRegion, planeRefs, triMesh, type EdgeGraph, type TriMesh } from './subpick';
 import { bodyMaterial, boxProjectUVs, curvatureMaterial, draftMaterial, glassMaterial, overhangMaterial, pullVector, zebraMaterial } from './materials';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { extrusionCage, subdMeshData } from '../core/subd';
@@ -43,6 +43,7 @@ import { dist, offsetFrame, snapPoints } from '../core/sketch';
 import {
   type AppState,
   type SubElement,
+  type PickFilter,
   pickSub,
   addPolylinePoint,
   cancelDraft,
@@ -90,6 +91,14 @@ const FACE_NORMAL: Record<Face, THREE.Vector3> = {
   'z+': new THREE.Vector3(0, 0, 1),
   'z-': new THREE.Vector3(0, 0, -1),
   side: new THREE.Vector3(1, 0, 0),
+};
+
+const MEASURE_SNAP: Record<string, MessageKey> = {
+  corner: 'snap.corner',
+  mid: 'snap.mid',
+  center: 'snap.center',
+  edge: 'snap.edge',
+  face: 'snap.face',
 };
 
 const SNAP_LABEL: Record<string, MessageKey> = {
@@ -184,10 +193,11 @@ const PALETTES: Record<'dark' | 'light', Palette> = {
  */
 export function snapStepFor(distance: number, viewportPx = 900, fovDeg = 45): number {
   const pixel = (distance * 2 * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(200, viewportPx);
-  const want = Math.max(0.0001, pixel * 6);
+  // about 4 px per step in a 1-2-5 series: fine enough for small parts (80 mm), still easy to hit round values
+  const want = Math.max(0.0001, pixel * 4);
   const e = Math.pow(10, Math.floor(Math.log10(want)));
   const m = want / e;
-  const step = (m <= 1 ? 1 : m <= 5 ? 5 : 10) * e;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e;
   return Math.round(step * 1e6) / 1e6;
 }
 
@@ -554,7 +564,7 @@ export class Viewport {
     }
     if (force || s.measure !== this.last.measure) this.buildMeasure(s);
     if (force || s.subSel !== this.last.subSel || s.pickFilter !== this.last.pickFilter || s.theme !== this.last.theme || s.doc !== this.last.doc) {
-      if (s.pickFilter === 'body' || s.doc !== this.last.doc) this.subHover = null;
+      if ((s.pickFilter === 'body' && s.pickFilter !== this.last.pickFilter) || s.doc !== this.last.doc) this.subHover = null;
       this.drawSub(s);
     }
     const storeyChanged = s.activeStorey !== this.last.activeStorey || s.onlyActiveStorey !== this.last.onlyActiveStorey;
@@ -1685,32 +1695,99 @@ export class Viewport {
 
   // ---------- picking & snapping ----------
 
-  /** Point for the measure tool: on a body face or sketch line; corners and edge points within 12 px snap. */
+  private allRefCache = new WeakMap<EdgeGraph, ReturnType<typeof planeRefs>>();
+
+  /**
+   * Point for the measure tool, like SolidWorks: corners, middles of straight edges and centres of holes
+   * and arcs within 12 px win (even a hole centre in the air); then a point on an edge (5 px); else the face.
+   */
   private measurePick(e: PointerEvent, s: AppState): import('../core/measure').MeasurePick | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const meshes = this.solidMeshes();
+    this.model.updateMatrixWorld(true);
     const hits = this.raycaster.intersectObjects(this.model.children, false);
     const h = hits.find((x) => (x.object.userData as { kind?: string }).kind);
+    const screen = (v: THREE.Vector3) => {
+      const q = v.clone().project(this.camera);
+      return Math.hypot(r.left + ((q.x + 1) / 2) * r.width - e.clientX, r.top + ((1 - q.y) / 2) * r.height - e.clientY);
+    };
+    const hidden = (p: THREE.Vector3) => {
+      const far = this.camera.position.distanceTo(p);
+      const ray = new THREE.Raycaster(this.camera.position.clone(), p.clone().sub(this.camera.position).normalize());
+      const block = ray.intersectObjects(meshes, false)[0];
+      return !!block && block.distance < far - this.pixelsToWorld(3, far);
+    };
+    let best: { p: THREE.Vector3; d: number; body: string; snap: 'corner' | 'mid' | 'center' } | null = null;
+    if (this.solidCount < LARGE_MODEL)
+      for (const mesh of meshes) {
+        const eg = this.edgesOf(mesh);
+        if (!eg) continue;
+        let refs = this.allRefCache.get(eg.graph);
+        if (!refs) {
+          refs = planeRefs(eg.graph, null, null);
+          this.allRefCache.set(eg.graph, refs);
+        }
+        const body = bodyIdOf(s.doc, String(mesh.userData.id)) ?? String(mesh.userData.id);
+        for (const [list, snap] of [[refs.corners, 'corner'], [refs.centers, 'center'], [refs.mids, 'mid']] as const)
+          for (const c of list) {
+            const p = new THREE.Vector3(c[0], c[1], c[2]);
+            const d = screen(p) + (snap === 'corner' ? 0 : 2);
+            if (d < 12 && (!best || d < best.d) && (snap === 'center' || !hidden(p))) best = { p, d, body, snap };
+          }
+      }
+    if (best) return { p: [best.p.x, best.p.y, best.p.z], n: null, body: best.body, snap: best.snap };
     if (!h) return null;
     const ud = h.object.userData as { kind: 'sketch' | 'solid'; id: string };
     const p = h.point.clone();
     const n = ud.kind === 'solid' && h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize() : null;
-    const r = this.renderer.domElement.getBoundingClientRect();
-    let best = 12;
+    let snap: 'edge' | 'face' = 'face';
+    // on an edge: the nearest point of the edge line
+    let bestEdge = 5;
     const v = new THREE.Vector3();
+    const w = new THREE.Vector3();
+    const seg = new THREE.Line3();
+    const near = new THREE.Vector3();
     h.object.traverse((o) => {
       if (!(o instanceof THREE.LineSegments) || o === h.object) return;
       const pos = o.geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) {
+      for (let i = 0; i + 1 < pos.count; i += 2) {
         v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        const q = v.clone().project(this.camera);
-        const d = Math.hypot(r.left + ((q.x + 1) / 2) * r.width - e.clientX, r.top + ((1 - q.y) / 2) * r.height - e.clientY);
-        if (d < best) {
-          best = d;
-          p.copy(v);
+        w.fromBufferAttribute(pos, i + 1).applyMatrix4(o.matrixWorld);
+        seg.set(v, w);
+        seg.closestPointToPoint(h.point, true, near);
+        const d = screen(near);
+        if (d < bestEdge) {
+          bestEdge = d;
+          p.copy(near);
+          snap = 'edge';
         }
       }
     });
     const body = ud.kind === 'solid' ? (bodyIdOf(s.doc, ud.id) ?? ud.id) : undefined;
-    return { p: [p.x, p.y, p.z], n: n ? [n.x, n.y, n.z] : null, ...(body ? { body } : {}) };
+    return { p: [p.x, p.y, p.z], n: snap === 'face' && n ? [n.x, n.y, n.z] : null, ...(body ? { body } : {}), snap };
+  }
+
+  /** Measure tool: the point a click would take, as a dot with its snap kind (corner, middle, centre …). */
+  private measureHover = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), new THREE.PointsMaterial({ color: 0xffb020, size: 12, sizeAttenuation: false, depthTest: false, transparent: true }));
+
+  private showMeasureHover(e: PointerEvent, s: AppState) {
+    const m = this.measurePick(e, s);
+    const dot = this.measureHover;
+    if (!dot.parent) {
+      dot.renderOrder = 12;
+      (dot.material as THREE.PointsMaterial).map = dotTexture();
+      (dot.material as THREE.PointsMaterial).alphaTest = 0.5;
+      this.scene.add(dot);
+    }
+    dot.visible = !!m;
+    if (m) {
+      dot.geometry.setFromPoints([new THREE.Vector3(...m.p)]);
+      this.renderer.domElement.dataset.measureSnap = m.snap ?? 'face';
+      setState({ snap: { label: MEASURE_SNAP[m.snap ?? 'face'] } });
+    } else {
+      delete this.renderer.domElement.dataset.measureSnap;
+      setState({ snap: null });
+    }
   }
 
   private buildMeasure(s: AppState) {
@@ -1725,7 +1802,32 @@ export class Viewport {
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, depthTest: false }));
       line.renderOrder = 10;
       this.measureGroup.add(line);
-    }
+      // the result right at the line, as in SolidWorks
+      const text = formatLength(pts[0].distanceTo(pts[1]), s.displayUnit, s.lang);
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 72;
+      const x = c.getContext('2d');
+      if (x) {
+        x.font = '600 34px system-ui, sans-serif';
+        const w = Math.min(316, x.measureText(text).width + 36);
+        x.fillStyle = 'rgba(20, 22, 28, 0.92)';
+        x.beginPath();
+        x.roundRect((320 - w) / 2, 6, w, 60, 12);
+        x.fill();
+        x.fillStyle = '#ffb020';
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.fillText(text, 160, 37);
+      }
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, sizeAttenuation: false }));
+      label.scale.set(0.1, 0.0225, 1);
+      label.position.copy(pts[0]).add(pts[1]).multiplyScalar(0.5);
+      label.renderOrder = 13;
+      label.raycast = () => {};
+      this.measureGroup.add(label);
+      this.renderer.domElement.dataset.measureLabel = text;
+    } else delete this.renderer.domElement.dataset.measureLabel;
   }
 
   private setMouse(e: PointerEvent) {
@@ -1823,7 +1925,38 @@ export class Viewport {
       return body ? { body: body.id, point: new THREE.Vector3(f.cx, e, f.cy), normal: new THREE.Vector3(0, 1, 0) } : null;
     }
     const body = bodyIdOf(s.doc, hit.id) ?? hit.id;
-    return { body, point: hit.point.clone(), normal: hit.normal.clone().normalize() };
+    const normal = hit.normal.clone().normalize();
+    return { body, point: this.holeSnap(s, hit.point, normal) ?? hit.point.clone(), normal };
+  }
+
+  /**
+   * Hole position like the SolidWorks Hole Wizard: within 12 px a sketch point, the centre of a circle or arc,
+   * a corner or the middle of an edge on that face takes the hole exactly.
+   */
+  private holeSnap(s: AppState, at: THREE.Vector3, n: THREE.Vector3): THREE.Vector3 | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const mouse = { x: ((this.mouse.x + 1) / 2) * r.width, y: ((1 - this.mouse.y) / 2) * r.height };
+    const on = (p: THREE.Vector3) => Math.abs(p.clone().sub(at).dot(n)) < 1e-5;
+    const cands: THREE.Vector3[] = [];
+    for (const c of snapPoints(s.doc)) {
+      const w = c.face ? faceToWorld(c.face, c.p) : { x: c.p.x, y: c.elevation, z: c.p.y };
+      cands.push(new THREE.Vector3(w.x, w.y, w.z));
+    }
+    if (this.solidCount < LARGE_MODEL)
+      for (const mesh of this.solidMeshes()) {
+        const eg = this.edgesOf(mesh);
+        if (!eg) continue;
+        const refs = planeRefs(eg.graph, [at.x, at.y, at.z], [n.x, n.y, n.z]);
+        for (const c of [...refs.centers, ...refs.mids, ...refs.corners]) cands.push(new THREE.Vector3(c[0], c[1], c[2]));
+      }
+    let best: { p: THREE.Vector3; d: number } | null = null;
+    for (const p of cands) {
+      if (!on(p)) continue;
+      const q = this.toScreen(p);
+      const d = Math.hypot(q.x - mouse.x, q.y - mouse.y);
+      if (d < 12 && (!best || d < best.d)) best = { p, d };
+    }
+    return best?.p ?? null;
   }
 
   private pick(only?: (profileId: string) => boolean): Hit | null {
@@ -1919,22 +2052,22 @@ export class Viewport {
   }
 
   /** The face, edge or corner under the mouse, by the selection filter. */
-  private pickSubAt(s: AppState): SubElement | null {
+  private pickSubAt(s: AppState, filter: PickFilter = s.pickFilter, edgePx = 7, cornerPx = 14): SubElement | null {
     const meshes = this.solidMeshes();
     if (!meshes.length) return null;
     this.model.updateMatrixWorld(true);
     const surface = this.raycaster.intersectObjects(meshes, false)[0];
     const bodyOf = (o: THREE.Object3D) => String(o.userData.id);
-    if (s.pickFilter === 'face') {
+    if (filter === 'face') {
       if (!surface || surface.faceIndex == null) return null;
       const mesh = surface.object as THREE.Mesh;
       const m = this.trisOf(mesh);
       const f = faceInfo(m, faceRegion(m, surface.faceIndex));
       return { body: bodyOf(mesh), kind: 'face', tris: f.tris, area: f.area, center: f.center, ...(f.normal ? { normal: f.normal } : {}) };
     }
-    if (s.pickFilter === 'edge') {
+    if (filter === 'edge') {
       const lines = meshes.map((m) => this.edgesOf(m)).filter((x): x is NonNullable<typeof x> => !!x);
-      const reach = this.pixelsToWorld(7, surface ? surface.distance : this.camDistance());
+      const reach = this.pixelsToWorld(edgePx, surface ? surface.distance : this.camDistance());
       this.raycaster.params.Line = { threshold: reach };
       const hits = this.raycaster.intersectObjects(lines.map((l) => l.line), false);
       // an edge behind the body is not pickable
@@ -1942,7 +2075,7 @@ export class Viewport {
       if (!hit || hit.index == null) return null;
       const owner = lines.find((l) => l.line === hit.object)!;
       const e = edgeInfo(edgeChain(owner.graph, Math.floor(hit.index / 2)));
-      return { body: bodyOf(hit.object.parent!), kind: 'edge', pts: e.pts, length: e.length, closed: e.closed, ...(e.radius ? { radius: e.radius } : {}) };
+      return { body: bodyOf(hit.object.parent!), kind: 'edge', pts: e.pts, length: e.length, closed: e.closed, ...(e.radius ? { radius: e.radius } : {}), ...(e.center ? { center: e.center } : {}) };
     }
     // corners: the nearest one on screen that is not hidden behind a body
     const r = this.renderer.domElement.getBoundingClientRect();
@@ -1955,7 +2088,7 @@ export class Viewport {
         const p = new THREE.Vector3(c[0], c[1], c[2]);
         const q = this.toScreen(p);
         const d = Math.hypot(q.x - mouse.x, q.y - mouse.y);
-        if (d < 14 && (!best || d < best.d)) {
+        if (d < cornerPx && (!best || d < best.d)) {
           const ray = new THREE.Raycaster(this.camera.position.clone(), p.clone().sub(this.camera.position).normalize());
           const block = ray.intersectObjects(meshes, false)[0];
           const far = this.camera.position.distanceTo(p);
@@ -1965,6 +2098,16 @@ export class Viewport {
       }
     }
     return best ? { body: best.body, kind: 'vertex', pts: [best.p.x, best.p.y, best.p.z] } : null;
+  }
+
+  /**
+   * Like SolidWorks without a filter: close to a corner or an edge of a body, that corner or edge is what the
+   * mouse points at (corner first); elsewhere on the body the body itself.
+   */
+  private smartSubAt(s: AppState): SubElement | null {
+    if (s.tool !== 'select' || s.pickFilter !== 'body' || s.photo || s.edgePick || s.workspace === 'arch') return null;
+    if (this.solidCount >= LARGE_MODEL) return null;
+    return this.pickSubAt(s, 'vertex', 7, 9) ?? this.pickSubAt(s, 'edge', 4);
   }
 
   /** Picked faces / edges / corners in the accent colour, the one under the mouse in the hover colour. */
@@ -2005,7 +2148,7 @@ export class Viewport {
       }
     };
     for (const el of s.subSel) draw(el, p.accent, false);
-    if (this.subHover && s.tool === 'select' && s.pickFilter !== 'body' && !s.subSel.some((x) => subKey(x) === subKey(this.subHover))) draw(this.subHover, p.hover, true);
+    if (this.subHover && s.tool === 'select' && !s.subSel.some((x) => subKey(x) === subKey(this.subHover))) draw(this.subHover, p.hover, true);
   }
 
   private camDistance() {
@@ -2045,6 +2188,9 @@ export class Viewport {
     const candidates: { p: Vec2; kind: string }[] = [];
     if (s.draft?.kind === 'polyline' && s.draft.points.length >= 3) candidates.push({ p: s.draft.points[0], kind: 'start' });
     candidates.push(...snapPoints(s.doc).filter((c) => (face ? sameFace(c.face, face) : !c.face && Math.abs(c.elevation - y0) < 1e-6)));
+    // corners, edge middles and hole centres of the bodies on this plane (SolidWorks: snap to model geometry)
+    const model = this.modelRefs(s, face, y0);
+    candidates.push(...model.points);
     if (face ? Math.hypot(face.origin.x, face.origin.y) < 1e-9 : Math.abs(y0) < 1e-9) candidates.push({ p: { x: 0, y: 0 }, kind: 'origin' });
     // lines on this plane: sketch outlines and body edges, for crossings and "on line"
     const segs = this.planeSegments(s, face, y0);
@@ -2097,7 +2243,34 @@ export class Viewport {
         if (b.side) continue;
         if (Math.abs(b.y1 - y0) < 1e-6 || Math.abs(b.y0 - y0) < 1e-6) add(b.outline, true);
       }
+    out.push(...this.modelRefs(s, face, y0).segs);
     return out;
+  }
+
+  private refCache: { doc: unknown; key: string; val: { segs: [Vec2, Vec2][]; points: { p: Vec2; kind: string }[] } } | null = null;
+
+  /** Edges of every body lying in the drawing plane, in sketch coordinates, with their corners, middles and centres. */
+  private modelRefs(s: AppState, face: SketchFace | null, y0: number): { segs: [Vec2, Vec2][]; points: { p: Vec2; kind: string }[] } {
+    const key = face ? JSON.stringify(face) : `y${y0}`;
+    if (this.refCache && this.refCache.doc === s.doc && this.refCache.key === key) return this.refCache.val;
+    const val: { segs: [Vec2, Vec2][]; points: { p: Vec2; kind: string }[] } = { segs: [], points: [] };
+    if (this.solidCount < LARGE_MODEL) {
+      this.model.updateMatrixWorld(true);
+      const p0 = face ? this.wp({ x: 0, y: 0 }, 0, face) : new THREE.Vector3(0, y0, 0);
+      const n = face ? faceNormal3(face) : { x: 0, y: 1, z: 0 };
+      const to2 = (q: [number, number, number]): Vec2 => (face ? worldToFace(face, { x: q[0], y: q[1], z: q[2] }) : { x: q[0], y: q[2] });
+      for (const mesh of this.solidMeshes()) {
+        const eg = this.edgesOf(mesh);
+        if (!eg) continue;
+        const r = planeRefs(eg.graph, [p0.x, p0.y, p0.z], [n.x, n.y, n.z]);
+        for (const [a, b] of r.segs) val.segs.push([to2(a), to2(b)]);
+        for (const c of r.corners) val.points.push({ p: to2(c), kind: 'end' });
+        for (const c of r.mids) val.points.push({ p: to2(c), kind: 'mid' });
+        for (const c of r.centers) val.points.push({ p: to2(c), kind: 'center' });
+      }
+    }
+    this.refCache = { doc: s.doc, key, val };
+    return val;
   }
 
   private showSnap(p: PlanSnap, from: Vec2 | null) {
@@ -2316,6 +2489,29 @@ export class Viewport {
         return;
       }
     }
+    if (s.tool === 'measure') {
+      delete this.renderer.domElement.dataset.hoverSub;
+      this.showMeasureHover(e, s);
+      this.renderer.domElement.style.cursor = 'crosshair';
+      return;
+    }
+    if (this.measureHover.visible) this.measureHover.visible = false;
+    const smart = this.smartSubAt(s);
+    if (subKey(smart) !== subKey(this.subHover)) {
+      this.subHover = smart;
+      this.drawSub(s);
+    }
+    if (smart) {
+      // the body under it is not highlighted: the corner or edge is what a click takes
+      if (this.hover) {
+        this.hover = null;
+        this.buildModel(s);
+      }
+      this.renderer.domElement.style.cursor = 'pointer';
+      this.renderer.domElement.dataset.hoverSub = smart.kind;
+      return;
+    }
+    delete this.renderer.domElement.dataset.hoverSub;
     const hit = this.pick();
     const prev = this.hover;
     const changed = hit?.id !== prev?.id || hit?.face !== prev?.face;
@@ -2620,6 +2816,9 @@ export class Viewport {
     if (moved > 4) return;
     this.setMouse(e);
     if (s.pickFilter !== 'body') return pickSub(this.pickSubAt(s), e.shiftKey);
+    const smart = this.smartSubAt(s);
+    // a corner or edge: picked like with the filter; Shift adds a second one (distance), also to a picked face
+    if (smart) return pickSub(smart, e.shiftKey && (s.subSel.length > 0 || s.selection.length === 0));
     const hit = this.pick();
     if (!hit && this.refPlanes.visible) {
       const p = this.pickRefPlane();
