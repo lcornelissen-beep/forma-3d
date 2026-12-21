@@ -8,6 +8,7 @@ import { frameMembers, memberPoint, type Frame } from './frames';
 import { expandChain, openingOutline, wallGeometry, type Chain } from './walls';
 import { discFootprint, revolveShape, sketchChain, type RevolveShape } from './freeform';
 import { roofInfills, roofPieces, roofProfile, sideFootprint, sideHeights, stairParts, type SideProfile } from './arch';
+import { dormerParts } from './dormer';
 
 /** A push/pull that goes down into an existing body from its top face: removes material. */
 export interface CutShape {
@@ -145,6 +146,11 @@ export type RebuildErrorCode =
   | 'opening-fit'
   | 'slab-open'
   | 'roof-geometry'
+  | 'dormer-roof'
+  | 'dormer-side'
+  | 'dormer-fit'
+  | 'dormer-height'
+  | 'dormer-pitch'
   | 'revolve-profile'
   | 'loft-profiles'
   | 'sweep-profiles'
@@ -418,6 +424,33 @@ export function rebuild(doc: FormaDocument): RebuildResult {
           res.solids.push({ ...solid, id: `${f.id}:fill${i}`, side: fill, outline: sideFootprint(fill), material: w.material, ...sideHeights(fill), cuts: [], fillets: [], shells: [], patterns: [], booleans: [] }),
         );
       }
+      continue;
+    }
+    if (f.type === 'dormer') {
+      const rf = findFeature(doc, f.target);
+      const roof = rf?.type === 'roof' ? rf : undefined;
+      const w = roof && walls.get(roof.target);
+      const host = bodies.get(f.target);
+      if (!roof || !w || !host) {
+        res.errors.push({ featureId: f.id, code: 'fillet-target' });
+        continue;
+      }
+      const parts = dormerParts(f, roof, w);
+      if (typeof parts === 'string') {
+        res.errors.push({ featureId: f.id, code: parts });
+        continue;
+      }
+      host.cuts.push({ id: f.id, profileId: f.id, outline: parts.cut, y0: parts.y0, y1: parts.y1, exact: true });
+      const empty = { cuts: [], fillets: [], shells: [], patterns: [], booleans: [] };
+      const sideSolid = (id: string, side: SideProfile, material?: string): SolidShape => ({ ...empty, id, profileId: f.id, profileType: 'polyline', outline: sideFootprint(side), side, fixed: true, material, ...sideHeights(side) });
+      // the dormer roof carries the dormer id; side and front walls are parts of it
+      const top = sideSolid(f.id, parts.roof, roof.material);
+      top.booleans = parts.roofCuts.map((c, i) => ({ feature: { id: `${f.id}:cut${i}`, type: 'boolean', name: f.name, op: 'subtract', target: f.id, tool: `${f.id}:cut${i}` }, tool: sideSolid(`${f.id}:cut${i}`, c) }));
+      const wallMat = f.material ?? w.material;
+      const front = sideSolid(`${f.id}:part3`, parts.front, wallMat);
+      if (parts.window) front.cuts.push({ id: `${f.id}:window`, profileId: f.id, outline: parts.window.outline, y0: parts.window.y0, y1: parts.window.y1, exact: true, glass: true });
+      res.solids.push(top, sideSolid(`${f.id}:part1`, parts.cheeks[0], wallMat), sideSolid(`${f.id}:part2`, parts.cheeks[1], wallMat), front);
+      bodies.set(f.id, top);
       continue;
     }
     if (f.type === 'opening') {

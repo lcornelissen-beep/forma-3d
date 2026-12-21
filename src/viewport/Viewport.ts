@@ -2722,7 +2722,7 @@ export class Viewport {
       const ht = hit.kind === 'solid' ? findFeature(s.doc, hit.id)?.type : undefined;
       const ppHit = hit.kind === 'solid' ? findFeature(s.doc, hit.id) : undefined;
       const special = ppHit?.type === 'pushpull' && !!ppHit.frame;
-      if (ft === 'wall' || ft === 'roof' || ft === 'stair' || ht === 'revolve' || ht === 'loft' || ht === 'sweep' || special) {
+      if (ft === 'wall' || ft === 'roof' || ft === 'dormer' || ft === 'stair' || ht === 'revolve' || ht === 'loft' || ht === 'sweep' || special) {
         setState({ hint: ft === 'wall' ? 'hint.pushpull.wall' : 'hint.pushpull.props', selection: [ht ? hit.id : hit.profileId] });
         return;
       }
@@ -3243,7 +3243,7 @@ export class Viewport {
    * plain which surface the membrane covers (gable infills and soffits stay free).
    */
   private drawFoil(doc: FormaDocument) {
-    const roofs = new Set(doc.features.filter((f) => f.type === 'roof').map((f) => f.id));
+    const roofs = new Set(doc.features.filter((f) => f.type === 'roof' || f.type === 'dormer').map((f) => f.id));
     if (!roofs.size) return;
     const pos: number[] = [];
     const a = new THREE.Vector3();
@@ -3254,7 +3254,7 @@ export class Viewport {
     this.model.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || o.userData.kind !== 'solid') return;
       const id = String(o.userData.id ?? '');
-      if (id.includes(':fill') || !roofs.has(id.split(':')[0])) return;
+      if (id.includes(':fill') || id.includes(':part') || !roofs.has(id.split(':')[0])) return;
       meshes.push(o);
     });
     for (const o of meshes) {

@@ -521,3 +521,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Punkte einer Linie beim Zeichnen waren fest 5 cm groß (auf kleinen Teilen riesig): jetzt immer etwa 9 px, ohne Abstand zur Fläche.
 - Bohrung per Maß: im Bohrungsfenster und in den Eigenschaften „Abstand von links/hinten/unten“ zu den Körperkanten (Flächen entlang der Hauptachsen).
 - Test: e2e/pick-like-solidworks.spec.ts, subpick.test.ts.
+
+## Technik 38 (Zeichnungsmaßstab, Gauben nach Plan, 21.12.)
+- Zeichnung: passt die nächstgrößere Normstufe (ISO 5455) mit etwas weniger Abstand zwischen den Ansichten, wird sie genommen (80 × 80 mm → 2:1 statt 1:1).
+- Gauben als eigenes Bauteil `dormer` (core/dormer.ts): Schlepp-, Satteldach-, Walm- und Flachdachgaube auf einer Seite eines Sattel- oder Pultdachs. Maße wie im Plan: Mitte ab linker Hausecke (von außen gesehen), Breite außen, Traufhöhe über Wandoberkante, Abstand von der Fassade, Neigung, Überstand, Wangenstärke, Fenster. Das Hauptdach wird unter der Gaube senkrecht geöffnet bis zur Anschlusslinie (Kehle exakt), die Gaube hat Front, zwei Wangen und eigenes Dach (Walm und Ortgang über Abzugskörper). Befehl „Gaube setzen“, Knopf im Dach und in der Gaube, Fehlermeldungen, wenn sie nicht passt.
+- KI: Gauben immer als `dormer` mit Plan-Maßen, Plan genau befolgen (Maßketten, Anzahl prüfen, Ansichten vergleichen). Die Typen im KI-Auftrag enthalten nur noch Typen (ohne Funktionen aus model.ts): rund 12 KB Platz frei.
+- Test: core/dormer.test.ts (Kernel), e2e/dormer.spec.ts. Offen: Wechsel im Dachstuhl um Gauben, Roiguard-Flächen ohne Gaubenöffnung, Walmdach als Dachart.

@@ -76,6 +76,13 @@ export function validFeature(f: unknown): f is Feature {
       [o.pitch, o.overhang, o.thickness].every(isNum) &&
       (o.ridge === 'x' || o.ridge === 'y')
     );
+  if (o.type === 'dormer')
+    return (
+      typeof o.target === 'string' &&
+      ['shed', 'gable', 'hip', 'flat'].includes(o.kind as string) &&
+      ['front', 'back', 'left', 'right'].includes(o.side as string) &&
+      [o.offset, o.width, o.height, o.setback, o.pitch, o.overhang, o.wall, o.windowWidth, o.windowHeight].every(isNum)
+    );
   if (o.type === 'stair') {
     const st = o.start as { x?: unknown; y?: unknown } | undefined;
     return (
