@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { VersionsSection } from './VersionsSection';
 import { selectionRect } from '../viewport/Viewport';
 import { Icon } from './icons';
@@ -32,6 +32,11 @@ import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import type { MessageKey } from '../i18n';
+import { EXAMPLES } from '../core/examples';
+import bearingImg from '../assets/examples/bearing.webp';
+import houseImg from '../assets/examples/house.webp';
+import vaseImg from '../assets/examples/vase.webp';
+import cellImg from '../assets/examples/cell.webp';
 
 const TOOLS: { id: Tool; icon: () => React.JSX.Element; cmd: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; room?: boolean; only?: Workspace }[] = [
   { id: 'select', icon: Icon.select, cmd: 'tool.select', label: 'tool.select' },
@@ -2699,6 +2704,8 @@ function LayersSection() {
 }
 
 /** Empty model: friendly start instead of an empty list (lives in the timeline, never covers the model). */
+const EXAMPLE_IMAGES = { bearing: bearingImg, house: houseImg, vase: vaseImg, cell: cellImg };
+
 function StartCard() {
   const t = useT();
   const lang = useStore((s) => s.lang);
@@ -2712,6 +2719,15 @@ function StartCard() {
         <button className="start-btn" onClick={() => { setWorkspace('arch'); setTool('rect', 'line', false, false, true); }} data-testid="start-house"><Icon.roof /><span>{t('start.house')}</span></button>
         <button className="start-btn" onClick={() => runCommand('open')} data-testid="start-open"><Icon.open /><span>{t('start.open')}</span></button>
         <button className="start-btn" onClick={() => setTutorialStep(0, 'basics')} data-testid="start-tutorial"><Icon.help /><span>{t('start.tutorial')}</span></button>
+      </div>
+      <div className="start-sub">{t('start.examples')}</div>
+      <div className="start-examples">
+        {EXAMPLES.map((e) => (
+          <button key={e.id} className="start-example" onClick={() => runCommand(`example.${e.id}`)} data-testid={`start-example-${e.id}`}>
+            <img src={EXAMPLE_IMAGES[e.id]} alt="" width={128} height={88} />
+            <span>{t(`example.${e.id}` as MessageKey)}</span>
+          </button>
+        ))}
       </div>
       {recent.length > 0 && (
         <>
@@ -3018,11 +3034,12 @@ export function CommandPalette() {
   const results: ({ kind: 'cmd'; id: string; title: MessageKey; shortcut?: string; group?: MessageKey } | { kind: 'help'; id: string; title: MessageKey; group?: undefined })[] = browsing
     ? groupedCommands().flatMap((g) => g.items.map((c, i) => ({ kind: 'cmd' as const, id: c.id, title: c.title, shortcut: c.shortcut, group: i === 0 ? g.title : undefined })))
     : [...cmds.map((c) => ({ kind: 'cmd' as const, id: c.id, title: c.title, shortcut: c.shortcut })), ...topics.map((h) => ({ kind: 'help' as const, id: h.id, title: h.title }))];
-  useEffect(() => {
+  // before the next key press, so nothing typed right after Ctrl+K gets lost
+  useLayoutEffect(() => {
     if (open) {
       setQ('');
       setIdx(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      inputRef.current?.focus();
     }
   }, [open]);
   if (!open) return null;

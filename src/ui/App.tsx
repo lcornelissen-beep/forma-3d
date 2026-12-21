@@ -1,8 +1,8 @@
 import { MeasurePanel } from './MeasurePanel';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, downloadDrawingDxf, exportBomCsv, openSharedFromUrl, printDrawing, refreshDrawing, registerViewport, runCommand } from '../app/commands';
-import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, updateSheetInfo } from '../core/store';
+import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, isPhone, updateSheetInfo } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
@@ -49,7 +49,6 @@ function ViewportHost() {
 function TopBar() {
   const t = useT();
   useKeys();
-  const theme = useStore((s) => s.theme);
   const name = useStore((s) => s.doc.name);
   const unit = useStore((s) => s.displayUnit);
   const kernelPending = useStore((s) => s.kernelPending);
@@ -84,7 +83,7 @@ function TopBar() {
         <div className="sep" />
         <button className="icon-btn" onClick={() => runCommand('new')} title={t('cmd.new')} data-tip-key={keyOf('new')} aria-label={t('cmd.new')} data-testid="new-part"><Icon.newFile /></button>
         <button className="icon-btn" onClick={() => runCommand('open')} title={t('cmd.open')} data-tip-key={keyOf('open')} aria-label={t('cmd.open')} data-testid="open-file"><Icon.open /></button>
-        <button className="icon-btn" onClick={() => runCommand('save')} title={t('cmd.save')} data-tip-key={keyOf('save')} aria-label={t('cmd.save')}><Icon.save /></button>
+        <button className="icon-btn" onClick={() => runCommand('save')} title={t('cmd.save')} data-testid="save-file" data-tip-key={keyOf('save')} aria-label={t('cmd.save')}><Icon.save /></button>
         <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>
         <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
         <div className="sep" />
@@ -115,7 +114,7 @@ function TopBar() {
         <PhotoToggle />
         <div className="sep" />
         <button className="chip unit-chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
-        <button className="icon-btn theme-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
+        <button className="icon-btn theme-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}><Icon.contrast /></button>
         {!photo && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={t('cmd.togglePanels')} data-tip-key={keyOf('togglePanels')} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
         <button className="icon-btn" onClick={() => runCommand('assistant')} title={t('cmd.assistant')} data-tip-key={keyOf('assistant')} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
         <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} data-tip-key={keyOf('help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
@@ -645,7 +644,8 @@ function SunControl() {
 }
 
 function useShortcuts() {
-  useEffect(() => {
+  // before the first paint: building the 3D view takes a moment, keys pressed meanwhile must not get lost
+  useLayoutEffect(() => {
     loadKeys();
     const onKey = (e: KeyboardEvent) => {
       const s = getState();
@@ -710,11 +710,24 @@ function useShortcuts() {
   }, []);
 }
 
+function usePhone() {
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener('resize', cb);
+      return () => window.removeEventListener('resize', cb);
+    },
+    isPhone,
+  );
+}
+
 export function App() {
   const theme = useStore((s) => s.theme);
   const lang = useStore((s) => s.lang);
   const photo = useStore((s) => s.photo);
   const panelsHidden = useStore((s) => s.panelsHidden);
+  // phone: one sheet at a time. The start card on an empty model, then only what belongs to the selection
+  const phone = usePhone();
+  const starting = useStore((s) => !s.doc.features.length && s.tool === 'select' && !s.draft && s.tutorialStep === null);
   useEffect(() => {
     restoreAutosave();
     void openSharedFromUrl();
@@ -750,8 +763,8 @@ export function App() {
         </div>
       ) : (
         <>
-          {!panelsHidden && <HistoryPanel />}
-          {!panelsHidden && <PropertiesPanel />}
+          {(!panelsHidden || (phone && starting)) && <HistoryPanel />}
+          {(phone ? panelsHidden : !panelsHidden) && <PropertiesPanel />}
           {!panelsHidden && <MeasurePanel />}
           <Tutorial />
           <PlaneBar />

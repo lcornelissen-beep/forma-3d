@@ -48,7 +48,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .viewbuttons { z-index: 5; top: var(--space-3); right: var(--space-3); display: flex; gap: var(--space-1); padding: var(--space-1); align-items: center; }
 
 /* side panels */
-.panel { top: 72px; width: 288px; max-height: calc(100% - 200px); overflow: auto; padding: var(--space-3); }
+.panel { top: 72px; width: 288px; max-height: calc(100% - 216px); overflow: auto; padding: var(--space-3); }
 .panel.left { left: var(--space-3); }
 .panel.right { right: var(--space-3); }
 .panel h2 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 0 0 var(--space-3); font-weight: 600; }
@@ -138,7 +138,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .btn:hover { background: var(--surface-active); }
 .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-contrast); }
 
-.tutorial { left: 50%; transform: translateX(-50%); bottom: 100px; width: min(440px, 90vw); padding: var(--space-4); animation: pop var(--motion-base) var(--ease); }
+.tutorial { left: 50%; transform: translateX(-50%); bottom: 128px; width: min(440px, 90vw); padding: var(--space-4); animation: pop var(--motion-base) var(--ease); }
 .tutorial-head { display: flex; justify-content: space-between; align-items: baseline; }
 .tutorial p { margin: var(--space-3) 0; line-height: 1.5; }
 .progress { height: 4px; background: var(--surface-active); border-radius: 2px; margin-top: var(--space-2); overflow: hidden; }
@@ -191,7 +191,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .dim.editable { cursor: text; }
 .dim.editable:hover { border-color: var(--accent); color: var(--accent); }
 .dim-input { width: 84px; outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
-.kernel-pending { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: var(--text-xs); color: var(--text-muted); padding: 2px var(--space-3); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); animation: pulse 1.2s var(--ease) infinite alternate; }
+.kernel-pending { position: absolute; top: calc(100% + 54px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: var(--text-xs); color: var(--text-muted); padding: 2px var(--space-3); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); animation: pulse 1.2s var(--ease) infinite alternate; }
 @keyframes pulse { from { opacity: 0.4; } }
 .field .chips { margin-top: 0; }
 .chips .chip { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -459,6 +459,11 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .start-btn:hover { background: var(--surface-active); border-color: var(--accent); }
 .start-btn svg { color: var(--accent); }
 .start-sub { font-size: var(--text-xs); color: var(--text-muted); margin-top: var(--space-1); }
+.start-examples { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.start-example { position: relative; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden; background: var(--surface-hover); color: var(--text); cursor: pointer; font-size: var(--text-xs); text-align: left; transition: border-color var(--motion-fast) var(--ease); }
+.start-example img { display: block; width: 100%; height: auto; }
+.start-example span { display: block; padding: var(--space-1) var(--space-2); }
+.start-example:hover { border-color: var(--accent); }
 .start-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .start-recent button { display: flex; width: 100%; justify-content: space-between; gap: var(--space-2); border: 0; background: transparent; color: var(--text); padding: 6px var(--space-2); border-radius: var(--radius-s); cursor: pointer; font-size: var(--text-s); text-align: left; }
 .start-recent button:hover { background: var(--surface-hover); }
@@ -487,10 +492,11 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .palette-list button span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .palette-list button svg { width: 16px; height: 16px; color: var(--text-muted); }
 /* smaller screens: slimmer tools; the measurements box moves above the toolbar */
+@media (max-width: 1700px) { .measure { bottom: 72px; } }
+@media (max-width: 1500px) { .tool { width: 63px; } }
 @media (max-width: 1400px) {
   .tool { width: 59px; }
   .tool.tool-all { width: 44px; }
-  .measure { bottom: 72px; }
 }
 /* tablets: slimmer tools, so the long architecture toolbar keeps clear of the axis cross */
 @media (max-width: 1240px) {
@@ -779,3 +785,29 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 .plc-notes { margin: 0; padding-left: var(--space-4); font-size: var(--text-xs); color: var(--text-muted); display: grid; gap: var(--space-1); }
 .schematic-dialog .sheet-pages { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--space-1); }
 .schematic-dialog .sheet-pages .chip { flex: none; }
+
+/* phone: one column. Top bar with the essentials, tools as a strip to swipe, panels as a sheet above it */
+@media (max-width: 700px) {
+  .topbar { left: var(--space-2); right: var(--space-2); top: var(--space-2); gap: 0; }
+  .topbar .brand, .topbar .sep, .topbar .unit-chip, .topbar .sun-control, .topbar [data-testid='zebra-toggle'], .topbar [data-testid='photo-toggle'],
+  .topbar [data-testid='share-link'], .topbar [data-testid='make-drawing'], .topbar [data-testid='save-file'], .topbar [data-testid='section-toggle'] { display: none; }
+  .tb-center { flex: 0 0 auto; }
+  .topbar .search-btn { width: 38px; padding: 0; justify-content: center; border: 0; background: transparent; color: var(--text); }
+  .toolbar { left: var(--space-2); right: var(--space-2); transform: none; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tool, .tool.tool-all { width: 60px; flex: 0 0 auto; }
+  .toolbar .workspace-switch { flex: 0 0 auto; }
+  .tool kbd { display: none; }
+  .panel, .panel.left, .panel.right { left: var(--space-2); right: var(--space-2); width: auto; }
+  .panel.left { max-height: calc(100% - 164px); top: 64px; }
+  .panel.right { top: auto; bottom: 88px; max-height: 36%; }
+  .viewport canvas.gizmo { left: auto; right: var(--space-2); top: 112px; bottom: auto; width: 68px; height: 68px; }
+  .viewport .nav-hint { display: none; }
+  .plane-bar { top: 60px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
+  .plane-bar > span:first-child { display: none; }
+  .plane-bar .chip { flex: 0 0 auto; }
+  .panel { z-index: 6; background: var(--surface-solid); }
+  .tutorial { bottom: 88px; }
+  .action-bar { max-width: calc(100vw - 16px); overflow-x: auto; }
+  .measure { right: var(--space-2); }
+  .quick { left: var(--space-2) !important; right: var(--space-2); top: auto !important; bottom: 88px; width: auto; }
+}

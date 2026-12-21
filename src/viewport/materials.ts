@@ -86,7 +86,13 @@ export function bodyMaterial(materialId: string | undefined, look: MaterialLook,
   const def = materialById(materialId);
   const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
   if (!def)
-    return new THREE.MeshStandardMaterial({ color: state === 'selected' ? look.accent : state === 'hover' ? look.hover : look.base, roughness: 0.55, metalness: 0, ...common });
+    // selected and hovered bodies are tinted, not painted over: the shape stays readable
+    return new THREE.MeshStandardMaterial({
+      color: new THREE.Color(look.base).lerp(new THREE.Color(state === 'selected' ? look.accent : look.hover), state === 'selected' ? 0.3 : state === 'hover' ? 0.2 : 0),
+      roughness: 0.42,
+      metalness: 0,
+      ...common,
+    });
   const tex = patternTexture(def);
   const m = new THREE.MeshStandardMaterial({
     color: def.color,

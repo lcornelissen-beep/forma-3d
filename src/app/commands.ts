@@ -17,6 +17,7 @@ import { openMacros } from './macros';
 import { installApp } from './pwa';
 import { serialize } from '../core/persistence';
 import * as store from '../core/store';
+import { EXAMPLES, type ExampleId } from '../core/examples';
 import { faceAt } from '../core/model';
 import { allRoofFaces, roofFacesText } from '../core/roofFaces';
 import { exportDxf } from '../io/dxf';
@@ -187,12 +188,8 @@ export function openPdfDialog() {
   input.click();
 }
 
-/**
- * Starts an empty part. The part on screen goes into the "Recent" list of the start card (which the
- * empty part shows), into the numbered versions of its name, and stays one undo step away, so nothing
- * needs a confirm dialog.
- */
-export async function newPartKeepingOld() {
+/** Before the model is replaced: keeps it as a version and under "Recent". True when it is in the recent list. */
+async function keepOldModel(): Promise<boolean> {
   const doc = store.getState().doc;
   if (doc.features.length) {
     const data = serialize(doc);
@@ -208,9 +205,24 @@ export async function newPartKeepingOld() {
     }
     rememberRecent(`${fileBase()}.forma`, data, Date.now(), version);
   }
-  const inRecent = doc.features.length > 0 && recentList().some((r) => r.name === `${fileBase()}.forma`);
+  return doc.features.length > 0 && recentList().some((r) => r.name === `${fileBase()}.forma`);
+}
+
+/**
+ * Starts an empty part. The part on screen goes into the "Recent" list of the start card (which the
+ * empty part shows), into the numbered versions of its name, and stays one undo step away, so nothing
+ * needs a confirm dialog.
+ */
+export async function newPartKeepingOld() {
+  const doc = store.getState().doc;
+  const inRecent = await keepOldModel();
   store.newProject();
   store.toast(store.t(!doc.features.length ? 'toast.newPart' : inRecent ? 'toast.newPartRecent' : 'toast.newPartKept', { name: doc.name || 'forma' }));
+}
+
+async function openExampleKeepingOld(id: ExampleId) {
+  await keepOldModel();
+  store.openExample(id);
 }
 
 /** Opens an entry of the start card's "Recent" list (big models come from their saved version). */
@@ -952,6 +964,11 @@ export const commands: Command[] = [
       store.toast(store.t('toast.saved', { name }));
     },
   },
+  { id: 'box', title: 'cmd.box', keywords: 'quader würfel kiste box block klotz kasten grundkörper körper cube cuboid primitive', run: () => void store.addPrimitive('box') },
+  { id: 'cylinder', title: 'cmd.cylinder', keywords: 'zylinder rundstab stange säule scheibe dose walze grundkörper körper cylinder rod disc column primitive', run: () => void store.addPrimitive('cylinder') },
+  { id: 'sphere', title: 'cmd.sphere', keywords: 'kugel ball globus grundkörper körper sphere primitive', run: () => void store.addPrimitive('sphere') },
+  { id: 'cone', title: 'cmd.cone', keywords: 'kegel konus spitze trichter grundkörper körper cone primitive', run: () => void store.addPrimitive('cone') },
+  ...EXAMPLES.map((e) => ({ id: `example.${e.id}`, title: `cmd.example.${e.id}` as MessageKey, keywords: 'beispiel beispiele vorlage muster demo zeigen fertig modell example sample template', run: () => void openExampleKeepingOld(e.id) })),
   { id: 'revolve', title: 'cmd.revolve', keywords: 'drehen drehkörper revolve lathe rotation drehteil rotationskörper vase', run: () => void store.addRevolve() },
   { id: 'tool.spline', title: 'cmd.spline', keywords: 'spline kurve curve bezier nurbs freiform glatt smooth', shortcut: 'S', run: () => store.setTool('line', 'line', false, true) },
   { id: 'sheetMetal', title: 'cmd.sheetMetal', keywords: 'blech blechteil kantteil abkanten biegen winkel profil sheet metal bend flange flansch bracket halter', run: () => void store.addSheetMetal() },
@@ -1051,6 +1068,7 @@ export const commands: Command[] = [
   { id: 'exportGcode', title: 'cmd.exportGcode', keywords: 'g-code gcode nc cnc fräse fräsen export grbl mill', run: () => exportGcode() },
   { id: 'print3d', title: 'cmd.print3d', keywords: '3d-druck drucken drucker druckvorbereitung überhang stützen filament gewicht bett passt print printing printer overhang supports slicer prepare', run: () => openPrint() },
   { id: 'importCad', title: 'cmd.importCad', keywords: 'step stp stl import einlesen laden öffnen solidworks inventor fusion creo catia nx zulieferer bauteil cad modell 3d datei', run: importCadDialog },
+  { id: 'depthShade', title: 'cmd.depthShade', keywords: 'tiefenschatten umgebungsverdeckung ambient occlusion ao schatten ecken darstellung grafik qualität realistisch schneller ruckelt shade graphics quality performance', run: () => store.toggleDepthShade() },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
   { id: 'lang', title: 'cmd.lang', keywords: 'language sprache english deutsch', run: () => store.setLang(store.getState().lang === 'de' ? 'en' : 'de') },
   { id: 'units', title: 'cmd.units', keywords: 'units einheit meter millimeter zentimeter', run: store.cycleUnit },
@@ -1090,13 +1108,13 @@ store.setCommandRunner(runCommand);
 /** Groups for browsing every function (palette with nothing typed, "All functions" button). */
 export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] = [
   { id: 'sketch', title: 'group.sketch', ids: ['sketch', 'sketch.top', 'sketch.front', 'sketch.right', 'showPlanes', 'tool.line', 'tool.arc', 'tool.spline', 'tool.rect', 'tool.rectCenter', 'tool.circle', 'tool.polygon', 'tool.slot', 'tool.ellipse', 'mirrorSketch', 'convertEntities', 'tool.construction', 'tool.offset', 'tool.trim', 'roundCorners', 'plane.auto', 'plane.top', 'plane.front', 'plane.right'] },
-  { id: 'solid', title: 'group.solid', ids: ['tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'sheetFlange', 'flatPattern', 'frame', 'cutList'] },
+  { id: 'solid', title: 'group.solid', ids: ['box', 'cylinder', 'sphere', 'cone', 'tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'sheetFlange', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'roofFrame', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
   { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'cabinet', 'plant', 'pid', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
-  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'theme', 'togglePanels'] },
-  { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink'] },
+  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'depthShade', 'theme', 'togglePanels'] },
+  { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink', ...EXAMPLES.map((e) => `example.${e.id}`)] },
 ];
 
 /** Every command in its group, the rest under "More". */
@@ -1123,7 +1141,10 @@ export function searchCommands(query: string, translate: (k: MessageKey) => stri
       if (!words.every((w) => hay.includes(w))) return null;
       // whole query in the title first, then commands whose title holds more of the words
       const score = (title.startsWith(q) ? 0 : title.includes(q) ? 1 : 2) + words.filter((w) => !title.includes(w)).length / (words.length + 1);
-      return { c, score };
+      // "kiste" as a synonym of its own comes before words that only contain it
+      const whole = new Set(hay.split(/\s+/));
+      const part = words.some((w) => !whole.has(w)) ? 0.4 : 0;
+      return { c, score: score + part };
     })
     .filter((x): x is { c: Command; score: number } => x !== null)
     .sort((a, b) => a.score - b.score)

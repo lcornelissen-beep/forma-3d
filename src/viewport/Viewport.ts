@@ -28,7 +28,7 @@ import { isPlaced, placementMatrix } from '../core/placement';
 import { PhotoRenderer } from './photo';
 import { sunDirection } from '../core/materials';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { AmbientOcclusion, BACKDROPS, backdropTexture, hasGpu, skyBackdrop, studioScene } from './studio';
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
 import { MIN_SIZE, elevationOf, faceAt, faceAxes, faceNormal3, faceToWorld, findFeature, isSketch, layerState, pushPullFor, sameFace, storeysOf, worldToFace, type SketchFace, type Vec2 } from '../core/model';
@@ -154,6 +154,9 @@ interface Hit {
   instance?: string;
 }
 
+/** Main light of the working view (without the sun study). */
+const WORK_LIGHT = 1.7;
+
 /** From this many bodies on, static bodies are merged per material and hovering skips the scene rebuild. */
 const LARGE_MODEL = 60;
 
@@ -174,8 +177,8 @@ interface Palette {
 }
 
 const PALETTES: Record<'dark' | 'light', Palette> = {
-  dark: { bg: 0x15171c, gridMajor: 0x3a3f4b, gridMinor: 0x23262e, solid: 0xd5d9e0, edge: 0x0e1014, accent: 0x4f8cff, hover: 0x8db4ff, sketch: 0x4f8cff },
-  light: { bg: 0xeef0f4, gridMajor: 0xc2c7d0, gridMinor: 0xdde0e6, solid: 0xf4f5f7, edge: 0x2a2e36, accent: 0x2f6fed, hover: 0x6c9bf5, sketch: 0x2f6fed },
+  dark: { bg: 0x15171c, gridMajor: 0x5b6475, gridMinor: 0x23262e, solid: 0xc3cad6, edge: 0x14181f, accent: 0x4f8cff, hover: 0x8db4ff, sketch: 0x4f8cff },
+  light: { bg: 0xeef0f4, gridMajor: 0xb6bfcc, gridMinor: 0xdde0e6, solid: 0xdde2ea, edge: 0x2a2e36, accent: 0x2f6fed, hover: 0x6c9bf5, sketch: 0x2f6fed },
 };
 
 /**
@@ -305,6 +308,10 @@ export class Viewport {
   private selBox: THREE.Box3 | null = null;
   private yAxis: THREE.Line | null = null;
   private sun!: THREE.DirectionalLight;
+  private shadowCatcher!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
+  private ao: AmbientOcclusion | null = null;
+  /** wide accent outlines of the selected bodies (not bodies themselves: never picked, no depth shade) */
+  private outlines = new Map<number, LineMaterial>();
   private photo: PhotoRenderer | null = null;
   private tour: { pos: THREE.CatmullRomCurve3; tgt: THREE.CatmullRomCurve3; start: number; ms: number; resolve: () => void } | null = null;
   /** highlighted edge while picking single edges for a fillet */
@@ -324,7 +331,8 @@ export class Viewport {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // keeps material colours true (ACES turns them pale)
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.domElement.setAttribute('data-testid', 'viewport-canvas');
     container.appendChild(this.renderer.domElement);
 
@@ -343,8 +351,8 @@ export class Viewport {
     // turning is done here (about the point under the mouse, with a short glide); OrbitControls zooms and pans
     this.renderer.domElement.addEventListener('pointerdown', this.onOrbitDown, { capture: true });
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6);
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x7d8590, 0.3);
+    const sun = new THREE.DirectionalLight(0xfffaf2, WORK_LIGHT);
     sun.position.set(7, 30, 5);
     this.sun = sun;
     sun.castShadow = true;
@@ -353,15 +361,16 @@ export class Viewport {
     sc.left = sc.bottom = -30;
     sc.right = sc.top = 30;
     sun.shadow.bias = -0.0005;
-    const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.1 }));
+    sun.shadow.radius = 3;
+    const shadowCatcher = (this.shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.1 })));
     shadowCatcher.rotation.x = -Math.PI / 2;
     shadowCatcher.receiveShadow = true;
     shadowCatcher.position.y = -0.001;
     this.scene.add(hemi, sun, shadowCatcher, this.grid, this.model, this.gripGroup, this.subGroup);
     // soft studio reflections, so metals and glossy materials do not turn black
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environment = pmrem.fromScene(studioScene(), 0.01).texture;
+    this.scene.environmentIntensity = 0.95;
     pmrem.dispose();
 
     this.snapMarker = new THREE.Mesh(
@@ -503,7 +512,7 @@ export class Viewport {
       buildMs: () => this.lastBuildMs,
       drawingSnaps: () => getState().drawingSheet?.snaps ?? [],
       /** draw calls and GPU geometries of the last frame */
-      renderInfo: () => ({ calls: this.renderer.info.render.calls, geometries: this.renderer.info.memory.geometries, objects: this.model.children.length }),
+      renderInfo: () => ({ calls: this.lastCalls, geometries: this.renderer.info.memory.geometries, objects: this.model.children.length }),
       triangles: () => {
         let n = 0;
         this.model.traverse((o) => {
@@ -526,6 +535,7 @@ export class Viewport {
     this.clearGroup(this.model);
     this.clearGroup(this.grid);
     this.photo?.dispose();
+    this.ao?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.dimLayer.remove();
@@ -540,6 +550,8 @@ export class Viewport {
   private sync(force = false) {
     const s = getState();
     if (force || s.theme !== this.last.theme) this.buildGrid(s.theme);
+    if (force || s.theme !== this.last.theme || s.sunHour !== this.last.sunHour) this.setBackdrop(s);
+    if (force || s.depthShade !== this.last.depthShade) this.setDepthShade(s);
     if (force || s.tool !== this.last.tool || s.navPreset !== this.last.navPreset) this.applyToolControls(s);
     if (force || s.sunHour !== this.last.sunHour) {
       this.sun.target.position.set(0, 0, 0);
@@ -549,7 +561,7 @@ export class Viewport {
         const d = sunDirection(s.sunHour);
         this.sun.position.set(d.x * 30, d.y * 30, d.z * 30);
       }
-      this.sun.intensity = s.sunHour === null ? 2.2 : 2.6;
+      this.sun.intensity = s.sunHour === null ? WORK_LIGHT : 2.2;
       this.fitShadow();
     }
     if (force || s.measure !== this.last.measure) this.buildMeasure(s);
@@ -623,7 +635,7 @@ export class Viewport {
     if (force || s.doc !== this.last.doc || s.labels !== this.last.labels || s.photo !== this.last.photo) this.syncLabels(s);
     if (force || s.doc !== this.last.doc || s.photo !== this.last.photo || s.lang !== this.last.lang || s.workspace !== this.last.workspace || s.explode !== this.last.explode) this.syncPmi(s);
     if (force || s.check !== this.last.check || s.photo !== this.last.photo) this.syncCheckMarker(s);
-    if (s.inputMode !== this.last.inputMode && !force) this.navHint.textContent = translateUi((s.inputMode === 'touch' ? 'navhint.touch' : `navhint.${s.navPreset}`) as never);
+    if (s.inputMode !== this.last.inputMode && !force) this.navHint.textContent = this.navText(s);
     if (!this.isDrawingTool(s.tool) && s.draft?.kind !== 'grip') {
       this.snapMarker.visible = false;
       this.guide.visible = false;
@@ -644,7 +656,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, labels: s.labels, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
+    this.last = { depthShade: s.depthShade, subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, labels: s.labels, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
   }
 
   /**
@@ -666,11 +678,17 @@ export class Viewport {
     // buttons that turn the view are handled by the own orbit (onOrbitDown); OrbitControls keeps pan and zoom
     const own = (b: THREE.MOUSE) => (b === THREE.MOUSE.ROTATE ? none : b);
     this.controls.mouseButtons = { LEFT: own(this.navButtons.LEFT), MIDDLE: own(this.navButtons.MIDDLE), RIGHT: own(this.navButtons.RIGHT) };
-    this.navHint.textContent = translateUi((s.inputMode === 'touch' ? 'navhint.touch' : `navhint.${s.navPreset}`) as never);
+    this.navHint.textContent = this.navText(s);
     this.renderer.domElement.style.cursor = s.tool === 'select' ? 'default' : 'crosshair';
     if (!s.draft) this.pp = null;
     this.lastSnap = null;
     this.hover = null;
+  }
+
+  /** How to turn and move the view right now (with the select tool the left button turns, too). */
+  private navText(s: AppState): string {
+    if (s.inputMode === 'touch') return translateUi('navhint.touch');
+    return translateUi((s.navPreset === 'forma' && s.tool === 'select' ? 'navhint.forma.select' : `navhint.${s.navPreset}`) as never);
   }
 
   private clearGroup(g: THREE.Group) {
@@ -688,10 +706,38 @@ export class Viewport {
 
   private gridMaterial: THREE.ShaderMaterial | null = null;
 
+  /** Calm gradient behind the model; with the sun study the sky of that hour. */
+  private setBackdrop(s: AppState) {
+    if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose();
+    this.scene.background = backdropTexture(s.sunHour === null ? BACKDROPS[s.theme] : skyBackdrop(s.sunHour, s.theme));
+    this.shadowCatcher.material.opacity = s.theme === 'dark' ? 0.42 : 0.2;
+  }
+
+  /** Soft shade in corners: automatic with a graphics card, or as the user set it. */
+  private setDepthShade(s: AppState) {
+    const on = s.depthShade === 'on' || (s.depthShade === 'auto' && hasGpu(this.renderer));
+    if (on && !this.ao) {
+      this.ao = new AmbientOcclusion(this.renderer);
+      this.ao.resize(this.container.clientWidth || 1, this.container.clientHeight || 1);
+    } else if (!on) {
+      this.ao?.dispose();
+      this.ao = null;
+    }
+    this.renderer.domElement.toggleAttribute('data-depth-shade', on);
+  }
+
+  private drawDepthShade(force = false) {
+    if (!this.ao) return;
+    const bodies = this.model.children.filter((o) => o.visible && (o as THREE.Mesh).isMesh && ['solid', 'merged', 'instanced'].includes(o.userData.kind));
+    // colour analyses and results are read by their colours: no shade over them
+    const s = getState();
+    if (!bodies.length || s.zebra || s.analysis || s.femOpen) return;
+    this.ao.render(this.model, bodies, this.camera, this.camDistance(), force);
+  }
+
   /** Infinite, anti-aliased shader grid that adapts to the zoom, with colored X/Z axes and a soft fade. */
   private buildGrid(theme: 'dark' | 'light') {
     const p = PALETTES[theme];
-    this.scene.background = new THREE.Color(p.bg);
     this.clearGroup(this.grid);
     this.gridMaterial = new THREE.ShaderMaterial({
       transparent: true,
@@ -729,14 +775,14 @@ export class Viewport {
         }
         void main() {
           float d = length(vPos - cameraPosition);
-          float fade = 1.0 - smoothstep(uDist * 6.0, uDist * 22.0, d);
+          float fade = 1.0 - smoothstep(uDist * 1.5, uDist * 9.0, d);
           float a = max(max(level(vPos.xz, uCell), level(vPos.xz, uCell * 10.0)), max(level(vPos.xz, uCell * 100.0), level(vPos.xz, uCell * 1000.0)));
           vec4 col = vec4(uColor, a * fade);
           vec2 fw = fwidth(vPos.xz);
           float ax = 1.0 - min(abs(vPos.z) / (fw.y * 1.2), 1.0);
           float az = 1.0 - min(abs(vPos.x) / (fw.x * 1.2), 1.0);
-          col = mix(col, vec4(0.90, 0.28, 0.30, 0.9 * fade), ax);
-          col = mix(col, vec4(0.24, 0.61, 1.00, 0.9 * fade), az);
+          col = mix(col, vec4(0.90, 0.28, 0.30, 0.62 * fade), ax);
+          col = mix(col, vec4(0.24, 0.61, 1.00, 0.62 * fade), az);
           if (col.a < 0.004) discard;
           gl_FragColor = col;
         }`,
@@ -835,6 +881,24 @@ export class Viewport {
     return m;
   }
 
+  /** Selected body: its edges as wide accent lines, so its own material stays readable. */
+  private addOutline(mesh: THREE.Mesh, edges: THREE.BufferGeometry, color: number) {
+    const pos = edges.getAttribute('position');
+    if (!pos || pos.count > 60000) return;
+    let mat = this.outlines.get(color);
+    if (!mat) {
+      mat = new LineMaterial({ color, linewidth: 2.4, worldUnits: false });
+      mat.userData.shared = true;
+      this.outlines.set(color, mat);
+    }
+    const size = this.renderer.getSize(new THREE.Vector2());
+    mat.resolution.set(size.x, size.y);
+    const line = new LineSegments2(new LineSegmentsGeometry().setPositions(pos.array as Float32Array), mat);
+    line.raycast = () => {};
+    line.userData = { kind: 'outline' };
+    mesh.add(line);
+  }
+
   private plainSolid(solid: SolidShape, s: AppState, p: Palette) {
     const selected = this.isSolidSelected(solid, s);
     const look = { base: p.solid, accent: p.accent, hover: p.hover };
@@ -920,7 +984,9 @@ export class Viewport {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { kind: 'solid', id: pickId, profileId: solid.profileId, box: !!solid.box && !solid.subd, fillable: true, subd: !!solid.subd, sel: selected };
-    mesh.add(new THREE.LineSegments(this.edges(geo, solid.subd ? 40 : 25), this.edgeMaterial(p.edge)));
+    const edgeGeo = this.edges(geo, solid.subd ? 40 : 25);
+    mesh.add(new THREE.LineSegments(edgeGeo, this.edgeMaterial(p.edge)));
+    if (selected) this.addOutline(mesh, edgeGeo, p.accent);
     if (solid.subd && selected) {
       // control cage of the subdivision surface
       const cage = extrusionCage(solid.outline, solid.y0, solid.y1, solid.subd.crease, solid.subd.rings ?? 0, solid.subd.moves);
@@ -968,8 +1034,10 @@ export class Viewport {
     const spec = bodySpec(doc, solid);
     const res = spec ? kernel.get(spec) : null;
     if (res?.mesh) return [this.kernelSolid(solid, res.mesh, s, p), ...this.glassPanes(solid)];
-    // preview while the kernel computes: plain body + translucent cutters
+    // preview while the kernel computes: plain body, plus translucent cutters while the user works on them
+    // (a model that was just opened stays calm instead of turning red all over)
     const out: THREE.Object3D[] = [this.plainSolid(solid, s, p)];
+    if (!s.draft && !s.quick && !s.selection.length) return [...out, ...this.wholeTools(solid, s, p)];
     for (const c of solid.cuts) {
       const shape = new THREE.Shape(c.outline.map((q) => new THREE.Vector2(q.x, -q.y)));
       const geo = new THREE.ExtrudeGeometry(shape, { depth: c.y1 - c.y0 + 0.01, bevelEnabled: false });
@@ -990,6 +1058,11 @@ export class Viewport {
       out.push(tool);
     }
     return out;
+  }
+
+  /** Bodies that are joined to this one and not computed yet: shown as they are. */
+  private wholeTools(solid: SolidShape, s: AppState, p: Palette): THREE.Object3D[] {
+    return solid.booleans.filter((b) => b.feature.op === 'union').map((b) => this.plainSolid(b.tool, s, p));
   }
 
   /** FEM result on the body: von Mises as colours, the shape deformed (exaggerated) if asked. World coordinates. */
@@ -1148,6 +1221,7 @@ export class Viewport {
       cuts: solid.cuts.filter((c) => !c.exact).map((c) => ({ id: c.id, profileId: c.profileId, y0: c.y0 })),
     };
     mesh.add(new THREE.LineSegments(eg, this.edgeMaterial(p.edge)));
+    if (mesh.userData.sel) this.addOutline(mesh, eg, p.accent);
     return mesh;
   }
 
@@ -1158,6 +1232,8 @@ export class Viewport {
    */
   /** number of bodies in the last scene build */
   private solidCount = 0;
+  /** draw calls of the last picture (without the shade layer) */
+  private lastCalls = 0;
 
   /**
    * Large models: bodies that are neither selected nor under the mouse are merged into one mesh (and one
@@ -1380,6 +1456,7 @@ export class Viewport {
       }
     } else this.buildModelInner(s);
     this.syncHoverOverlay();
+    this.ao?.invalidate();
     this.lastBuildMs = performance.now() - t0;
   }
 
@@ -2752,7 +2829,7 @@ export class Viewport {
     };
     const ghost = s.quick?.kind === 'hole' ? s.quick.featureId : null;
     const g = buildHoleDecor(s.doc, boxOf, ghost, placeOf);
-    this.holeDecor.add(...g.children);
+    if (g.children.length) this.holeDecor.add(...g.children);
     const ext = externalThreadDecor(threadsInWorld(s.doc, rebuild(s.doc).solids));
     if (ext.length) this.holeDecor.add(...ext);
     this.renderer.domElement.setAttribute('data-ext-threads', String(ext.length));
@@ -2807,7 +2884,7 @@ export class Viewport {
 
   private syncRefPlanes(s: AppState) {
     const hasBody = s.doc.features.some((f) => !isSketch(f));
-    const show = s.workspace === 'model' && s.tool === 'select' && !s.photo && !s.draft && !s.mate && (s.showPlanes || !hasBody);
+    const show = s.workspace === 'model' && s.tool === 'select' && !s.photo && !s.draft && !s.mate && (s.showPlanes || !s.doc.features.length);
     this.refPlanes.visible = show;
     this.renderer.domElement.toggleAttribute('data-ref-planes', show);
     if (!show) {
@@ -2939,8 +3016,6 @@ export class Viewport {
   setView(view: ViewName) {
     const box = this.modelBounds();
     const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3()).length();
-    const dist = Math.max(size * 1.4, minViewDistance(sceneScale(getState())));
     const dir = {
       top: new THREE.Vector3(0, 1, 0.0001),
       front: new THREE.Vector3(0, 0.0001, 1),
@@ -2949,15 +3024,36 @@ export class Viewport {
       left: new THREE.Vector3(-1, 0.0001, 0),
       iso: new THREE.Vector3(1, 0.8, 1.2),
     }[view].normalize();
-    this.animateTo(center.clone().addScaledVector(dir, dist), center);
+    this.animateTo(center.clone().addScaledVector(dir, this.frameDistance(box, dir)), center);
   }
 
   zoomToFit() {
     const box = this.modelBounds();
     const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3()).length();
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-    this.animateTo(center.clone().addScaledVector(dir, Math.max(size * 1.4, minViewDistance(sceneScale(getState())))), center);
+    this.animateTo(center.clone().addScaledVector(dir, this.frameDistance(box, dir)), center);
+  }
+
+  /** Distance from which the whole box shows in the free area between the panels and the toolbar. */
+  private frameDistance(box: THREE.Box3, dir: THREE.Vector3): number {
+    const min = minViewDistance(sceneScale(getState()));
+    // nothing drawn yet: a fixed overview of the working area
+    if (new THREE.Box3().setFromObject(this.model).isEmpty()) return Math.max(box.getSize(new THREE.Vector3()).length() * 1.4, min);
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    const side = getState().panelsHidden || w < 1000 ? 24 : 316;
+    const freeX = Math.max(w * 0.22, w / 2 - side);
+    const freeY = Math.max(h * 0.25, h / 2 - 124);
+    const f = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    const center = box.getCenter(new THREE.Vector3());
+    const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+    const up = dir.clone().cross(right);
+    let dist = 0;
+    for (let i = 0; i < 8; i++) {
+      const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(center);
+      dist = Math.max(dist, c.dot(dir) + (Math.abs(c.dot(right)) * f) / freeX, c.dot(dir) + (Math.abs(c.dot(up)) * f) / freeY);
+    }
+    return Math.max(dist * 1.04, min);
   }
 
   private animateTo(pos: THREE.Vector3, target: THREE.Vector3) {
@@ -2974,6 +3070,7 @@ export class Viewport {
     this.renderer.setPixelRatio(scale);
     this.renderer.setSize(size.x, size.y, false);
     this.renderer.render(this.scene, this.camera);
+    this.drawDepthShade(true);
     return this.downloadCanvas(fileName, () => {
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(size.x, size.y, false);
@@ -3016,6 +3113,8 @@ export class Viewport {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    this.ao?.resize(w, h);
+    for (const m of this.outlines.values()) m.resolution.set(w, h);
     this.camera.aspect = w / h;
     // with the strength-check panel open, the picture moves left so the body is not hidden under it
     const st = getState();
@@ -3275,6 +3374,9 @@ export class Viewport {
       return;
     }
     this.renderer.render(this.scene, this.camera);
+    this.lastCalls = this.renderer.info.render.calls;
+    if (this.moving.length || this.femAnim) this.ao?.invalidate();
+    this.drawDepthShade();
     if (this.dims.length) this.positionDims();
     if (this.partLabels.count) {
       // meshes from the CAD kernel arrive later, and the exploded view moves parts

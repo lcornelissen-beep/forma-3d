@@ -154,7 +154,7 @@ export class PhotoRenderer {
     const copy = new THREE.Group();
     model.updateMatrixWorld(true);
     model.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
+      if (!(o instanceof THREE.Mesh) || o.userData.kind === 'outline') return;
       const top = topLevel(o, model);
       if (top?.userData.kind !== 'solid' && o.userData.kind !== 'glass') return;
       const mats = (Array.isArray(o.material) ? o.material : [o.material]) as THREE.Material[];

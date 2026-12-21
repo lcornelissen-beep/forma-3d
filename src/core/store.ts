@@ -1,3 +1,5 @@
+import { EXAMPLES, exampleDocument, type ExampleId } from './examples';
+import { freeSpot, primitiveFeatures, sketchName, type PrimitiveId } from './primitives';
 import { solidBox, type BomRow } from './bom';
 import { applyToPoint, mateFlush, placementMatrix } from './placement';
 import { trimAt } from './trim';
@@ -262,6 +264,8 @@ export interface AppState {
   fem: FemRunState;
   /** all side panels hidden so the model gets the whole screen */
   panelsHidden: boolean;
+  /** soft shade in corners (ambient occlusion): automatic = with a graphics card */
+  depthShade: 'auto' | 'on' | 'off';
   /** list of undo steps (Ctrl+Alt+Z) */
   undoListOpen: boolean;
   /** the shortcut settings wait for a key press: no shortcut runs */
@@ -324,6 +328,18 @@ export function setStickyTool(on: boolean) {
     /* ignore */
   }
   setState({ stickyTool: on });
+}
+
+/** Phone-sized window: panels start closed, the model gets the room. */
+export const isPhone = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 700px)').matches;
+
+function readDepthShade(): 'auto' | 'on' | 'off' {
+  try {
+    const v = localStorage.getItem('forma.depthShade');
+    return v === 'on' || v === 'off' ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
 }
 
 export function createInitialState(): AppState {
@@ -409,7 +425,8 @@ export function createInitialState(): AppState {
     macroOpen: false,
     print: { status: 'idle' },
     fem: { status: 'idle', progress: 0, deform: true },
-    panelsHidden: false,
+    panelsHidden: isPhone(),
+    depthShade: readDepthShade(),
     undoListOpen: false,
     keyCapture: false,
     sketchOn: null,
@@ -1029,6 +1046,17 @@ export function restoreAutosave() {
   } catch {
     /* ignore broken autosave */
   }
+}
+
+export function toggleDepthShade() {
+  const depthShade = state.depthShade === 'off' ? 'on' : 'off';
+  try {
+    localStorage.setItem('forma.depthShade', depthShade);
+  } catch {
+    /* private mode */
+  }
+  setState({ depthShade });
+  toast(t(`toast.depthShade.${depthShade}`));
 }
 
 export function setTheme(theme: Theme) {
@@ -2126,6 +2154,23 @@ export function addStandardPart(kind: StdKind, size: string, lengthMm: number): 
   commit({ ...doc, features: [...doc.features, ...features], parts: [...(doc.parts ?? []), part] }, { selection: [body], tool: 'select', stdParts: false });
   toast(t('std.inserted', { name }));
   return part.id;
+}
+
+/** Box, cylinder, sphere or cone next to the model, 100 mm (1 m in the architecture area); one undo step. */
+export function addPrimitive(kind: PrimitiveId): string {
+  const doc = state.doc;
+  const size = state.workspace === 'arch' ? 1 : 0.1;
+  const names = { body: t(`cmd.${kind}` as MessageKey), sketch: sketchName(doc, kind, t(kind === 'box' ? 'feature.rect' : kind === 'cylinder' ? 'feature.circle' : 'feature.polyline')) };
+  const made = primitiveFeatures(doc, kind, size, freeSpot(doc, size), names, newId);
+  commit({ ...doc, features: [...doc.features, ...made] }, { selection: [made[1].id], tool: 'select', draft: null, quick: null, hint: null, fitRequest: state.fitRequest + 1 });
+  return made[1].id;
+}
+
+/** Opens one of the ready models (undo brings the previous model back). */
+export function openExample(id: ExampleId) {
+  const area = EXAMPLES.find((e) => e.id === id)?.area;
+  if (area) setWorkspace(area);
+  commit(exampleDocument(id, state.lang), { selection: [], subSel: [], draft: null, tool: 'select', quick: null, hint: null, fitRequest: state.fitRequest + 1 });
 }
 
 /** Inserts an item of the standard parts library next to the model as its own assembly part (one undo step). */

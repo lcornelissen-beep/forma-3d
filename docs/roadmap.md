@@ -511,3 +511,12 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Bedienung: Befehl „Dachstuhl (Zimmerer)“ (Architektur), nur Auswahlfelder; Grundriss aus dem gewählten Raum, First entlang der längeren Seite. KI: add_features [{type:'roof_frame', …}].
 - Neue Materialien: Nadelholz C24, Brettschichtholz GL24h. Tests: roofFrame.test.ts, e2e/roof-frame.spec.ts.
 - Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
+
+## Technik 37 (Darstellung, Einstieg, Handy, 21.12.)
+- `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
+- Neutrales Tonemapping, ruhigeres Raster, dunkle Körperkanten. Gewählte Körper werden getönt und umrandet statt blau übermalt. „Alles zeigen“ und die Standardansichten halten das Modell zwischen den Leisten.
+- Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
+- Befehlssuche nimmt Eingaben direkt nach Strg+K an; ganze Synonyme („kiste“) kommen vor Teiltreffern. Tutorial „Erste Schritte“ folgt dem Fenster „Wie hoch?“.
+- Handy bis 700 px: eine Spalte, Werkzeuge zum Wischen, Fenster als Blatt über der Werkzeugleiste.
+- Behoben: Türen und Fenster in geschlossenen Wänden lagen je nach Zeichenrichtung neben der Wand und fehlten; Hauptebenen verdeckten nach der ersten Skizze die Zeichnung; rote Schnittkörper beim Öffnen; Konsolenfehler bei Bohrungen.
+- Tests: `examples.test.ts`, `primitives.test.ts`, `walls.openings.test.ts`, `e2e/start-examples.spec.ts`.
