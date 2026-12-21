@@ -21,6 +21,8 @@ export const MATERIALS: MaterialDef[] = [
   { id: 'concrete', color: 0xa9a8a3, roughness: 0.85, metalness: 0, pattern: 'concrete', scale: 2, density: 2400 },
   { id: 'brick', color: 0xa4553b, roughness: 0.85, metalness: 0, pattern: 'brick', scale: 0.5, density: 1800 },
   { id: 'oak', color: 0xc49a6c, roughness: 0.6, metalness: 0, pattern: 'wood', scale: 1, density: 700 },
+  { id: 'spruce', color: 0xdcbf8f, roughness: 0.65, metalness: 0, pattern: 'wood', scale: 1, density: 450 },
+  { id: 'glulam', color: 0xd2ab74, roughness: 0.6, metalness: 0, pattern: 'wood', scale: 1, density: 430 },
   { id: 'walnut', color: 0x6b4a33, roughness: 0.55, metalness: 0, pattern: 'wood', scale: 1, density: 650 },
   { id: 'tiles', color: 0xe8e8e4, roughness: 0.3, metalness: 0, pattern: 'tiles', scale: 0.6, density: 2000 },
   { id: 'stone', color: 0x8c8f93, roughness: 0.7, metalness: 0, pattern: 'concrete', scale: 1.2, density: 2600 },

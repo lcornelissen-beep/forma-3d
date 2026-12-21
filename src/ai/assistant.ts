@@ -24,6 +24,7 @@ import { cycleTime } from '../core/motion';
 import { sanitizeWebLine, simulateWeb, webReport, WEB_MATERIALS } from '../core/webTension';
 import { flowReport, sanitizeFlow, simulateFlow } from '../core/flowSim';
 import { buildTurnedPart, type TurnedPartSpec } from '../core/turnedPart';
+import { buildRoofFrame, type RoofFrameResult } from '../core/roofFrame';
 import { LIBRARY_TOPICS, readKnowledge } from './library';
 import { TOOLBOX, tbDims, tbInsert, tbItem, tbParams, tbSearch } from '../core/toolbox/catalog';
 
@@ -57,7 +58,7 @@ export const TOOLS: BetaTool[] = [
   {
     name: 'add_features',
     description:
-      'Append new features to the history, in order. Each one must be a complete Feature object as in the types (with type, name and all required fields). Give each a new unique id; later features in the same call may refer to earlier ones (e.g. a rect and then a pushpull with target = the rect id). Turned parts (flanges, hubs, shafts, bushes): one {type:"turned_part", …} in mm straight from the drawing (outer, bore, chamfers, holes on pitch circles) — FORMA places every hole itself; see read_knowledge drawing_to_model.',
+      'Append new features to the history, in order. Each one must be a complete Feature object as in the types (with type, name and all required fields). Give each a new unique id; later features in the same call may refer to earlier ones (e.g. a rect and then a pushpull with target = the rect id). Turned parts (flanges, hubs, shafts, bushes): one {type:"turned_part", …} in mm straight from the drawing (outer, bore, chamfers, holes on pitch circles) — FORMA places every hole itself; see read_knowledge drawing_to_model. Timber roof frame (Dachstuhl, purlin roof with rafters, purlins, posts, braces, hip rafters, sized, timber list): one {type:"roof_frame", length, depth, x0, z0, floor, knee, kind:"gable"|"hip", pitch, ridge:"x"|"z"} in m/° in its own call.',
     input_schema: {
       type: 'object',
       properties: { features: { type: 'array', items: { type: 'object' } } },
@@ -427,9 +428,21 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
     const ids = new Set(doc.features.map((f) => f.id));
     const added: Feature[] = [];
     const notes: string[] = [];
+    const kits: RoofFrameResult[] = [];
     // turned_part: a whole lathe part from drawing dimensions (mm); expands into sketch + revolve + holes
     const expanded: unknown[] = [];
     for (const [i, raw] of list.entries()) {
+      if (raw && typeof raw === 'object' && (raw as { type?: unknown }).type === 'roof_frame') {
+        const o2 = raw as Record<string, unknown>;
+        const num2 = (k: string, lo: number, hi: number) => (typeof o2[k] === 'number' && (o2[k] as number) >= lo && (o2[k] as number) <= hi ? (o2[k] as number) : undefined);
+        const length = num2('length', 3, 60);
+        const depth = num2('depth', 3, 30);
+        if (!length || !depth) return fail(`features[${i}] roof_frame: needs length (along the ridge) and depth in m (outer wall faces).`);
+        const rafter = Array.isArray(o2.rafter) && o2.rafter.length === 2 && o2.rafter.every((v) => typeof v === 'number') ? (o2.rafter as [number, number]) : undefined;
+        const spec = Object.fromEntries(Object.entries({ length, depth, x0: num2('x0', -1e3, 1e3), z0: num2('z0', -1e3, 1e3), floor: num2('floor', -10, 100), knee: num2('knee', 0, 2), wall: num2('wall', 0.1, 1), pitch: num2('pitch', 15, 60), eave: num2('eave', 0, 1.5), verge: num2('verge', 0, 1.5), snow: num2('snow', 0, 10), dead: num2('dead', 0.2, 3), spacing: num2('spacing', 0.4, 1.2), kind: o2.kind === 'hip' ? 'hip' : 'gable', ridge: o2.ridge === 'z' ? 'z' : 'x', middle: o2.middle === 'yes' || o2.middle === 'no' ? o2.middle : 'auto', rafter }).filter(([, v]) => v !== undefined));
+        kits.push(buildRoofFrame(spec as Parameters<typeof buildRoofFrame>[0], hostLang ?? 'de'));
+        continue;
+      }
       if (raw && typeof raw === 'object' && (raw as { type?: unknown }).type === 'turned_part') {
         const tp = buildTurnedPart(raw as TurnedPartSpec);
         if (tp.error) return fail(`features[${i}] turned_part: ${tp.error}`);
@@ -452,6 +465,13 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       const missing = refs.find((r) => !ids.has(r));
       if (missing) return fail(`${f.name} refers to ${missing}, which does not exist.`);
     }
+    if (!added.length && kits.length) {
+      const after = kits.reduce((d, k) => addKit(d, k), doc);
+      const n = kits.reduce((sum, k) => sum + k.list.reduce((s2, e) => s2 + e.count, 0), 0);
+      const listText = kits.flatMap((k) => k.list.map((e) => `${e.pos}: ${e.count}× ${e.name} ${e.b}/${e.h} ${e.length} m ${e.grade}`)).join('; ');
+      return { doc: after, select: [], summary: `${n} Hölzer`, result: `Roof frame with ${n} timbers. Design notes: ${kits.flatMap((k) => k.notes).join(' | ')} Timber list: ${listText}.${errorsFor(doc, after)}`, isError: false };
+    }
+    if (kits.length) return fail('Put roof_frame in its own add_features call.');
     const after = applyParams({ ...doc, features: [...doc.features, ...added] });
     const names = [...new Set(added.map((f) => f.name.replace(/ #\d+$/, '')))].join(', ');
     const made = added.length > 12 ? `${added.length} features (${names}); ids ${added.map((f) => f.id).join(', ')}` : added.map((f) => `${f.name} (${f.id})`).join(', ');

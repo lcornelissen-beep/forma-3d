@@ -243,6 +243,7 @@ export interface AppState {
   motion: { open: boolean; playing: boolean; speed: number; sequence: boolean; tab?: 'motion' | 'plc' };
   /** machine templates dialog */
   machineOpen: boolean;
+  roofFrameOpen: boolean;
   /** roof membrane (Roiguard) shown on the roof faces */
   foil: boolean;
   /** strength check (FEM) panel and the state of its run */
@@ -398,6 +399,7 @@ export function createInitialState(): AppState {
     stickyTool: p.stickyTool,
     motion: { open: false, playing: false, speed: 1, sequence: true },
     machineOpen: false,
+    roofFrameOpen: false,
     foil: false,
     femOpen: false,
     printOpen: false,

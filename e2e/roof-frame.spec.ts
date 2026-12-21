@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+
+test('roof frame: choices only, a hip purlin roof from single timbers with the timber list', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  await page.waitForTimeout(1000);
+  await page.getByTestId('open-palette').click();
+  await page.getByTestId('palette-input').fill('dachstuhl');
+  await page.getByTestId('palette-input').press('Enter');
+  const dlg = page.getByTestId('roof-frame-dialog');
+  await expect(dlg).toBeVisible();
+  await expect(dlg).toContainText('Größe unten wählen');
+  await page.getByTestId('roof-kind').getByRole('radio', { name: 'Walmdach' }).click();
+  await page.getByTestId('roof-pitch').getByRole('radio', { name: '40°' }).click();
+  await page.getByTestId('roof-length').getByRole('radio', { name: '16 m' }).click();
+  await page.getByTestId('roof-depth').getByRole('radio', { name: '10,5 m' }).click();
+  await dlg.screenshot({ path: 'test-results/roof-frame-dialog.png' });
+  await page.getByTestId('roof-build').click();
+  const notes = page.getByTestId('roof-notes');
+  await expect(notes).toContainText('Walmdach als Pfettendach');
+  await expect(notes).toContainText('Gratsparren');
+  await expect(notes).not.toContainText('✗');
+  const list = page.getByTestId('roof-list');
+  for (const n of ['Sparren', 'Schifter', 'Gratsparren', 'Fußpfette', 'Mittelpfette', 'Firstpfette', 'Stiel', 'Kopfband', 'Zange']) await expect(list.getByRole('cell', { name: n, exact: true }).first()).toBeVisible();
+  await dlg.screenshot({ path: 'test-results/roof-frame-list.png' });
+  const download = page.waitForEvent('download');
+  await page.getByTestId('roof-csv').click();
+  expect((await download).suggestedFilename()).toBe('Holzliste.csv');
+  const parts = await page.evaluate(() => (window as any).__forma.parts() as { name: string }[]);
+  expect(parts.some((p) => p.name === 'Dachstuhl – Gratsparren')).toBe(true);
+  await page.getByTestId('roof-close').click();
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: 'test-results/roof-frame-3d.png' });
+});

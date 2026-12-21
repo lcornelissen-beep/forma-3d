@@ -20,6 +20,7 @@ import { CalcPanel } from './CalcPanel';
 import { MachineDialog } from './MachineDialog';
 import { SchematicDialog } from './SchematicDialog';
 import { PlantDialog } from './PlantDialog';
+import { RoofFrameDialog } from './RoofFrameDialog';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
@@ -784,6 +785,7 @@ export function App() {
       <MachineDialog />
       <SchematicDialog />
       <PlantDialog />
+      <RoofFrameDialog />
       <ContextMenu />
       <ToastView />
       <Tooltips />

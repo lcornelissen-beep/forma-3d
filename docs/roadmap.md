@@ -504,3 +504,10 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Rebuild-Prüfung `hole-miss`: eine Bohrung, die nichts schneidet (Startpunkt neben dem Körper oder Richtung aus dem Material), ist ein Fehler; die KI bekommt ihn mit Hinweis zurück. Geprüft werden Extrusionen und volle Drehkörper (andere Körper werden nicht beurteilt).
 - KI-Wissen: Kapitel `drawing_to_model` (Lesereihenfolge, Lochangaben, Schnitte/Details, Zählen in der Kreisansicht, Prüfliste vor der Antwort).
 - Test: Flanschplatte (Nabe Ø100/Ø120, Flansch Ø300, 12× Ø12,5 auf Ø270, 6× M10 auf Ø136, 4 Gruppen je 6× M4 auf Ø34) in `turnedPart.test.ts`.
+
+## Technik 36 (Konstruierter Dachstuhl, 21.12.)
+- `core/roofFrame.ts`: Pfettendach (Sattel- oder Walmdach) aus Einzelhölzern: Sparren mit Kerven auf jeder Pfette und Lotschnitten, Fuß-/Mittel-/Firstpfette (auf Walmdächern als Kranz), Gratsparren (tiefer, Neigung atan(tan α/√2)), Schifter bis an den Grat, Stiele mitten zwischen den Sparren mit Kopfbändern, Zangenpaare und Firstlaschen je Sparrenpaar.
+- Bemessung vereinfacht nach EN 1995/EN 1991-1-3: Eigengewicht + Schnee (μ1 nach Neigung), Biegung und Durchbiegung l/300 für Sparren und Pfetten (C24, GL24h), Knicken der Stiele; Mittelpfette automatisch bei großer Sparrenstützweite. Holzliste mit Positionen, CSV.
+- Bedienung: Befehl „Dachstuhl (Zimmerer)“ (Architektur), nur Auswahlfelder; Grundriss aus dem gewählten Raum, First entlang der längeren Seite. KI: add_features [{type:'roof_frame', …}].
+- Neue Materialien: Nadelholz C24, Brettschichtholz GL24h. Tests: roofFrame.test.ts, e2e/roof-frame.spec.ts.
+- Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
