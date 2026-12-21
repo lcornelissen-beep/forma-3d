@@ -10,6 +10,8 @@ const JUMBOS = [600, 800, 1000];
 const TAPES = [19, 25, 38, 50, 75];
 const ROLLS = [90, 110, 150];
 const SPEEDS = [100, 200, 300];
+const MASSES = [2, 5, 10, 20];
+const CYCLES = [3, 4, 6, 8];
 
 /** Machine from a template: pick, build, read the sizing, play the motion. */
 export function MachineDialog() {
@@ -22,6 +24,8 @@ export function MachineDialog() {
   const [tape, setTape] = useState(50);
   const [roll, setRoll] = useState(110);
   const [speed, setSpeed] = useState(200);
+  const [mass, setMass] = useState(5);
+  const [cycle, setCycle] = useState(4);
   const [notes, setNotes] = useState<string[] | null>(null);
   if (!open) return null;
   const close = () => {
@@ -29,7 +33,7 @@ export function MachineDialog() {
     setState({ machineOpen: false });
   };
   const build = () => {
-    const res = buildMachine(tpl, { ...SLITTER_DEFAULTS, webWidth: width / 1000, jumboDia: jumbo / 1000, slitWidth: tape / 1000, rollDia: roll / 1000, speed }, lang);
+    const res = tpl === 'pick_place' ? buildMachine(tpl, { mass, cycle }, lang) : buildMachine(tpl, { ...SLITTER_DEFAULTS, webWidth: width / 1000, jumboDia: jumbo / 1000, slitWidth: tape / 1000, rollDia: roll / 1000, speed }, lang);
     commit(addKit(getState().doc, res), { selection: [] });
     // dozens of parts: name tags would cover the machine (switch on with "Bauteilnamen")
     setState({ labels: false });
@@ -82,18 +86,27 @@ export function MachineDialog() {
             <div className="field">
               <span>{t('machine.template')}</span>
               <div className="choice-options">
-                {(['tape_line', 'slitter_rewinder'] as const).map((k) => (
+                {(['tape_line', 'slitter_rewinder', 'pick_place'] as const).map((k) => (
                   <button key={k} className={`btn${tpl === k ? ' primary' : ''}`} onClick={() => setTpl(k)} aria-pressed={tpl === k} data-testid={`machine-tpl-${k}`}>
-                    {t(k === 'tape_line' ? 'machine.line' : 'machine.slitter')}
+                    {t(k === 'tape_line' ? 'machine.line' : k === 'pick_place' ? 'machine.pickPlace' : 'machine.slitter')}
                   </button>
                 ))}
               </div>
             </div>
-            {pick(t('machine.width'), width, setWidth, WIDTHS, 'mm', 'width')}
-            {pick(t('machine.jumbo'), jumbo, setJumbo, JUMBOS, 'mm', 'jumbo')}
-            {pick(t('machine.tape'), tape, setTape, TAPES, 'mm', 'tape')}
-            {pick(t('machine.roll'), roll, setRoll, ROLLS, 'mm', 'roll')}
-            {pick(t('machine.speed'), speed, setSpeed, SPEEDS, 'm/min', 'speed')}
+            {tpl === 'pick_place' ? (
+              <>
+                {pick(t('machine.mass'), mass, setMass, MASSES, 'kg', 'mass')}
+                {pick(t('machine.cycle'), cycle, setCycle, CYCLES, 's', 'cycle')}
+              </>
+            ) : (
+              <>
+                {pick(t('machine.width'), width, setWidth, WIDTHS, 'mm', 'width')}
+                {pick(t('machine.jumbo'), jumbo, setJumbo, JUMBOS, 'mm', 'jumbo')}
+                {pick(t('machine.tape'), tape, setTape, TAPES, 'mm', 'tape')}
+                {pick(t('machine.roll'), roll, setRoll, ROLLS, 'mm', 'roll')}
+                {pick(t('machine.speed'), speed, setSpeed, SPEEDS, 'm/min', 'speed')}
+              </>
+            )}
             <div className="dialog-actions">
               <button className="btn" onClick={close}>{t('machine.cancel')}</button>
               <button className="btn primary" onClick={build} data-testid="machine-build">{t('machine.build')}</button>

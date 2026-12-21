@@ -91,8 +91,13 @@ test('circuit diagram: sheets from the machine, cross references, SVG download',
   await page.getByRole('tab', { name: /Betriebsmittelliste/ }).click();
   expect(await svgOf()).toContain('Betriebsmittelliste');
   // terminal diagram and cable list with lengths from the 3D model
-  await page.getByRole('tab', { name: /Klemmenplan/ }).first().click();
-  const term = await svgOf();
+  // Der Klemmenplan kann mehrere Blätter haben (viele Antriebe): alle zusammen prüfen.
+  const termTabs = page.getByRole('tab', { name: /Klemmenplan/ });
+  let term = '';
+  for (let i = (await termTabs.count()) - 1; i >= 0; i--) {
+    await termTabs.nth(i).click();
+    term += await svgOf();
+  }
   for (const t of ['-XD1', '-QA1:2', '-MA1:U1', 'GNYE', 'BK']) expect(term).toContain(t);
   await page.waitForTimeout(300);
   await dlg.screenshot({ path: 'test-results/schematic-terminals.png' });

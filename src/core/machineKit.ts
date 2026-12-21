@@ -8,6 +8,9 @@
  */
 import type { Feature, FormaDocument, Joint, Part, Vec2 } from './model';
 import { newId } from './model';
+import { beltDrive, flangeBearing, gearMotorUnit, iso15552, jawCoupling, linearAxis, operatorPanel, pillowBlock, profileGuard, proxSensor, stackLight, steppedShaft, weldFrame } from './machineElements';
+import { conveyorDetailed, driveUnit, pickPlaceStation, type PickPlaceParams } from './machineAssemblies';
+import { designAxis, designCylinder } from './machineDesign';
 
 export type V3 = [number, number, number];
 type Lang = 'de' | 'en';
@@ -22,6 +25,8 @@ export interface KitPart {
   fixed?: boolean;
   /** keys of the sequence steps in which this part moves */
   steps?: string[];
+  /** more pieces of the same shape (bolts, feet): offsets from the original */
+  copies?: { move: V3; turn: V3 }[];
 }
 
 export interface KitStep {
@@ -87,15 +92,34 @@ export class Kit {
   }
 
   /** Plate with any outline in the x/height plane, `thick` deep along +z from z0. */
-  profileXY(name: string, pts: Vec2[], z0: number, thick: number, material?: string): string {
+  profileXY(name: string, pts: Vec2[], z0: number, thick: number, material?: string, bulges?: number[]): string {
     const id = newId('polyline');
-    return this.push({ id, type: 'polyline', name: `${name} ${this.L('Skizze', 'sketch')}`, points: pts.map((p) => ({ x: r3(p.x), y: r3(p.y) })), closed: true, face: { origin: { x: 0, y: r3(z0) }, u: { x: 1, y: 0 } } } as Feature, name, thick, material);
+    return this.push({ id, type: 'polyline', name: `${name} ${this.L('Skizze', 'sketch')}`, points: pts.map((p) => ({ x: r3(p.x), y: r3(p.y) })), closed: true, ...(bulges ? { bulges } : {}), face: { origin: { x: 0, y: r3(z0) }, u: { x: 1, y: 0 } } } as Feature, name, thick, material);
+  }
+
+  /** Plate with any outline in the z/height plane (points: x = world z, y = height), `len` long along +x from x0. */
+  profileZY(name: string, pts: Vec2[], x0: number, len: number, material?: string, bulges?: number[]): string {
+    const id = newId('polyline');
+    // sketch on a vertical plane facing +x: sketch x runs along −z (as in cylX), so the outline is mirrored
+    return this.push({ id, type: 'polyline', name: `${name} ${this.L('Skizze', 'sketch')}`, points: pts.map((p) => ({ x: r3(-p.x), y: r3(p.y) })), closed: true, ...(bulges ? { bulges: bulges.map((b) => -b) } : {}), face: { origin: { x: r3(x0), y: 0 }, u: { x: 0, y: -1 } } } as Feature, name, len, material);
   }
 
   /** Flat shape lying on a level (plan polygon x/z), `h` high. */
-  plan(name: string, pts: Vec2[], y0: number, h: number, material?: string): string {
+  plan(name: string, pts: Vec2[], y0: number, h: number, material?: string, bulges?: number[]): string {
     const id = newId('polyline');
-    return this.push({ id, type: 'polyline', name: `${name} ${this.L('Skizze', 'sketch')}`, points: pts.map((p) => ({ x: r3(p.x), y: r3(p.y) })), closed: true, ...(y0 ? { elevation: r3(y0) } : {}) } as Feature, name, h, material);
+    return this.push({ id, type: 'polyline', name: `${name} ${this.L('Skizze', 'sketch')}`, points: pts.map((p) => ({ x: r3(p.x), y: r3(p.y) })), closed: true, ...(bulges ? { bulges } : {}), ...(y0 ? { elevation: r3(y0) } : {}) } as Feature, name, h, material);
+  }
+
+  /**
+   * Weldment from steel sections (frames.ts) along a straight line: plan points at a height, or points
+   * (x, height) on the vertical plane z = `onZ`. Gives the real section, mitres and the cut list.
+   */
+  weld(name: string, pts: Vec2[], closed: boolean, section: string, at: { y?: number; onZ?: number }, material = 'machineBlue'): string {
+    const id = newId('polyline');
+    const pp = newId('pushpull');
+    const sk = { id, type: 'polyline', name: `${name} ${this.L('Linie', 'line')}`, points: pts.map((p) => ({ x: r3(p.x), y: r3(p.y) })), closed, ...(at.onZ !== undefined ? { face: { origin: { x: 0, y: r3(at.onZ) }, u: { x: 1, y: 0 } } } : at.y ? { elevation: r3(at.y) } : {}) } as Feature;
+    this.features.push(sk, { id: pp, type: 'pushpull', name, target: id, distance: 0.001, frame: { section, corner: 'miter' }, material } as Feature);
+    return pp;
   }
 
   part(name: string, bodies: string[], opts: Omit<KitPart, 'name' | 'bodies'> = {}) {
@@ -109,50 +133,49 @@ export class Kit {
 
 // ---------------------------------------------------------------- standard components
 
-/** Flange bearing housing (UCF-like) on the outside of a side frame, around a shaft along z. */
-function bearing(k: Kit, x: number, y: number, z: number, d: number, outward: 1 | -1): string {
-  const len = Math.max(0.04, d * 0.8);
-  return k.cylZ(k.L('Lagergehäuse', 'bearing housing'), [x, y, outward > 0 ? z : z - len], d * 1.25, len, 'machineBlue');
-}
-
 /**
- * A roller (or shaft with a roll) across the machine between two side frames, with bearings outside both
- * frames and a visible clamping lug so the turning shows. Returns the body ids.
+ * A roller (or shaft with a roll) across the machine between two side frames, with UCF flange bearings
+ * bolted to the outside of both frames (their own fixed part) and a visible clamping lug so the turning
+ * shows. Returns the bodies that turn.
  */
-export function roller(k: Kit, o: { name: string; x: number; y: number; r: number; face: number; inner: number; frameT: number; shaft?: number; material?: string; lug?: boolean }): string[] {
+export function roller(k: Kit, o: { name: string; x: number; y: number; z?: number; r: number; face: number; inner: number; frameT: number; shaft?: number; material?: string; lug?: boolean }): string[] {
   const shaft = o.shaft ?? Math.max(0.02, Math.min(0.05, o.r * 0.45));
+  const zc = o.z ?? 0;
   const zi = o.inner / 2;
   const zo = zi + o.frameT;
   const ids: string[] = [];
-  ids.push(k.cylZ(o.name, [o.x, o.y, -o.face / 2], o.r, o.face, o.material ?? 'aluminium'));
-  ids.push(k.cylZ(`${o.name} – ${k.L('Welle', 'shaft')}`, [o.x, o.y, -zo - 0.1], shaft, 2 * zo + 0.2, 'steel'));
-  // bearing housings outside the side frames (none on rollers that hang on arms)
-  if (o.frameT > 0.005) for (const s of [-1, 1] as const) ids.push(bearing(k, o.x, o.y, s * zo, shaft * 2, s));
-  if (o.lug !== false) ids.push(k.box(`${o.name} – ${k.L('Mitnehmer', 'driver lug')}`, [o.x + shaft * 0.6, o.y - shaft * 0.3, zo + 0.1], [shaft * 1.6, shaft * 0.6, 0.012], 'signalRed'));
+  ids.push(k.cylZ(o.name, [o.x, o.y, zc - o.face / 2], o.r, o.face, o.material ?? 'aluminium'));
+  ids.push(k.cylZ(`${o.name} – ${k.L('Welle', 'shaft')}`, [o.x, o.y, zc - zo - 0.1], shaft, 2 * zo + 0.2, 'steel'));
+  // flange bearings outside the side frames (none on rollers that hang on arms)
+  if (o.frameT > 0.005) {
+    const bodies: string[] = [];
+    let code = '';
+    for (const s of [-1, 1] as const) {
+      const fb = flangeBearing(k, [o.x, o.y, zc + s * zo], 'z', s, shaft * 1000);
+      code = fb.code;
+      bodies.push(...fb.bodies);
+    }
+    k.part(`${o.name} – ${k.L('Flanschlager', 'flange bearings')} ${code} (2×)`, bodies, { material: 'machineBlue' });
+  }
+  if (o.lug !== false) ids.push(k.box(`${o.name} – ${k.L('Mitnehmer', 'driver lug')}`, [o.x + shaft * 0.6, o.y - shaft * 0.3, zc + zo + 0.1], [shaft * 1.6, shaft * 0.6, 0.012], 'signalRed'));
   return ids;
 }
 
-/** Geared motor (motor + gearbox) on a shaft end along z, outside the drive side. */
-export function gearMotor(k: Kit, name: string, x: number, y: number, z: number, kw: number): string[] {
-  // size grows with power (rough IEC frame sizes: 0.37 kW ≈ 71, 1.5 kW ≈ 90, 4 kW ≈ 112)
-  const d = 0.12 + Math.min(0.14, kw * 0.025);
-  const gear = k.box(`${name} – ${k.L('Getriebe', 'gearbox')}`, [x - d * 0.7, y - d * 0.7, z - d * 1.1], [d * 1.4, d * 1.4, d * 1.1], 'machineBlue');
-  const motor = k.cylZ(`${name} – ${k.L('Motor', 'motor')}`, [x, y, z - d * 1.1 - d * 2.2], d / 2, d * 2.2, 'ral7035');
-  const fan = k.cylZ(`${name} – ${k.L('Lüfterhaube', 'fan cover')}`, [x, y, z - d * 1.1 - d * 2.2 - 0.03], d / 2 * 0.95, 0.03, 'black');
-  return [gear, motor, fan];
+/**
+ * Gear motor flange-mounted on the drive side: output shaft end at (x, y, z), the unit lies behind it
+ * towards −z. Helical gear unit and IEC motor (or servo) in detail, sized by the power.
+ */
+export function gearMotor(k: Kit, name: string, x: number, y: number, z: number, kw: number, opts: { servo?: boolean; torque?: number } = {}): string[] {
+  return gearMotorUnit(k, name, [x, y, z], 'z', -1, { kw, mount: 'flange', ...opts }).bodies;
 }
 
-/** Pneumatic cylinder (ISO 15552) along an axis: barrel part fixed, rod part as slider. */
-export function pneumaticCylinder(k: Kit, name: string, base: V3, dir: 'x' | 'y' | 'z', bore: number, stroke: number, period = 4, steps?: string[]): void {
-  const L = bore * 2.2 + stroke * 1.05;
-  const rod = Math.max(0.01, bore * 0.32);
-  const barrel = dir === 'x' ? k.cylX(`${name} – ${k.L('Zylinderrohr', 'barrel')}`, base, bore * 0.65, L, 'aluminium') : dir === 'z' ? k.cylZ(`${name} – ${k.L('Zylinderrohr', 'barrel')}`, base, bore * 0.65, L, 'aluminium') : k.cylY(`${name} – ${k.L('Zylinderrohr', 'barrel')}`, base, bore * 0.65, L, 'aluminium');
-  const tip: V3 = dir === 'x' ? [base[0] + L, base[1], base[2]] : dir === 'z' ? [base[0], base[1], base[2] + L] : [base[0], base[1] + L, base[2]];
-  const rodLen = stroke * 1.1 + 0.03;
-  const rodId = dir === 'x' ? k.cylX(`${name} – ${k.L('Kolbenstange', 'rod')}`, [tip[0] - stroke, tip[1], tip[2]], rod, rodLen, 'steel') : dir === 'z' ? k.cylZ(`${name} – ${k.L('Kolbenstange', 'rod')}`, [tip[0], tip[1], tip[2] - stroke], rod, rodLen, 'steel') : k.cylY(`${name} – ${k.L('Kolbenstange', 'rod')}`, [tip[0], tip[1] - stroke, tip[2]], rod, rodLen, 'steel');
-  const axis: V3 = dir === 'x' ? [1, 0, 0] : dir === 'z' ? [0, 0, 1] : [0, 1, 0];
-  k.part(`${name} (${k.L('Zylinder', 'cylinder')} Ø${Math.round(bore * 1000)}×${Math.round(stroke * 1000)})`, [barrel], { material: 'aluminium' });
-  k.part(`${name} – ${k.L('Kolbenstange', 'rod')}`, [rodId], { material: 'steel', ...(steps ? { steps } : {}), joint: { kind: 'slider', origin: tip, axis, drive: { mode: 'stroke', amp: stroke, period } } });
+/** Pneumatic cylinder (ISO 15552) along an axis: barrel part fixed, rod part as slider. Bore and stroke in m. */
+export function pneumaticCylinder(k: Kit, name: string, base: V3, dir: 'x' | 'y' | 'z', bore: number, stroke: number, period = 4, steps?: string[], sign: 1 | -1 = 1): void {
+  const c = iso15552(k, name, base, dir, sign, bore * 1000, stroke * 1000, dir === 'y' ? 'none' : 'foot');
+  const axis: V3 = dir === 'x' ? [sign, 0, 0] : dir === 'z' ? [0, 0, sign] : [0, sign, 0];
+  k.part(`${name} (${k.L('Zylinder', 'cylinder')} ISO 15552 Ø${c.bore}×${Math.round(stroke * 1000)})`, c.barrel, { material: 'aluminium' });
+  k.part(`${name} – ${k.L('Kolbenstange', 'rod')}`, c.rod, { material: 'steel', ...(steps ? { steps } : {}), joint: { kind: 'slider', origin: c.tip, axis, drive: { mode: 'stroke', amp: stroke, period } } });
+  k.notes.push(k.L(`${name}: ISO 15552 Ø${c.bore}, Kraft bei 6 bar ca. ${Math.round(c.force6)} N.`, `${name}: ISO 15552 Ø${c.bore}, force at 6 bar about ${Math.round(c.force6)} N.`));
 }
 
 /** Emergency stop (ISO 13850): yellow box with red mushroom button, facing +z or −z, at height h. */
@@ -245,22 +268,9 @@ export function euroPallet(k: Kit, x: number, z: number, y = 0): string[] {
   return ids;
 }
 
-/** Belt conveyor along x: frame, legs, belt, drum motor at the end; belt speed in m/min. */
-export function beltConveyor(k: Kit, name: string, x0: number, z: number, len: number, width: number, h: number, speed: number) {
-  const bodies: string[] = [];
-  const side = 0.05;
-  bodies.push(k.box(`${name} – ${k.L('Seitenprofil', 'side rail')}`, [x0, h - 0.12, z - width / 2 - side], [len, 0.12, side], 'aluminium'));
-  bodies.push(k.box(`${name} – ${k.L('Seitenprofil', 'side rail')}`, [x0, h - 0.12, z + width / 2], [len, 0.12, side], 'aluminium'));
-  const legs = Math.max(2, Math.ceil(len / 1.5) + 1);
-  for (let i = 0; i < legs; i++) {
-    const x = x0 + 0.05 + ((len - 0.1) * i) / (legs - 1);
-    for (const zz of [z - width / 2 - side, z + width / 2]) bodies.push(k.box(`${name} – ${k.L('Stütze', 'leg')}`, [x - 0.02, 0, zz], [0.04, h - 0.12, side], 'aluminium'));
-  }
-  bodies.push(k.box(`${name} – ${k.L('Gurt', 'belt')}`, [x0 + 0.04, h - 0.04, z - width / 2], [len - 0.08, 0.008, width], 'rubber'));
-  k.part(name, bodies, { material: 'aluminium' });
-  const drumR = 0.04;
-  const drum = k.cylZ(`${name} – ${k.L('Trommelmotor', 'drum motor')}`, [x0 + len - 0.04, h - 0.04 - drumR + 0.008, -width / 2 + z], drumR, width, 'steel');
-  k.part(`${name} – ${k.L('Trommelmotor', 'drum motor')}`, [drum], { material: 'steel', steps: ['unload'], joint: { kind: 'revolute', origin: [x0 + len - 0.04, h - 0.032 - drumR + 0.008, z], axis: [0, 0, -1], drive: { mode: 'turn', rpm: speed / (2 * Math.PI * drumR) } } });
+/** Belt conveyor along x in detail (see conveyorDetailed); belt speed in m/min. */
+export function beltConveyor(k: Kit, name: string, x0: number, z: number, len: number, width: number, h: number, speed: number, steps: string[] = ['unload']) {
+  conveyorDetailed(k, { name, x0, z, len, width, h, speed, steps });
 }
 
 // ---------------------------------------------------------------- slitter rewinder
@@ -415,7 +425,7 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
     }
     bodies.push(k.box(`${s.name} – ${k.L('Mitnehmer', 'driver lug')}`, [s.x + 0.02, s.y - 0.01, Z(zi + t + 0.08)], [0.05, 0.02, 0.012], 'signalRed'));
     k.part(`${s.name} ${k.L('mit Fertigrollen', 'with finished rolls')}`, bodies, { material: 'tape', steps: ['wind'], joint: { kind: 'revolute', origin: [s.x, s.y, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: rpmR } } });
-    const mot = gearMotor(k, `${k.L('Wickelantrieb', 'rewind drive')} ${si + 1}`, s.x, s.y, Z(-zi - t - 0.08), 1.1);
+    const mot = gearMotor(k, `${k.L('Wickelantrieb', 'rewind drive')} ${si + 1}`, s.x, s.y, Z(-zi - t - 0.08), 1.1, { servo: true });
     k.part(`${k.L('Wickelantrieb', 'rewind drive')} ${si + 1} (${k.L('Servo-Getriebemotor', 'servo gear motor')} 1,1 kW)`, mot, { material: 'machineBlue' });
     // lay-on roller presses the tape onto the growing roll (no air, straight edges)
     const lay = roller(k, { name: `${k.L('Andrückwalze', 'lay-on roller')} ${si + 1}`, x: s.x - rw - 0.05, y: s.y + (si ? 0.02 : -0.02), r: 0.04, face: W + 0.05, inner: inner - 0.06, frameT: 0.001, material: 'rubber' });
@@ -455,7 +465,7 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
   k.part(k.L('Materialbahn (Klebeband)', 'web (adhesive tape)'), [webIn, webUp, webDown], { material: 'tape' });
 
   // main drive: knife shaft and bottom shaft, servo with belt under a cover on the drive side
-  const main = gearMotor(k, k.L('Hauptantrieb', 'main drive'), sx, sy - 0.07, Z(-zi - t - 0.06), 2.2);
+  const main = gearMotor(k, k.L('Hauptantrieb', 'main drive'), sx, sy - 0.07, Z(-zi - t - 0.06), 2.2, { servo: true });
   const belt = k.box(k.L('Riemenschutz', 'belt guard'), [sx - 0.12, sy - 0.2, Z(-zi - t - 0.06)], [0.24, 0.34, 0.05], 'safetyYellow');
   k.part(k.L('Hauptantrieb Messer (Servo 2,2 kW + Zahnriemen)', 'knife main drive (servo 2.2 kW + toothed belt)'), [...main, belt], { material: 'machineBlue' });
 
@@ -689,7 +699,7 @@ export function addKit(doc: FormaDocument, res: KitResult): FormaDocument {
     names.add(name);
     const id = newId('part');
     byName.set(kp.name, id);
-    added.push({ id, name, bodies: kp.bodies, ...(kp.qty ? { qty: kp.qty } : {}), ...(kp.fixed !== false ? { fixed: true } : {}), ...(kp.joint ? { joint: kp.joint } : {}) });
+    added.push({ id, name, bodies: kp.bodies, ...(kp.qty ? { qty: kp.qty } : {}), ...(kp.copies?.length ? { copies: kp.copies.map((c) => ({ move: c.move.map(r3) as V3, turn: c.turn })) } : {}), ...(kp.fixed !== false ? { fixed: true } : {}), ...(kp.joint ? { joint: kp.joint } : {}) });
   }
   // couplings and parents name parts by their kit names: store ids
   for (const p of added) {
@@ -712,10 +722,14 @@ export function addKit(doc: FormaDocument, res: KitResult): FormaDocument {
   return { ...doc, features: [...doc.features, ...features], parts: [...parts, ...added], ...(steps.length ? { motionSteps: [...(doc.motionSteps ?? []), ...steps] } : {}) };
 }
 
-export type MachineTemplate = 'slitter_rewinder' | 'tape_line';
+export type MachineTemplate = 'slitter_rewinder' | 'tape_line' | 'pick_place';
 
-export function buildMachine(template: MachineTemplate, params: Partial<SlitterParams>, lang: Lang): KitResult {
+export function buildMachine(template: MachineTemplate, params: Partial<SlitterParams> & Partial<PickPlaceParams>, lang: Lang): KitResult {
   const k = new Kit(lang);
+  if (template === 'pick_place') {
+    pickPlaceStation(k, params);
+    return k.result();
+  }
   return template === 'tape_line' ? tapeLine(k, params) : slitterRewinder(k, params);
 }
 
@@ -723,7 +737,30 @@ export function buildMachine(template: MachineTemplate, params: Partial<SlitterP
 
 /** One component the assistant places; sizes in m, positions in world x, height, z. */
 export interface ComponentSpec {
-  type: 'box' | 'cylinder' | 'roller' | 'gear_motor' | 'pneumatic_cylinder' | 'belt_conveyor' | 'fence' | 'estop' | 'euro_pallet' | 'floor_marking' | 'flow_arrow';
+  type:
+    | 'box'
+    | 'cylinder'
+    | 'roller'
+    | 'gear_motor'
+    | 'pneumatic_cylinder'
+    | 'belt_conveyor'
+    | 'fence'
+    | 'estop'
+    | 'euro_pallet'
+    | 'floor_marking'
+    | 'flow_arrow'
+    | 'drive_unit'
+    | 'pillow_block'
+    | 'flange_bearing'
+    | 'shaft'
+    | 'coupling'
+    | 'belt_drive'
+    | 'linear_axis'
+    | 'machine_frame'
+    | 'guard'
+    | 'stack_light'
+    | 'operator_panel'
+    | 'sensor';
   name?: string;
   material?: string;
   /** box: min corner; cylinder/roller/gear_motor/cylinder base: start point; estop/pallet: position */
@@ -751,8 +788,36 @@ export interface ComponentSpec {
   points?: number[][];
   /** part name of the step(s) in the sequence that move this part */
   steps?: string[];
-  /** estop facing +z (1) or −z (−1) */
+  /** estop facing +z (1) or −z (−1); gear motor: side of the motor; bearings: outward side */
   facing?: number;
+  /** drive_unit: what is driven and the load */
+  drive?: 'conveyor' | 'roller' | 'lift' | 'turntable';
+  load_kg?: number;
+  torque?: number;
+  span?: number;
+  drum?: number;
+  face?: number;
+  base_y?: number;
+  /** standard element sizes (mm) */
+  shaft_mm?: number;
+  d1_mm?: number;
+  d2_mm?: number;
+  width_mm?: number;
+  segments?: number[][];
+  keys?: number[][];
+  mount?: 'foot' | 'flange';
+  servo?: boolean;
+  /** pneumatic cylinder sized from a force (N) */
+  force?: number;
+  /** linear axis: time per stroke (s), rail size */
+  time?: number;
+  rail?: number;
+  section?: string;
+  plate?: number;
+  door?: boolean;
+  roof?: boolean;
+  /** sensor thread M12 / M18 */
+  thread_mm?: number;
 }
 
 const v3of = (a: number[] | undefined, d: V3 = [0, 0, 0]): V3 => (Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x)) ? [a[0], a[1], a[2]] : d);
@@ -786,28 +851,30 @@ export function components(k: Kit, list: ComponentSpec[]): { result: KitResult; 
         const r = c.radius ?? 0.05;
         const inner = c.inner ?? (c.length ?? 1) + 0.2;
         const frameT = c.frame ?? 0.03;
-        const ids = roller(k, { name, x: pos[0], y: pos[1], r, face: c.length ?? inner - 0.1, inner, frameT, material: c.material });
-        // rollers sit across z centred on the given z
-        const shift = pos[2];
-        if (shift) for (const f of k.features.slice(-ids.length * 2)) if (f.type === 'circle' && f.face) f.face = { ...f.face, origin: { x: f.face.origin.x, y: f.face.origin.y + shift } };
-        else if (f.type === 'rect') f.y += shift;
+        const ids = roller(k, { name, x: pos[0], y: pos[1], z: pos[2], r, face: c.length ?? inner - 0.1, inner, frameT, material: c.material });
         k.part(name, ids, { material: c.material ?? 'aluminium', ...(steps ? { steps } : {}), joint: { kind: 'revolute', origin: pos, axis: [0, 0, -1], ...(c.rpm ? { drive: { mode: 'turn', rpm: c.rpm } } : {}) } });
         return;
       }
       case 'gear_motor': {
-        const ids = gearMotor(k, name, pos[0], pos[1], pos[2], c.kw ?? 0.75);
-        k.part(`${name} (${fmt(c.kw ?? 0.75, k.lang, 2)} kW)`, ids, { material: 'machineBlue' });
+        const gm = gearMotorUnit(k, name, pos, c.axis === 'x' ? 'x' : 'z', (c.facing ?? -1) >= 0 ? 1 : -1, { kw: c.kw ?? 0.75, ...(c.torque ? { torque: c.torque } : {}), mount: c.mount === 'foot' ? 'foot' : 'flange', servo: !!c.servo });
+        k.part(`${name} (${c.servo ? k.L('Servo', 'servo') : `IEC ${gm.frame}`} ${fmt(c.kw ?? 0.75, k.lang, 2)} kW)`, gm.bodies, { material: 'machineBlue' });
         return;
       }
       case 'pneumatic_cylinder': {
         const ax = c.axis ?? 'x';
-        pneumaticCylinder(k, name, pos, ax, c.bore ?? 0.05, c.stroke ?? 0.1, 4, steps);
+        let bore = c.bore ?? 0.05;
+        const stroke = c.stroke ?? 0.1;
+        if (c.force && c.force > 0) {
+          const des = designCylinder({ force: c.force, stroke: stroke * 1000, lift: ax === 'y' }, k.lang);
+          bore = des.bore / 1000;
+          k.notes.push(...des.notes);
+        }
+        pneumaticCylinder(k, name, pos, ax, bore, stroke, c.time ? c.time * 2 : 4, steps, (c.facing ?? 1) >= 0 ? 1 : -1);
         return;
       }
       case 'belt_conveyor': {
         if (!(c.length && c.length > 0.2)) return errors.push(`${name}: length > 0.2 needed`);
-        beltConveyor(k, name, pos[0], pos[2], c.length, c.width ?? 0.4, c.height ?? 0.85, c.speed ?? 15);
-        if (steps) for (const kp of k.parts.slice(-2)) kp.steps = steps;
+        conveyorDetailed(k, { name, x0: pos[0], z: pos[2], len: c.length, width: c.width ?? 0.4, h: c.height ?? 0.85, speed: c.speed ?? 15, ...(c.load_kg ? { load: c.load_kg } : {}), ...(steps ? { steps } : {}) });
         return;
       }
       case 'fence': {
@@ -835,6 +902,97 @@ export function components(k: Kit, list: ComponentSpec[]): { result: KitResult; 
         const pts = (c.points ?? []).map(pos2).filter((x): x is Vec2 => !!x);
         if (pts.length !== 2) return errors.push(`${name}: from and to points needed`);
         k.part(name, [flowArrow(k, name, pts[0], pts[1], c.material ?? 'flowBlue', c.width ?? 0.4)], { material: c.material ?? 'flowBlue' });
+        return;
+      }
+      case 'drive_unit': {
+        const ax = c.axis === 'x' ? 'x' : 'z';
+        const drive = c.drive ?? (c.torque && c.rpm ? 'roller' : 'conveyor');
+        if (!(c.torque && c.rpm) && !(c.load_kg && c.load_kg > 0)) return errors.push(`${name}: load_kg (+ speed m/s, drum m) or torque + rpm needed`);
+        driveUnit(k, {
+          name,
+          at: pos,
+          axis: ax,
+          ...(c.span ? { span: c.span } : {}),
+          load: { kind: drive, ...(c.load_kg ? { mass: c.load_kg } : {}), ...(c.speed ? { speed: c.speed } : {}), ...(c.drum ? { drum: c.drum } : {}), ...(c.torque ? { torque: c.torque } : {}), ...(c.rpm ? { rpm: c.rpm } : {}) },
+          ...(c.drum && c.face ? { drum: { dia: c.drum, face: c.face, ...(c.material ? { material: c.material } : {}) } } : {}),
+          motorSide: (c.facing ?? 1) >= 0 ? 1 : -1,
+          ...(c.base_y !== undefined ? { baseY: c.base_y } : {}),
+          ...(steps ? { steps } : {}),
+        });
+        return;
+      }
+      case 'pillow_block': {
+        const pb = pillowBlock(k, pos, c.axis === 'x' ? 'x' : 'z', c.shaft_mm ?? 30);
+        k.part(`${name} (${pb.code})`, pb.bodies, { material: 'machineBlue' });
+        return;
+      }
+      case 'flange_bearing': {
+        const fb = flangeBearing(k, pos, c.axis === 'x' ? 'x' : 'z', (c.facing ?? 1) >= 0 ? 1 : -1, c.shaft_mm ?? 30);
+        k.part(`${name} (${fb.code})`, fb.bodies, { material: 'machineBlue' });
+        return;
+      }
+      case 'shaft': {
+        const segs = (c.segments ?? []).filter((q) => Array.isArray(q) && q.length === 2 && q[0] > 0 && q[1] > 0).map((q) => [q[0], q[1]] as [number, number]);
+        if (!segs.length) return errors.push(`${name}: segments [[d_mm, length_mm], …] needed`);
+        const keys = (c.keys ?? []).filter((q) => Array.isArray(q) && q.length === 3).map((q) => [q[0], q[1], q[2]] as [number, number, number]);
+        const ax = c.axis ?? 'z';
+        const sign = (c.facing ?? 1) >= 0 ? 1 : -1;
+        const ids = steppedShaft(k, name, pos, ax, segs, keys, sign);
+        const axis: V3 = ax === 'x' ? [sign, 0, 0] : ax === 'y' ? [0, sign, 0] : [0, 0, sign];
+        k.part(`${name} (C45E)`, ids, { material: 'steel', ...(steps ? { steps } : {}), ...(c.rpm ? { joint: { kind: 'revolute', origin: pos, axis, drive: { mode: 'turn', rpm: c.rpm } } } : {}) });
+        return;
+      }
+      case 'coupling': {
+        k.part(name, jawCoupling(k, pos, c.axis ?? 'z', c.shaft_mm ?? 25), { material: 'aluminium' });
+        return;
+      }
+      case 'belt_drive': {
+        const pts = (c.points ?? []).map(pos2).filter((x): x is Vec2 => !!x);
+        if (pts.length !== 2) return errors.push(`${name}: points = two shaft centres [[x, height], [x, height]] needed`);
+        const bd = beltDrive(k, name, pts[0], pts[1], c.d1_mm ?? 80, c.d2_mm ?? c.d1_mm ?? 80, pos[2], c.width_mm ?? 30);
+        const turn = (p: Vec2, ids: string[], rpm: number | undefined, label: string) => k.part(`${name} – ${label}`, ids, { material: 'aluminium', ...(steps ? { steps } : {}), ...(rpm ? { joint: { kind: 'revolute', origin: [p.x, p.y, pos[2]], axis: [0, 0, -1], drive: { mode: 'turn', rpm } } } : {}) });
+        turn(pts[0], bd.pulleyA, c.rpm, k.L('Antriebsscheibe', 'driving pulley'));
+        turn(pts[1], bd.pulleyB, c.rpm ? c.rpm / bd.ratio : undefined, k.L('Abtriebsscheibe', 'driven pulley'));
+        k.part(`${name} – ${k.L('Zahnriemen', 'toothed belt')}`, bd.belt, { material: 'rubber' });
+        k.part(`${name} – ${k.L('Riemenschutz', 'belt guard')}`, bd.guard, { material: 'safetyYellow' });
+        k.notes.push(k.L(`${name}: Übersetzung i = ${fmt(bd.ratio, k.lang, 2)} (Zahnscheiben Ø${c.d1_mm ?? 80}/Ø${c.d2_mm ?? c.d1_mm ?? 80}), schlupffrei, fester Riemenschutz.`, `${name}: ratio i = ${fmt(bd.ratio, k.lang, 2)} (pulleys Ø${c.d1_mm ?? 80}/Ø${c.d2_mm ?? c.d1_mm ?? 80}), no slip, fixed belt guard.`));
+        return;
+      }
+      case 'linear_axis': {
+        const len = c.length ?? 1;
+        const stroke = c.stroke ?? len * 0.6;
+        const des = designAxis({ mass: c.load_kg ?? 10, stroke: stroke * 1000, time: c.time ?? 1.5 }, k.lang);
+        const la = linearAxis(k, { name, start: pos, axis: c.axis === 'z' ? 'z' : 'x', length: len, stroke, rail: (c.rail as 15 | 20 | 25 | 30) ?? des.rail, screw: des.screw, lead: des.lead, period: (c.time ?? 1.5) * 2 });
+        k.part(`${name} (${k.L('Kugelgewindeachse', 'ball screw axis')})`, la.fixed, { material: 'aluminium' });
+        k.part(`${name} – ${k.L('Schlitten', 'carriage')}`, la.carriage, { material: 'aluminium', ...(steps ? { steps } : {}), joint: { kind: 'slider', origin: la.joint.origin, axis: la.joint.axis, drive: { mode: 'stroke', amp: la.joint.amp, period: la.joint.period } } });
+        k.notes.push(...des.notes, k.L(`${name}: Oberkante Schlitten auf ${fmt(la.top, k.lang, 3)} m.`, `${name}: top of the carriage at ${fmt(la.top, k.lang, 3)} m.`));
+        return;
+      }
+      case 'machine_frame': {
+        const pts = (c.points ?? []).map(pos2).filter((x): x is Vec2 => !!x);
+        if (pts.length !== 2) return errors.push(`${name}: two corner points [[x0, z0], [x1, z1]] needed`);
+        const wf = weldFrame(k, { name, x0: Math.min(pts[0].x, pts[1].x), z0: Math.min(pts[0].y, pts[1].y), x1: Math.max(pts[0].x, pts[1].x), z1: Math.max(pts[0].y, pts[1].y), height: c.height ?? 0.85, ...(c.section ? { section: c.section } : {}), ...(c.plate !== undefined ? { plate: c.plate } : { plate: 0.02 }), ...(c.material ? { plateMaterial: c.material } : {}), ...(c.load_kg ? { load: c.load_kg } : {}) });
+        k.notes.push(...wf.notes, k.L(`${name}: Oberkante Aufspannplatte ${fmt(wf.top, k.lang, 3)} m.`, `${name}: top of the bed plate ${fmt(wf.top, k.lang, 3)} m.`));
+        return;
+      }
+      case 'guard': {
+        const pts = (c.points ?? []).map(pos2).filter((x): x is Vec2 => !!x);
+        if (pts.length !== 2) return errors.push(`${name}: two corner points [[x0, z0], [x1, z1]] needed`);
+        const y0 = pos[1];
+        const g = profileGuard(k, { name, x0: Math.min(pts[0].x, pts[1].x), z0: Math.min(pts[0].y, pts[1].y), x1: Math.max(pts[0].x, pts[1].x), z1: Math.max(pts[0].y, pts[1].y), y0, y1: y0 + (c.height ?? 1.2), door: c.door !== false, roof: !!c.roof });
+        k.notes.push(...g.notes);
+        return;
+      }
+      case 'stack_light': {
+        k.part(name, stackLight(k, pos), { material: 'black' });
+        return;
+      }
+      case 'operator_panel': {
+        k.part(name, operatorPanel(k, pos[0], pos[2], (c.facing ?? 1) >= 0 ? 1 : -1, c.height ?? 1.45), { material: 'ral7035' });
+        return;
+      }
+      case 'sensor': {
+        k.part(`${name} (M${c.thread_mm ?? 12})`, proxSensor(k, pos, c.axis ?? 'y', (c.facing ?? 1) >= 0 ? 1 : -1, c.thread_mm ?? 12), { material: 'stainless' });
         return;
       }
       default:

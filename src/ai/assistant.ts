@@ -130,11 +130,13 @@ export const TOOLS: BetaTool[] = [
   {
     name: 'build_machine',
     description:
-      'Build a complete, realistic machine or production line from the machine kit, the way a senior machine designer would: frames, bearings, rollers, drives, guards, e-stops, control cabinet, loading and unloading, floor markings and material flow arrows, every part named, fixed in place, with joints and a timed sequence for the motion study. Returns the design notes (process, sizing, safety) to explain to the user. Templates: slitter_rewinder (adhesive tape / film slitter rewinder: jumbo in, finished rolls out) and tape_line (hall layout of a whole adhesive tape plant: goods in, coating line, jumbo buffer, slitter rewinder in detail, packing, shipping). Use it whenever the task is or contains one of these; for other machines use add_components.',
+      'Build a complete, realistic machine or production line from the machine kit, the way a senior machine designer would: frames, bearings, rollers, drives, guards, e-stops, control cabinet, loading and unloading, floor markings and material flow arrows, every part named, fixed in place, with joints and a timed sequence for the motion study. Returns the design notes (process, sizing, safety) to explain to the user. Templates: slitter_rewinder (adhesive tape / film slitter rewinder: jumbo in, finished rolls out), tape_line (hall layout of a whole adhesive tape plant with the slitter in detail) and pick_place (guarded transfer cell: portal with servo axis, lift cylinder and gripper moving products between two conveyors; product_kg, cycle_s). Use it whenever the task is or contains one of these; for other machines use add_components.',
     input_schema: {
       type: 'object',
       properties: {
-        template: { type: 'string', enum: ['slitter_rewinder', 'tape_line'] },
+        template: { type: 'string', enum: ['slitter_rewinder', 'tape_line', 'pick_place'] },
+        product_kg: { type: 'number' },
+        cycle_s: { type: 'number' },
         web_width_mm: { type: 'number', description: 'jumbo/web width, default 1000' },
         jumbo_diameter_mm: { type: 'number', description: 'default 800' },
         roll_diameter_mm: { type: 'number', description: 'finished roll outer diameter, default 110' },
@@ -150,7 +152,7 @@ export const TOOLS: BetaTool[] = [
   {
     name: 'add_components',
     description:
-      'Add standard machine components as named, fixed parts (with joints where they move). Types and their fields are listed in the schema of components. World coordinates in m: x along the machine, height up, z = plan y towards the viewer (operator side +z). steps = names of sequence step keys (see set_sequence) in which the part moves.',
+      'Add machine components as named, fixed parts (with joints where they move). Engineered types size themselves from the load you give (motor, ratio, shaft, key, bearing life, cylinder bore, axis) and return design notes to explain; they are built from real machine elements (bearings with bolts, IEC gear motors, couplings, profile rails, ISO 15552 cylinders, welded frames, guards). Prefer them to boxes. World coordinates in m: x along the machine, height up, z = plan y towards the viewer (operator side +z). steps = sequence step keys in which the part moves.',
     input_schema: {
       type: 'object',
       properties: {
@@ -158,7 +160,7 @@ export const TOOLS: BetaTool[] = [
           type: 'array',
           items: { type: 'object' },
           description:
-            'box (plates, frames, housings: at = min corner [x, height, z], size [x, height, z]), cylinder (axis x|y|z, at = start of the axis, radius, length; rpm makes it turn), roller (across z between side frames: at = [x, height, z centre], radius, length = face width, inner = clear width between frames, frame = frame thickness; bearings and a driver lug are added; rpm), gear_motor (at = shaft end on the drive side, kw), pneumatic_cylinder (at = base, axis, bore, stroke: the rod is a slider), belt_conveyor (at = [x start, 0, z centre], length, width, height, speed m/min), fence (points [[x, z], …], height, ISO 14120 mesh panels with posts), estop (at, facing 1|-1), euro_pallet (at = corner), floor_marking (points = two corners), flow_arrow (points = from, to; material flowBlue in, flowOrange internal, flowGreen out).',
+            'Engineered: machine_frame (welded SHS frame, feet, bed plate: points = 2 corners [x, z], height, section, plate, load_kg), drive_unit (sized drive on a shaft: at = shaft centre, axis x|z, drive conveyor|roller|lift|turntable, load_kg + speed m/s + drum m, or torque + rpm; face, span, facing = motor side, base_y), linear_axis (ball screw axis: at = start, axis, length, stroke, load_kg, time s), pneumatic_cylinder (ISO 15552: at = rear end, axis, facing = rod direction, stroke m, force N or bore m, time), guard (alu profile + polycarbonate + interlocked door: points, at[1] = bottom, height, door, roof), belt_conveyor (at = [x0, 0, z], length, width, height, speed m/min, load_kg), gear_motor (at = output shaft end, axis, facing = motor side, kw, torque, mount flange|foot, servo), pillow_block, flange_bearing, shaft (segments [[d_mm, len_mm]], keys), coupling, belt_drive (points = 2 shaft centres [x, height], d1_mm, d2_mm, width_mm), roller, sensor, stack_light, operator_panel, estop, fence, euro_pallet, floor_marking, flow_arrow. Special parts only: box (at = min corner, size [x, height, z]), cylinder (axis, at, radius, length, rpm). All fields: read_knowledge machine_building.',
         },
       },
       required: ['components'],
@@ -317,7 +319,7 @@ Designing something new (constructor mode), e.g. "I want to produce a roll of ad
 - Talk while you work, in the user's language, so they always know what you are doing and why: one or two short sentences before every tool call (which stage, what you build, the deciding number or rule). Never stay silent between tool calls.
 - Start every design job with show_plan: the stages (requirements, process, layout and material flow, main modules, drives and sizing, safety concept, loading/unloading, motion and sequence, checks, documents), and update it after each stage.
 - If a fact that changes the design is missing (size of the product, output per hour, degree of automation, space), ask with ask_choice (answers to click, recommended one first) and stop; never ask open questions. If the user wants you to decide, pick the usual industrial solution and say so.
-- For adhesive tape, film or paper converting use build_machine (slitter_rewinder for one machine, tape_line for the whole plant layout with the slitter in detail). For other machines build them from add_components (frames, rollers with bearings, gear motors, pneumatic cylinders, conveyors, fences, e-stops, pallets, floor markings, flow arrows) plus add_features for special parts. Every part gets a clear name, a material, is fixed, and every moving part gets a joint (set_joint), then a sequence (set_sequence) with real times; finish with run_command motion so the user sees it move.
+- For adhesive tape, film or paper converting use build_machine (slitter_rewinder for one machine, tape_line for the whole plant layout with the slitter in detail). For every other machine first read_knowledge machine_building, then build it from the engineered add_components types (machine_frame, drive_unit, linear_axis, pneumatic_cylinder with its force, belt_conveyor, guard, sensors, stack_light, operator_panel, estop) with the real loads so every drive is sized; boxes only for special parts (grippers, fixtures, product). Explain the design notes the tools return (motor, ratio, service factor, shaft, key, bearing life, cylinder forces, axis speed). Every part gets a clear name, a material, is fixed, and every moving part gets a joint (set_joint), then a sequence (set_sequence) with real times; finish with run_command motion so the user sees it move.
 - Use real proportions and standard sizes from your expert knowledge; pick round numbers; place parts so they touch correctly (heights add up, shafts sit in bearings, holes line up).
 - If loads are known, run strength_check on the most loaded part, report stress, safety and deflection in one line, and if the safety is below about 1.5, make that part stronger and check again.
 - If the user asks for a drawing, call run_command drawing at the end.
@@ -495,7 +497,7 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
   }
   if (name === 'build_machine') {
     const tpl = o.template;
-    if (tpl !== 'slitter_rewinder' && tpl !== 'tape_line') return fail('template must be slitter_rewinder or tape_line.');
+    if (tpl !== 'slitter_rewinder' && tpl !== 'tape_line' && tpl !== 'pick_place') return fail('template must be slitter_rewinder, tape_line or pick_place.');
     const mm = (k: string, lo: number, hi: number) => {
       const v = o[k];
       return typeof v === 'number' && v >= lo && v <= hi ? v / 1000 : undefined;
@@ -509,10 +511,12 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       ...(mm('slit_width_mm', 5, 1000) ? { slitWidth: mm('slit_width_mm', 5, 1000) } : {}),
       ...(num('speed_m_min') && num('speed_m_min')! > 0 && num('speed_m_min')! <= 1500 ? { speed: num('speed_m_min') } : {}),
       ...(num('x') !== undefined || num('z') !== undefined ? { at: { x: num('x') ?? 0, y: num('z') ?? 0 } } : {}),
+      ...(num('product_kg') && num('product_kg')! > 0 && num('product_kg')! <= 50 ? { mass: num('product_kg') } : {}),
+      ...(num('cycle_s') && num('cycle_s')! >= 2 && num('cycle_s')! <= 30 ? { cycle: num('cycle_s') } : {}),
     };
     const res = buildMachine(tpl, params, hostLang ?? 'de');
     const after = addKit(doc, res);
-    const label = tpl === 'tape_line' ? (hostLang === 'en' ? 'adhesive tape line' : 'Klebeband-Linie') : hostLang === 'en' ? 'slitter rewinder' : 'Rollenschneider';
+    const label = tpl === 'tape_line' ? (hostLang === 'en' ? 'adhesive tape line' : 'Klebeband-Linie') : tpl === 'pick_place' ? (hostLang === 'en' ? 'pick-and-place cell' : 'Pick-and-Place-Zelle') : hostLang === 'en' ? 'slitter rewinder' : 'Rollenschneider';
     return {
       doc: after,
       labels: false,
@@ -528,7 +532,7 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
     const { result, errors } = components(new Kit(hostLang ?? 'de'), list as ComponentSpec[]);
     if (!result.parts.length) return fail(`Nothing built. ${errors.join('; ')}`);
     const after = addKit(doc, result);
-    return { doc: after, summary: result.parts.map((p) => p.name).join(', '), result: `Added ${result.parts.map((p) => p.name).join(', ')}.${errors.length ? ` Not built: ${errors.join('; ')}.` : ''}${errorsFor(doc, after)}`, isError: false };
+    return { doc: after, ...(result.notes.length ? { notes: result.notes } : {}), summary: result.parts.map((p) => p.name).join(', '), result: `Added ${result.parts.map((p) => p.name).join(', ')}.${result.notes.length ? `\nDesign notes:\n${result.notes.join('\n')}` : ''}${errors.length ? ` Not built: ${errors.join('; ')}.` : ''}${errorsFor(doc, after)}`, isError: false };
   }
   if (name === 'set_joint') {
     const parts = doc.parts ?? [];
