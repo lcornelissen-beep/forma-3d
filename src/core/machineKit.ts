@@ -114,7 +114,7 @@ export class Kit {
    * Weldment from steel sections (frames.ts) along a straight line: plan points at a height, or points
    * (x, height) on the vertical plane z = `onZ`. Gives the real section, mitres and the cut list.
    */
-  weld(name: string, pts: Vec2[], closed: boolean, section: string, at: { y?: number; onZ?: number }, material = 'machineBlue'): string {
+  weld(name: string, pts: Vec2[], closed: boolean, section: string, at: { y?: number; onZ?: number }, material = 's235+ral5015'): string {
     const id = newId('polyline');
     const pp = newId('pushpull');
     const sk = { id, type: 'polyline', name: `${name} ${this.L('Linie', 'line')}`, points: pts.map((p) => ({ x: r3(p.x), y: r3(p.y) })), closed, ...(at.onZ !== undefined ? { face: { origin: { x: 0, y: r3(at.onZ) }, u: { x: 1, y: 0 } } } : at.y ? { elevation: r3(at.y) } : {}) } as Feature;
@@ -145,7 +145,7 @@ export function roller(k: Kit, o: { name: string; x: number; y: number; z?: numb
   const zo = zi + o.frameT;
   const ids: string[] = [];
   ids.push(k.cylZ(o.name, [o.x, o.y, zc - o.face / 2], o.r, o.face, o.material ?? 'aluminium'));
-  ids.push(k.cylZ(`${o.name} – ${k.L('Welle', 'shaft')}`, [o.x, o.y, zc - zo - 0.1], shaft, 2 * zo + 0.2, 'steel'));
+  ids.push(k.cylZ(`${o.name} – ${k.L('Welle', 'shaft')}`, [o.x, o.y, zc - zo - 0.1], shaft, 2 * zo + 0.2, 'c45+ground'));
   // flange bearings outside the side frames (none on rollers that hang on arms)
   if (o.frameT > 0.005) {
     const bodies: string[] = [];
@@ -155,7 +155,7 @@ export function roller(k: Kit, o: { name: string; x: number; y: number; z?: numb
       code = fb.code;
       bodies.push(...fb.bodies);
     }
-    k.part(`${o.name} – ${k.L('Flanschlager', 'flange bearings')} ${code} (2×)`, bodies, { material: 'machineBlue' });
+    k.part(`${o.name} – ${k.L('Flanschlager', 'flange bearings')} ${code} (2×)`, bodies, { material: 's235+ral5015' });
   }
   if (o.lug !== false) ids.push(k.box(`${o.name} – ${k.L('Mitnehmer', 'driver lug')}`, [o.x + shaft * 0.6, o.y - shaft * 0.3, zc + zo + 0.1], [shaft * 1.6, shaft * 0.6, 0.012], 'signalRed'));
   return ids;
@@ -323,10 +323,10 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
 
   // --- base frame: two longitudinal rectangular tubes 200×100 under the side frames, cross members, feet
   const base: string[] = [];
-  for (const s of [-1, 1]) base.push(k.box(k.L('Grundrahmen Längsträger', 'base frame beam'), [X(-0.05), 0.05, Z(s > 0 ? zi - 0.03 : -zi - t - 0.07)], [L + 0.1, 0.1, t + 0.1], 'machineBlue'));
-  for (const x of [0.15, 1.6, 3.0, L - 0.15]) base.push(k.box(k.L('Grundrahmen Querträger', 'base frame cross member'), [X(x - 0.05), 0.05, Z(-zi + 0.07)], [0.1, 0.1, inner - 0.14], 'machineBlue'));
+  for (const s of [-1, 1]) base.push(k.box(k.L('Grundrahmen Längsträger', 'base frame beam'), [X(-0.05), 0.05, Z(s > 0 ? zi - 0.03 : -zi - t - 0.07)], [L + 0.1, 0.1, t + 0.1], 's235+ral5015'));
+  for (const x of [0.15, 1.6, 3.0, L - 0.15]) base.push(k.box(k.L('Grundrahmen Querträger', 'base frame cross member'), [X(x - 0.05), 0.05, Z(-zi + 0.07)], [0.1, 0.1, inner - 0.14], 's235+ral5015'));
   for (const x of [0.05, L / 2, L - 0.05]) for (const s of [-1, 1]) base.push(k.cylY(k.L('Stellfuß M24', 'levelling foot M24'), [X(x), 0, Z(s * (zi + t / 2))], 0.04, 0.05, 'black'));
-  k.part(k.L('Grundrahmen (geschweißt, S355)', 'base frame (welded, S355)'), base, { material: 'machineBlue' });
+  k.part(k.L('Grundrahmen (geschweißt, S355)', 'base frame (welded, S355)'), base, { material: 's355+ral5015' });
 
   // --- side frames: shaped plates (low at the unwind, high at slitting and rewind)
   const H = Math.max(1.75, hU + R + 0.35);
@@ -339,16 +339,16 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
     { x: X(0), y: hU + 0.45 },
   ];
   for (const s of [-1, 1]) {
-    const id = k.profileXY(s > 0 ? k.L('Seitenwand Bedienseite', 'side frame operator side') : k.L('Seitenwand Antriebsseite', 'side frame drive side'), frameOutline, Z(s > 0 ? zi : -zi - t), t, 'machineBlue');
-    k.part(s > 0 ? k.L('Seitenwand Bedienseite (S355, 40 mm)', 'side frame operator side (S355, 40 mm)') : k.L('Seitenwand Antriebsseite (S355, 40 mm)', 'side frame drive side (S355, 40 mm)'), [id], { material: 'machineBlue' });
+    const id = k.profileXY(s > 0 ? k.L('Seitenwand Bedienseite', 'side frame operator side') : k.L('Seitenwand Antriebsseite', 'side frame drive side'), frameOutline, Z(s > 0 ? zi : -zi - t), t, 's235+ral5015');
+    k.part(s > 0 ? k.L('Seitenwand Bedienseite (S355, 40 mm)', 'side frame operator side (S355, 40 mm)') : k.L('Seitenwand Antriebsseite (S355, 40 mm)', 'side frame drive side (S355, 40 mm)'), [id], { material: 's355+ral5015' });
   }
   const ties = [
     [0.25, hU + 0.3],
     [3.7, 0.4],
     [3.7, H - 0.15],
     [2.25, H - 0.12],
-  ].map(([x, y]) => k.cylZ(k.L('Traverse Ø80', 'tie bar Ø80'), [X(x), y, Z(-zi)], 0.04, inner, 'steel'));
-  k.part(k.L('Traversen Ø80 (4 Stück, verschraubt)', 'tie bars Ø80 (4, bolted)'), ties, { material: 'steel' });
+  ].map(([x, y]) => k.cylZ(k.L('Traverse Ø80', 'tie bar Ø80'), [X(x), y, Z(-zi)], 0.04, inner, 'c45+ground'));
+  k.part(k.L('Traversen Ø80 (4 Stück, verschraubt)', 'tie bars Ø80 (4, bolted)'), ties, { material: 'c45+ground' });
 
   // --- unwind: air shaft with jumbo roll, safety chucks, pneumatic brake
   const unwindX = X(0.75);
@@ -357,12 +357,12 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
   const jumbo = [
     k.cylZ(k.L('Jumborolle Klebeband', 'jumbo roll of tape'), [unwindX, hU, Z(-W / 2)], R, W, 'tape'),
     k.cylZ(k.L('Jumbo-Hülse 152 mm', 'jumbo core 152 mm'), [unwindX, hU, Z(-W / 2 - 0.01)], 0.076 + 0.01, W + 0.02, 'cardboard'),
-    k.cylZ(k.L('Expansionswelle (Luftwelle) 6"', 'air shaft 6"'), [unwindX, hU, Z(-zi - t - 0.06)], 0.035, inner + 2 * t + 0.12, 'steel'),
+    k.cylZ(k.L('Expansionswelle (Luftwelle) 6"', 'air shaft 6"'), [unwindX, hU, Z(-zi - t - 0.06)], 0.035, inner + 2 * t + 0.12, 'c45+hard-chrome'),
     k.box(k.L('Abwickelwelle – Mitnehmer', 'unwind shaft – driver lug'), [unwindX + 0.03, hU - 0.01, Z(zi + t + 0.06)], [0.05, 0.02, 0.012], 'signalRed'),
   ];
   k.part(k.L('Abwicklung: Jumborolle auf Luftwelle', 'unwind: jumbo roll on air shaft'), jumbo, { material: 'tape', steps: ['wind'], joint: { kind: 'revolute', origin: [unwindX, hU, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: rpmU } } });
-  const chucks = [-1, 1].map((s) => k.box(k.L('Sicherheitsspannkopf', 'safety chuck'), [unwindX - 0.09, hU - 0.09, Z(s > 0 ? zi + t : -zi - t - 0.1)], [0.18, 0.18, 0.1], 'machineBlue'));
-  k.part(k.L('Sicherheitsspannköpfe (2)', 'safety chucks (2)'), chucks, { material: 'machineBlue', qty: 1 });
+  const chucks = [-1, 1].map((s) => k.box(k.L('Sicherheitsspannkopf', 'safety chuck'), [unwindX - 0.09, hU - 0.09, Z(s > 0 ? zi + t : -zi - t - 0.1)], [0.18, 0.18, 0.1], 's235+ral5015'));
+  k.part(k.L('Sicherheitsspannköpfe (2)', 'safety chucks (2)'), chucks, { material: 's235+ral5015', qty: 1 });
   const brake = k.cylZ(k.L('Pneumatische Scheibenbremse', 'pneumatic disc brake'), [unwindX, hU, Z(-zi - t - 0.1 - 0.07)], 0.12, 0.07, 'signalRed');
   k.part(k.L('Abwickelbremse (pneumatisch, Bahnzugregelung)', 'unwind brake (pneumatic, tension control)'), [brake], { material: 'signalRed' });
 
@@ -374,18 +374,18 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
   ];
   idlers.forEach(([x, y], i) => {
     const ids = roller(k, { name: `${k.L('Umlenkwalze', 'idler roller')} ${i + 1}`, x: X(x), y, r: rI, face: W + 0.1, inner, frameT: t });
-    k.part(`${k.L('Umlenkwalze', 'idler roller')} ${i + 1} (Ø100, ${k.L('Alu eloxiert', 'anodised aluminium')})`, ids, { material: 'aluminium', steps: ['wind'], joint: { kind: 'revolute', origin: [X(x), y, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: (p.speed / (Math.PI * 2 * rI)) } } });
+    k.part(`${k.L('Umlenkwalze', 'idler roller')} ${i + 1} (Ø100, ${k.L('Alu eloxiert', 'anodised aluminium')})`, ids, { material: '6060+anodized', steps: ['wind'], joint: { kind: 'revolute', origin: [X(x), y, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: (p.speed / (Math.PI * 2 * rI)) } } });
   });
   // dancer: arm pivots on a shaft, the roll hangs in the loop; a cylinder sets the tension
   const pivot: V3 = [X(1.65), hU + 0.2, Z(0)];
   const armLen = 0.45;
   const dancerX = pivot[0] + armLen;
   const dancerY = pivot[1] - 0.05;
-  const arms = [-1, 1].map((s) => k.box(k.L('Tänzerarm', 'dancer arm'), [pivot[0] - 0.03, pivot[1] - 0.04, Z(s > 0 ? zi - 0.03 : -zi + 0.005)], [armLen + 0.06, 0.06, 0.025], 'machineBlue'));
-  const dancerPivot = k.cylZ(k.L('Tänzer-Drehachse', 'dancer pivot shaft'), [pivot[0], pivot[1], Z(-zi - t - 0.04)], 0.025, inner + 2 * t + 0.08, 'steel');
-  k.part(k.L('Tänzerarm (Bahnzug-Ausgleich)', 'dancer arm (tension buffer)'), [...arms, dancerPivot], { material: 'machineBlue', steps: ['wind'], joint: { kind: 'revolute', origin: pivot, axis: [0, 0, 1], drive: { mode: 'swing', amp: 6, period: 3 } } });
+  const arms = [-1, 1].map((s) => k.box(k.L('Tänzerarm', 'dancer arm'), [pivot[0] - 0.03, pivot[1] - 0.04, Z(s > 0 ? zi - 0.03 : -zi + 0.005)], [armLen + 0.06, 0.06, 0.025], 's235+ral5015'));
+  const dancerPivot = k.cylZ(k.L('Tänzer-Drehachse', 'dancer pivot shaft'), [pivot[0], pivot[1], Z(-zi - t - 0.04)], 0.025, inner + 2 * t + 0.08, 'c45+ground');
+  k.part(k.L('Tänzerarm (Bahnzug-Ausgleich)', 'dancer arm (tension buffer)'), [...arms, dancerPivot], { material: 's235+ral5015', steps: ['wind'], joint: { kind: 'revolute', origin: pivot, axis: [0, 0, 1], drive: { mode: 'swing', amp: 6, period: 3 } } });
   const dancer = roller(k, { name: k.L('Tänzerwalze', 'dancer roller'), x: dancerX, y: dancerY, r: rI, face: W + 0.1, inner: inner - 0.06, frameT: 0.001, lug: true });
-  k.part(k.L('Tänzerwalze Ø100', 'dancer roller Ø100'), dancer, { material: 'aluminium', steps: ['wind'], joint: { kind: 'revolute', origin: [dancerX, dancerY, Z(0)], axis: [0, 0, -1], on: k.L('Tänzerarm (Bahnzug-Ausgleich)', 'dancer arm (tension buffer)'), drive: { mode: 'turn', rpm: (p.speed / (Math.PI * 2 * rI)) } } });
+  k.part(k.L('Tänzerwalze Ø100', 'dancer roller Ø100'), dancer, { material: '6060+anodized', steps: ['wind'], joint: { kind: 'revolute', origin: [dancerX, dancerY, Z(0)], axis: [0, 0, -1], on: k.L('Tänzerarm (Bahnzug-Ausgleich)', 'dancer arm (tension buffer)'), drive: { mode: 'turn', rpm: (p.speed / (Math.PI * 2 * rI)) } } });
   const edge = k.box(k.L('Bahnkantensensor (Ultraschall)', 'web edge sensor (ultrasonic)'), [X(2.0), H - 0.55, Z(-W / 2 - 0.06)], [0.06, 0.1, 0.12], 'ral7035');
   k.part(k.L('Bahnkantensteuerung', 'web edge guide'), [edge], { material: 'ral7035' });
 
@@ -395,12 +395,12 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
   const trim = (W - used) / 2;
   const sx = X(2.75);
   const sy = H - 0.3;
-  const bottom = roller(k, { name: k.L('Untermesserwelle (genutet)', 'bottom knife shaft (grooved)'), x: sx, y: sy - 0.07, r: 0.06, face: W + 0.1, inner, frameT: t, material: 'steel' });
-  k.part(k.L('Untermesserwelle Ø120 (gehärtet)', 'bottom knife shaft Ø120 (hardened)'), bottom, { material: 'steel', steps: ['wind'], joint: { kind: 'revolute', origin: [sx, sy - 0.07, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: (p.speed * 1.03) / (Math.PI * 0.12) } } });
-  const knives: string[] = [k.cylZ(k.L('Messerwelle', 'knife shaft'), [sx, sy + 0.04, Z(-zi - t - 0.05)], 0.025, inner + 2 * t + 0.1, 'steel')];
-  for (let i = 0; i <= lanes; i++) knives.push(k.cylZ(k.L('Obermesser Ø130', 'upper knife Ø130'), [sx, sy + 0.04, Z(-W / 2 + trim + i * p.slitWidth - 0.0015)], 0.065, 0.003, 'steel'));
+  const bottom = roller(k, { name: k.L('Untermesserwelle (genutet)', 'bottom knife shaft (grooved)'), x: sx, y: sy - 0.07, r: 0.06, face: W + 0.1, inner, frameT: t, material: '42crmo4+ground' });
+  k.part(k.L('Untermesserwelle Ø120 (gehärtet)', 'bottom knife shaft Ø120 (hardened)'), bottom, { material: '42crmo4+ground', steps: ['wind'], joint: { kind: 'revolute', origin: [sx, sy - 0.07, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: (p.speed * 1.03) / (Math.PI * 0.12) } } });
+  const knives: string[] = [k.cylZ(k.L('Messerwelle', 'knife shaft'), [sx, sy + 0.04, Z(-zi - t - 0.05)], 0.025, inner + 2 * t + 0.1, '42crmo4+ground')];
+  for (let i = 0; i <= lanes; i++) knives.push(k.cylZ(k.L('Obermesser Ø130', 'upper knife Ø130'), [sx, sy + 0.04, Z(-W / 2 + trim + i * p.slitWidth - 0.0015)], 0.065, 0.003, '1.2379+ground'));
   knives.push(k.box(k.L('Messerwelle – Mitnehmer', 'knife shaft – driver lug'), [sx + 0.02, sy + 0.03, Z(zi + t + 0.05)], [0.04, 0.02, 0.012], 'signalRed'));
-  k.part(`${k.L('Messerwelle mit', 'knife shaft with')} ${lanes + 1} ${k.L('Obermessern (Scherenschnitt)', 'upper knives (shear cut)')}`, knives, { material: 'steel', steps: ['wind'], joint: { kind: 'revolute', origin: [sx, sy + 0.04, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: (p.speed * 1.03) / (Math.PI * 0.13) } } });
+  k.part(`${k.L('Messerwelle mit', 'knife shaft with')} ${lanes + 1} ${k.L('Obermessern (Scherenschnitt)', 'upper knives (shear cut)')}`, knives, { material: '1.2379+ground', steps: ['wind'], joint: { kind: 'revolute', origin: [sx, sy + 0.04, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: (p.speed * 1.03) / (Math.PI * 0.13) } } });
   const trimDuct = [
     k.cylX(k.L('Randstreifen-Absaugrohr', 'edge trim suction pipe'), [sx + 0.12, sy - 0.15, Z(-W / 2 - 0.03)], 0.035, 0.6, 'aluminium'),
     k.cylX(k.L('Randstreifen-Absaugrohr', 'edge trim suction pipe'), [sx + 0.12, sy - 0.15, Z(W / 2 + 0.03)], 0.035, 0.6, 'aluminium'),
@@ -426,7 +426,7 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
     bodies.push(k.box(`${s.name} – ${k.L('Mitnehmer', 'driver lug')}`, [s.x + 0.02, s.y - 0.01, Z(zi + t + 0.08)], [0.05, 0.02, 0.012], 'signalRed'));
     k.part(`${s.name} ${k.L('mit Fertigrollen', 'with finished rolls')}`, bodies, { material: 'tape', steps: ['wind'], joint: { kind: 'revolute', origin: [s.x, s.y, Z(0)], axis: [0, 0, -1], drive: { mode: 'turn', rpm: rpmR } } });
     const mot = gearMotor(k, `${k.L('Wickelantrieb', 'rewind drive')} ${si + 1}`, s.x, s.y, Z(-zi - t - 0.08), 1.1, { servo: true });
-    k.part(`${k.L('Wickelantrieb', 'rewind drive')} ${si + 1} (${k.L('Servo-Getriebemotor', 'servo gear motor')} 1,1 kW)`, mot, { material: 'machineBlue' });
+    k.part(`${k.L('Wickelantrieb', 'rewind drive')} ${si + 1} (${k.L('Servo-Getriebemotor', 'servo gear motor')} 1,1 kW)`, mot, { material: 's235+ral5015' });
     // lay-on roller presses the tape onto the growing roll (no air, straight edges)
     const lay = roller(k, { name: `${k.L('Andrückwalze', 'lay-on roller')} ${si + 1}`, x: s.x - rw - 0.05, y: s.y + (si ? 0.02 : -0.02), r: 0.04, face: W + 0.05, inner: inner - 0.06, frameT: 0.001, material: 'rubber' });
     k.part(`${k.L('Andrückwalze', 'lay-on roller')} ${si + 1} (${k.L('gummiert', 'rubber covered')})`, lay, { material: 'rubber', steps: ['wind'], joint: { kind: 'revolute', origin: [s.x - rw - 0.05, s.y + (si ? 0.02 : -0.02), Z(0)], axis: [0, 0, 1], drive: { mode: 'turn', rpm: (p.speed / (Math.PI * 0.08)) } } });
@@ -467,7 +467,7 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
   // main drive: knife shaft and bottom shaft, servo with belt under a cover on the drive side
   const main = gearMotor(k, k.L('Hauptantrieb', 'main drive'), sx, sy - 0.07, Z(-zi - t - 0.06), 2.2, { servo: true });
   const belt = k.box(k.L('Riemenschutz', 'belt guard'), [sx - 0.12, sy - 0.2, Z(-zi - t - 0.06)], [0.24, 0.34, 0.05], 'safetyYellow');
-  k.part(k.L('Hauptantrieb Messer (Servo 2,2 kW + Zahnriemen)', 'knife main drive (servo 2.2 kW + toothed belt)'), [...main, belt], { material: 'machineBlue' });
+  k.part(k.L('Hauptantrieb Messer (Servo 2,2 kW + Zahnriemen)', 'knife main drive (servo 2.2 kW + toothed belt)'), [...main, belt], { material: 's235+ral5015' });
 
   // guards: knife hood (interlocked, opens about the back edge), drive side covers
   const hoodHinge: V3 = [sx - 0.25, H + 0.02, Z(-zi)];
@@ -484,11 +484,11 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
 
   // operator side: HMI on a swivel arm, e-stops at both ends
   const hmi = [
-    k.box(k.L('Bedienpanel-Säule', 'HMI column'), [X(2.2), 0.15, Z(zi + t + 0.25)], [0.06, 1.0, 0.06], 'ral7035'),
-    k.box(k.L('Bedienpanel 15" Touch', 'HMI 15" touch'), [X(1.98), 1.15, Z(zi + t + 0.3)], [0.5, 0.36, 0.08], 'ral7035'),
+    k.box(k.L('Bedienpanel-Säule', 'HMI column'), [X(2.2), 0.15, Z(zi + t + 0.25)], [0.06, 1.0, 0.06], 'dc01+ral7035'),
+    k.box(k.L('Bedienpanel 15" Touch', 'HMI 15" touch'), [X(1.98), 1.15, Z(zi + t + 0.3)], [0.5, 0.36, 0.08], 'dc01+ral7035'),
     ...emergencyStop(k, X(2.48), 1.2, Z(zi + t + 0.38), 1),
   ];
-  k.part(k.L('Bedienpult mit NOT-HALT (Bedienseite)', 'operator panel with e-stop (operator side)'), hmi, { material: 'ral7035' });
+  k.part(k.L('Bedienpult mit NOT-HALT (Bedienseite)', 'operator panel with e-stop (operator side)'), hmi, { material: 'dc01+ral7035' });
   const estops = [...emergencyStop(k, X(0.2), 1.1, Z(zi + t), 1), ...emergencyStop(k, X(L - 0.2), 1.1, Z(zi + t), 1), ...emergencyStop(k, X(0.2), 1.1, Z(-zi - t), -1)];
   k.part(k.L('NOT-HALT-Taster (ISO 13850, 3 Stück)', 'emergency stop buttons (ISO 13850, 3)'), estops, { material: 'signalRed' });
 
@@ -501,22 +501,22 @@ export function slitterRewinder(k: Kit, input: Partial<SlitterParams> = {}): Kit
   // jumbo loading: cart with the next jumbo roll and pneumatic lifting arms
   const cartX = X(-1.25);
   const cart = [
-    k.box(k.L('Jumbowagen Rahmen', 'jumbo cart frame'), [cartX - 0.45, 0.12, Z(-0.55)], [0.9, 0.08, 1.1], 'machineBlue'),
-    k.box(k.L('Prismenauflage', 'V-cradle'), [cartX - 0.3, 0.2, Z(-0.45)], [0.6, 0.12, 0.08], 'machineBlue'),
-    k.box(k.L('Prismenauflage', 'V-cradle'), [cartX - 0.3, 0.2, Z(0.37)], [0.6, 0.12, 0.08], 'machineBlue'),
+    k.box(k.L('Jumbowagen Rahmen', 'jumbo cart frame'), [cartX - 0.45, 0.12, Z(-0.55)], [0.9, 0.08, 1.1], 's235+ral5015'),
+    k.box(k.L('Prismenauflage', 'V-cradle'), [cartX - 0.3, 0.2, Z(-0.45)], [0.6, 0.12, 0.08], 's235+ral5015'),
+    k.box(k.L('Prismenauflage', 'V-cradle'), [cartX - 0.3, 0.2, Z(0.37)], [0.6, 0.12, 0.08], 's235+ral5015'),
     ...[-1, 1].flatMap((sx2) => [-1, 1].map((sz) => k.cylZ(k.L('Lenkrolle', 'castor'), [cartX + sx2 * 0.35, 0.06, Z(sz * 0.5 - 0.025)], 0.06, 0.05, 'black'))),
     k.cylZ(k.L('Nächste Jumborolle', 'next jumbo roll'), [cartX, 0.2 + R * 0.95, Z(-W / 2)], R, W, 'tape'),
-    k.box(k.L('Schiebebügel', 'push handle'), [cartX - 0.5, 0.2, Z(-0.5)], [0.04, 0.9, 1.0], 'machineBlue'),
+    k.box(k.L('Schiebebügel', 'push handle'), [cartX - 0.5, 0.2, Z(-0.5)], [0.04, 0.9, 1.0], 's235+ral5015'),
   ];
-  k.part(k.L('Jumbowagen mit nächster Rolle (Rüsten ohne Kran)', 'jumbo cart with next roll (changeover without crane)'), cart, { material: 'machineBlue' });
+  k.part(k.L('Jumbowagen mit nächster Rolle (Rüsten ohne Kran)', 'jumbo cart with next roll (changeover without crane)'), cart, { material: 's235+ral5015' });
   const liftPivot: V3 = [X(0.15), 0.35, Z(0)];
-  const liftArms = [-1, 1].map((s) => k.box(k.L('Hubarm', 'lifting arm'), [X(0.15) - 0.04, 0.31, Z(s > 0 ? zi - 0.07 : -zi + 0.02)], [0.7, 0.08, 0.05], 'machineBlue'));
-  k.part(k.L('Jumbo-Hubarme (pneumatisch, Beladen vom Wagen)', 'jumbo lifting arms (pneumatic, loading from the cart)'), liftArms, { material: 'machineBlue', steps: ['load'], joint: { kind: 'revolute', origin: liftPivot, axis: [0, 0, 1], drive: { mode: 'stroke', amp: 25, period: 10 } } });
+  const liftArms = [-1, 1].map((s) => k.box(k.L('Hubarm', 'lifting arm'), [X(0.15) - 0.04, 0.31, Z(s > 0 ? zi - 0.07 : -zi + 0.02)], [0.7, 0.08, 0.05], 's235+ral5015'));
+  k.part(k.L('Jumbo-Hubarme (pneumatisch, Beladen vom Wagen)', 'jumbo lifting arms (pneumatic, loading from the cart)'), liftArms, { material: 's235+ral5015', steps: ['load'], joint: { kind: 'revolute', origin: liftPivot, axis: [0, 0, 1], drive: { mode: 'stroke', amp: 25, period: 10 } } });
 
   // control cabinet outside the guarded area, cable duct along the floor
   const cabX = X(L + 0.2);
-  const cab = [k.box(k.L('Schaltschrank', 'control cabinet'), [cabX, 0.1, Z(-zi - 1.55)], [1.2, 2.0, 0.5], 'ral7035'), k.box(k.L('Sockel', 'plinth'), [cabX, 0, Z(-zi - 1.55)], [1.2, 0.1, 0.5], 'black'), k.box(k.L('Hauptschalter', 'main switch'), [cabX + 1.0, 1.5, Z(-zi - 1.05)], [0.1, 0.1, 0.05], 'signalRed')];
-  k.part(k.L('Schaltschrank 1200×2000×500 (EN 60204-1, IP54)', 'control cabinet 1200×2000×500 (EN 60204-1, IP54)'), cab, { material: 'ral7035' });
+  const cab = [k.box(k.L('Schaltschrank', 'control cabinet'), [cabX, 0.1, Z(-zi - 1.55)], [1.2, 2.0, 0.5], 'dc01+ral7035'), k.box(k.L('Sockel', 'plinth'), [cabX, 0, Z(-zi - 1.55)], [1.2, 0.1, 0.5], 'black'), k.box(k.L('Hauptschalter', 'main switch'), [cabX + 1.0, 1.5, Z(-zi - 1.05)], [0.1, 0.1, 0.05], 'signalRed')];
+  k.part(k.L('Schaltschrank 1200×2000×500 (EN 60204-1, IP54)', 'control cabinet 1200×2000×500 (EN 60204-1, IP54)'), cab, { material: 'dc01+ral7035' });
 
   // perimeter fence with an interlocked door at the operator side, light curtain at the unload opening
   if (p.guarding !== false) {
@@ -618,14 +618,14 @@ export function tapeLine(k: Kit, input: Partial<SlitterParams> = {}): KitResult 
   // coating line
   const cx = 6.0;
   const coat: string[] = [];
-  coat.push(st(k.L('Abwickler Trägerfolie', 'film unwinder'), cx, -2.2, 1.2, 1.6, 1.6, 'machineBlue'));
-  coat.push(st(k.L('Auftragswerk (Hotmelt/Acrylat)', 'coating head (hotmelt/acrylic)'), cx + 1.6, -2.3, 1.4, 1.8, 2.0, 'machineBlue'));
+  coat.push(st(k.L('Abwickler Trägerfolie', 'film unwinder'), cx, -2.2, 1.2, 1.6, 1.6, 's235+ral5015'));
+  coat.push(st(k.L('Auftragswerk (Hotmelt/Acrylat)', 'coating head (hotmelt/acrylic)'), cx + 1.6, -2.3, 1.4, 1.8, 2.0, 's235+ral5015'));
   coat.push(st(k.L('Trockenkanal 3 Zonen', 'drying tunnel 3 zones'), cx + 3.4, -2.1, 9.0, 1.4, 1.5, 'ral7035'));
-  coat.push(st(k.L('Kühlwalzenstation', 'chill roll station'), cx + 12.8, -2.2, 1.2, 1.6, 1.6, 'machineBlue'));
-  coat.push(st(k.L('Kaschierwerk Liner', 'liner laminator'), cx + 14.4, -2.2, 1.2, 1.6, 1.8, 'machineBlue'));
-  coat.push(st(k.L('Jumbo-Aufwickler (Wendewickler)', 'jumbo turret rewinder'), cx + 16.0, -2.4, 1.8, 2.0, 2.2, 'machineBlue'));
+  coat.push(st(k.L('Kühlwalzenstation', 'chill roll station'), cx + 12.8, -2.2, 1.2, 1.6, 1.6, 's235+ral5015'));
+  coat.push(st(k.L('Kaschierwerk Liner', 'liner laminator'), cx + 14.4, -2.2, 1.2, 1.6, 1.8, 's235+ral5015'));
+  coat.push(st(k.L('Jumbo-Aufwickler (Wendewickler)', 'jumbo turret rewinder'), cx + 16.0, -2.4, 1.8, 2.0, 2.2, 's235+ral5015'));
   coat.push(k.cylZ(k.L('Fertiger Jumbo', 'finished jumbo'), [cx + 16.9, 1.15, -2.4 + 1.0 - W / 2], p.jumboDia / 2, W, 'tape'));
-  k.part(k.L('2 Beschichtungsanlage (Auftrag, Trocknen, Kaschieren, Aufwickeln)', '2 coating line (coat, dry, laminate, wind)'), coat, { material: 'machineBlue' });
+  k.part(k.L('2 Beschichtungsanlage (Auftrag, Trocknen, Kaschieren, Aufwickeln)', '2 coating line (coat, dry, laminate, wind)'), coat, { material: 's235+ral5015' });
   const coatFence = fence(k, [{ x: cx - 0.6, y: -0.1 }, { x: cx - 0.6, y: -3.0 }, { x: cx + 18.4, y: -3.0 }, { x: cx + 18.4, y: -0.1 }], 2.0, { seg: 1, width: 1.2 });
   k.part(k.L('Schutzzaun Beschichtung', 'fence coating line'), [...coatFence.posts, ...coatFence.panels, ...(coatFence.door ? [coatFence.door] : [])], { material: 'mesh' });
 
@@ -633,10 +633,10 @@ export function tapeLine(k: Kit, input: Partial<SlitterParams> = {}): KitResult 
   const bx = 26.0;
   const buf: string[] = [];
   for (let i = 0; i < 3; i++) {
-    buf.push(k.box(k.L('Jumbo-Lagerbock', 'jumbo cradle'), [bx + i * 1.1, 0, -2.6], [0.9, 0.25, 1.4], 'machineBlue'));
+    buf.push(k.box(k.L('Jumbo-Lagerbock', 'jumbo cradle'), [bx + i * 1.1, 0, -2.6], [0.9, 0.25, 1.4], 's235+ral5015'));
     buf.push(k.cylZ(k.L('Jumbo im Puffer', 'jumbo in buffer'), [bx + 0.45 + i * 1.1, 0.25 + p.jumboDia / 2, -2.6 + 0.7 - W / 2], p.jumboDia / 2, W, 'tape'));
   }
-  k.part(k.L('3 Jumbo-Puffer (3 Plätze)', '3 jumbo buffer (3 places)'), buf, { material: 'machineBlue' });
+  k.part(k.L('3 Jumbo-Puffer (3 Plätze)', '3 jumbo buffer (3 places)'), buf, { material: 's235+ral5015' });
 
   // slitter rewinder in detail, operator side towards the aisle
   slitterRewinder(k, { ...p, at: { x: 31.0, y: -1.2 }, guarding: true });
@@ -646,7 +646,7 @@ export function tapeLine(k: Kit, input: Partial<SlitterParams> = {}): KitResult 
   const pack: string[] = [];
   pack.push(st(k.L('Packtisch', 'packing table'), px, -1.4, 1.6, 0.8, 0.9, 'aluminium'));
   pack.push(st(k.L('Schrumpftunnel', 'shrink tunnel'), px + 2.0, -1.6, 1.8, 1.0, 1.4, 'ral7035'));
-  pack.push(st(k.L('Kartonaufrichter/-verschließer', 'case erector/sealer'), px + 4.2, -1.8, 1.6, 1.4, 1.7, 'machineBlue'));
+  pack.push(st(k.L('Kartonaufrichter/-verschließer', 'case erector/sealer'), px + 4.2, -1.8, 1.6, 1.4, 1.7, 's235+ral5015'));
   k.part(k.L('5 Verpackung (Schrumpfen, Kartonieren)', '5 packing (shrink, case packing)'), pack, { material: 'ral7035' });
   const ship: string[] = [];
   for (let i = 0; i < 2; i++) {
@@ -835,7 +835,7 @@ export function components(k: Kit, list: ComponentSpec[]): { result: KitResult; 
       case 'box': {
         const sz = v3of(c.size);
         if (sz.some((x) => x <= 0)) return errors.push(`${name}: size [x, height, z] > 0 needed`);
-        k.part(name, [k.box(name, pos, sz, c.material ?? 'machineBlue')], { material: c.material ?? 'machineBlue', ...(steps ? { steps } : {}) });
+        k.part(name, [k.box(name, pos, sz, c.material ?? 's235+ral5015')], { material: c.material ?? 's235+ral5015', ...(steps ? { steps } : {}) });
         return;
       }
       case 'cylinder': {
@@ -858,7 +858,7 @@ export function components(k: Kit, list: ComponentSpec[]): { result: KitResult; 
       }
       case 'gear_motor': {
         const gm = gearMotorUnit(k, name, pos, c.axis === 'x' ? 'x' : 'z', (c.facing ?? -1) >= 0 ? 1 : -1, { kw: c.kw ?? 0.75, ...(c.torque ? { torque: c.torque } : {}), mount: c.mount === 'foot' ? 'foot' : 'flange', servo: !!c.servo });
-        k.part(`${name} (${c.servo ? k.L('Servo', 'servo') : `IEC ${gm.frame}`} ${fmt(c.kw ?? 0.75, k.lang, 2)} kW)`, gm.bodies, { material: 'machineBlue' });
+        k.part(`${name} (${c.servo ? k.L('Servo', 'servo') : `IEC ${gm.frame}`} ${fmt(c.kw ?? 0.75, k.lang, 2)} kW)`, gm.bodies, { material: 's235+ral5015' });
         return;
       }
       case 'pneumatic_cylinder': {
@@ -924,12 +924,12 @@ export function components(k: Kit, list: ComponentSpec[]): { result: KitResult; 
       }
       case 'pillow_block': {
         const pb = pillowBlock(k, pos, c.axis === 'x' ? 'x' : 'z', c.shaft_mm ?? 30);
-        k.part(`${name} (${pb.code})`, pb.bodies, { material: 'machineBlue' });
+        k.part(`${name} (${pb.code})`, pb.bodies, { material: 's235+ral5015' });
         return;
       }
       case 'flange_bearing': {
         const fb = flangeBearing(k, pos, c.axis === 'x' ? 'x' : 'z', (c.facing ?? 1) >= 0 ? 1 : -1, c.shaft_mm ?? 30);
-        k.part(`${name} (${fb.code})`, fb.bodies, { material: 'machineBlue' });
+        k.part(`${name} (${fb.code})`, fb.bodies, { material: 's235+ral5015' });
         return;
       }
       case 'shaft': {
@@ -989,7 +989,7 @@ export function components(k: Kit, list: ComponentSpec[]): { result: KitResult; 
         return;
       }
       case 'operator_panel': {
-        k.part(name, operatorPanel(k, pos[0], pos[2], (c.facing ?? 1) >= 0 ? 1 : -1, c.height ?? 1.45), { material: 'ral7035' });
+        k.part(name, operatorPanel(k, pos[0], pos[2], (c.facing ?? 1) >= 0 ? 1 : -1, c.height ?? 1.45), { material: 'dc01+ral7035' });
         return;
       }
       case 'sensor': {

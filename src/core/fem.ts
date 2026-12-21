@@ -5,6 +5,8 @@
  * gradients with block-Jacobi preconditioning solve it. Units: metres, newtons, pascals.
  */
 
+import { materialById, splitMaterial } from './materials';
+
 export interface FemMaterial {
   /** Young's modulus (Pa) */
   E: number;
@@ -29,8 +31,12 @@ export const FEM_MATERIALS: Record<string, FemMaterial> = {
 };
 
 export function femMaterial(id: string | undefined): { id: string; m: FemMaterial } {
-  const key = id && FEM_MATERIALS[id] ? id : 'steel';
-  return { id: key, m: FEM_MATERIALS[key] };
+  // a surface finish ("s355+ral5010") does not change the mechanics
+  const base = splitMaterial(id).base;
+  if (base && FEM_MATERIALS[base]) return { id: base, m: FEM_MATERIALS[base] };
+  const def = materialById(base);
+  if (def?.E && def.yield && def.density) return { id: def.id, m: { E: def.E, nu: def.nu ?? 0.3, yield: def.yield, density: def.density } };
+  return { id: 'steel', m: FEM_MATERIALS.steel };
 }
 
 // node order of the brick: (−,−,−) (+,−,−) (+,+,−) (−,+,−) (−,−,+) (+,−,+) (+,+,+) (−,+,+) in (x, y, z)

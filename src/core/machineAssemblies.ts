@@ -74,10 +74,10 @@ export function driveUnit(k: Kit, o: DriveUnitOpts): DriveDesign {
     bear.push(...pb.bodies);
     if (pb.baseY > baseY + 0.004) {
       const pf = new Frame3(k, f.w((e * span) / 2, 0, 0), o.axis);
-      ped.push(pf.box(k.L('Lagerbock', 'bearing pedestal'), -0.04, 0.04, -0.12, 0.12, baseY - o.at[1], pb.baseY - o.at[1], 'machineBlue'));
+      ped.push(pf.box(k.L('Lagerbock', 'bearing pedestal'), -0.04, 0.04, -0.12, 0.12, baseY - o.at[1], pb.baseY - o.at[1], 's235+ral5015'));
     }
   }
-  k.part(`${o.name} – ${k.L('Stehlager', 'pillow blocks')} ${code} (2×)`, bear, { material: 'machineBlue' });
+  k.part(`${o.name} – ${k.L('Stehlager', 'pillow blocks')} ${code} (2×)`, bear, { material: 's235+ral5015' });
   // coupling guard (fixed, mesh, ISO 14120)
   const cD = Math.max(30, Math.max(d, design.d2) * 2.2) / 1000;
   const cl = Math.max(20, Math.max(d, design.d2) * 1.1) / 1000;
@@ -86,9 +86,9 @@ export function driveUnit(k: Kit, o: DriveUnitOpts): DriveDesign {
   k.part(`${o.name} – ${k.L('Kupplungsschutz (ISO 14120)', 'coupling guard (ISO 14120)')}`, guard, { material: 'mesh' });
   // gear motor behind the coupling, on a motor base
   const gm = gearMotorUnit(k, `${o.name} – ${k.L('Getriebemotor', 'gear motor')}`, f.w(cc + 0.006, 0, 0), o.axis, s, { kw: design.motor.kw, torque: design.T, mount: 'foot' });
-  k.part(`${o.name} – ${k.L('Getriebemotor', 'gear motor')} ${design.motor.frame} ${String(design.motor.kw).replace('.', k.lang === 'de' ? ',' : '.')} kW, i = ${String(Math.round(design.i * 10) / 10).replace('.', k.lang === 'de' ? ',' : '.')}`, gm.bodies, { material: 'machineBlue' });
-  if (gm.foot && gm.footY > baseY + 0.004) ped.push(k.box(k.L('Motorkonsole', 'motor base'), [gm.foot.min[0] - 0.02, baseY, gm.foot.min[2] - 0.02], [gm.foot.size[0] + 0.04, gm.footY - baseY, gm.foot.size[2] + 0.04], 'machineBlue'));
-  if (ped.length) k.part(`${o.name} – ${k.L('Lagerböcke und Motorkonsole (S235, geschweißt)', 'bearing pedestals and motor base (S235, welded)')}`, ped, { material: 'machineBlue' });
+  k.part(`${o.name} – ${k.L('Getriebemotor', 'gear motor')} ${design.motor.frame} ${String(design.motor.kw).replace('.', k.lang === 'de' ? ',' : '.')} kW, i = ${String(Math.round(design.i * 10) / 10).replace('.', k.lang === 'de' ? ',' : '.')}`, gm.bodies, { material: 's235+ral5015' });
+  if (gm.foot && gm.footY > baseY + 0.004) ped.push(k.box(k.L('Motorkonsole', 'motor base'), [gm.foot.min[0] - 0.02, baseY, gm.foot.min[2] - 0.02], [gm.foot.size[0] + 0.04, gm.footY - baseY, gm.foot.size[2] + 0.04], 's235+ral5015'));
+  if (ped.length) k.part(`${o.name} – ${k.L('Lagerböcke und Motorkonsole (S235, geschweißt)', 'bearing pedestals and motor base (S235, welded)')}`, ped, { material: 's235+ral5015' });
   k.notes.push(...design.notes);
   return design;
 }
@@ -125,7 +125,7 @@ export function conveyorDetailed(k: Kit, o: ConveyorOpts): DriveDesign {
   const pn = `${k.L('Alu-Profil', 'aluminium profile')} 40×40`;
   for (const sz of [-1, 1]) {
     const zc = z + sz * (zi + a / 2);
-    for (const yy of [yAxis + a / 2, yAxis - a / 2]) frame.push(k.profileZY(`${o.name} – ${k.L('Seitenprofil', 'side profile')} ${pn}`, prof.map((p) => ({ x: zc + p.x, y: yy + p.y })), x0, len, 'aluminium'));
+    for (const yy of [yAxis + a / 2, yAxis - a / 2]) frame.push(k.profileZY(`${o.name} – ${k.L('Seitenprofil', 'side profile')} ${pn}`, prof.map((p) => ({ x: zc + p.x, y: yy + p.y })), x0, len, '6060+anodized'));
   }
   // slide bed (steel sheet) under the top run
   frame.push(k.box(`${o.name} – ${k.L('Gleitbett (Stahlblech 3 mm)', 'slide bed (steel sheet 3 mm)')}`, [x0 + r + 0.02, h - 0.004 - 0.003 - 0.002, z - width / 2], [len - 2 * r - 0.04, 0.003, width], 'steel'));
@@ -137,13 +137,13 @@ export function conveyorDetailed(k: Kit, o: ConveyorOpts): DriveDesign {
     const x = x0 + 0.12 + ((len - 0.24) * i) / (nLegs - 1);
     for (const sz of [-1, 1]) {
       const zc = z + sz * (zi + a / 2);
-      frame.push(k.plan(`${o.name} – ${k.L('Stütze', 'leg')} ${pn}`, prof.map((p) => ({ x: x + p.x, y: zc + p.y })), 0.075, legTop - 0.075, 'aluminium'));
+      frame.push(k.plan(`${o.name} – ${k.L('Stütze', 'leg')} ${pn}`, prof.map((p) => ({ x: x + p.x, y: zc + p.y })), 0.075, legTop - 0.075, '6060+anodized'));
       feet.push(...levellingFoot(k, x, zc, 'M12'));
     }
-    for (const yy of [0.3, legTop - 0.02 - a / 2]) frame.push(k.profileXY(`${o.name} – ${k.L('Querstrebe', 'cross brace')} ${pn}`, prof.map((p) => ({ x: x + p.x, y: yy + p.y })), z - zi, 2 * zi, 'aluminium'));
+    for (const yy of [0.3, legTop - 0.02 - a / 2]) frame.push(k.profileXY(`${o.name} – ${k.L('Querstrebe', 'cross brace')} ${pn}`, prof.map((p) => ({ x: x + p.x, y: yy + p.y })), z - zi, 2 * zi, '6060+anodized'));
   }
-  k.part(`${o.name} – ${k.L('Gestell', 'frame')} (${pn})`, frame, { material: 'aluminium' });
-  k.part(`${o.name} – ${k.L('Stellfüße', 'levelling feet')} M12 (${nLegs * 2}×)`, feet, { material: 'steel' });
+  k.part(`${o.name} – ${k.L('Gestell', 'frame')} (${pn})`, frame, { material: '6060+anodized' });
+  k.part(`${o.name} – ${k.L('Stellfüße', 'levelling feet')} M12 (${nLegs * 2}×)`, feet, { material: 'steel+zinc-blue' });
   // belt: top and return run, wrapped around the drums
   const xd = x0 + len - r - 0.01;
   const xt = x0 + r + 0.01;
@@ -162,7 +162,7 @@ export function conveyorDetailed(k: Kit, o: ConveyorOpts): DriveDesign {
     const ids = [
       f.cylA(`${o.name} – ${label} Ø${Math.round(drumD * 1000)}`, -width / 2, width / 2, 0, 0, r - 0.003, 'steel'),
       f.cylA(`${o.name} – ${k.L('Reibbelag', 'lagging')}`, -width / 2 + 0.01, width / 2 - 0.01, 0, 0, r, 'rubber'),
-      f.cylA(`${o.name} – ${k.L('Trommelachse', 'drum shaft')} Ø${ds}`, -zi - a - (driven ? 0.09 : 0.05), zi + a + 0.05, 0, 0, ds / 2000, 'steel'),
+      f.cylA(`${o.name} – ${k.L('Trommelachse', 'drum shaft')} Ø${ds}`, -zi - a - (driven ? 0.09 : 0.05), zi + a + 0.05, 0, 0, ds / 2000, 'c45+ground'),
     ];
     k.part(`${o.name} – ${label}`, ids, { material: 'steel', ...(o.steps ? { steps: o.steps } : {}), joint: { kind: 'revolute', origin: [x, yAxis, z], axis: [0, 0, -1], drive: { mode: 'turn', rpm: Math.round(rpm * 10) / 10 } } });
     const bear: string[] = [];
@@ -172,7 +172,7 @@ export function conveyorDetailed(k: Kit, o: ConveyorOpts): DriveDesign {
       code = fb.code;
       bear.push(...fb.bodies);
     }
-    k.part(`${o.name} – ${label} ${k.L('Flanschlager', 'flange bearings')} ${code} (2×)`, bear, { material: 'machineBlue' });
+    k.part(`${o.name} – ${label} ${k.L('Flanschlager', 'flange bearings')} ${code} (2×)`, bear, { material: 's235+ral5015' });
   };
   drum(xd, k.L('Antriebstrommel', 'drive drum'), true);
   drum(xt, k.L('Umlenktrommel mit Spannstation', 'tail drum with take-up'), false);
@@ -180,15 +180,15 @@ export function conveyorDetailed(k: Kit, o: ConveyorOpts): DriveDesign {
   const idl: string[] = [];
   for (let i = 1; i < nLegs; i++) {
     const x = x0 + 0.12 + ((len - 0.24) * (i - 0.5)) / (nLegs - 1);
-    idl.push(k.cylZ(k.L('Tragrolle Untertrum Ø50', 'return idler Ø50'), [x, yAxis - r - 0.004 - 0.025, z - width / 2 - 0.01], 0.025, width + 0.02, 'steel'));
+    idl.push(k.cylZ(k.L('Tragrolle Untertrum Ø50', 'return idler Ø50'), [x, yAxis - r - 0.004 - 0.025, z - width / 2 - 0.01], 0.025, width + 0.02, 'steel+zinc-blue'));
   }
-  if (idl.length) k.part(`${o.name} – ${k.L('Tragrollen Untertrum', 'return idlers')} (${idl.length}×)`, idl, { material: 'steel' });
+  if (idl.length) k.part(`${o.name} – ${k.L('Tragrollen Untertrum', 'return idlers')} (${idl.length}×)`, idl, { material: 'steel+zinc-blue' });
   // drive: shaft-mounted helical gear motor on the −z side with a torque arm
   const gm = gearMotorUnit(k, `${o.name} – ${k.L('Aufsteckgetriebemotor', 'shaft-mounted gear motor')}`, [xd, yAxis, z - zi - a - 0.05], 'z', -1, { kw: Math.max(0.18, design.motor.kw), torque: design.T, mount: 'flange' });
   const tq = new Frame3(k, [xd, yAxis, z - zi - a - 0.07], 'z');
-  gm.bodies.push(tq.box(k.L('Drehmomentstütze', 'torque arm'), -0.012, 0, -0.03, 0.03, -0.25, 0, 'machineBlue'));
+  gm.bodies.push(tq.box(k.L('Drehmomentstütze', 'torque arm'), -0.012, 0, -0.03, 0.03, -0.25, 0, 's235+ral5015'));
   gm.bodies.push(tq.cylA(k.L('Gummipuffer Drehmomentstütze', 'torque arm rubber buffer'), -0.012, 0.02, 0, -0.25, 0.02, 'rubber'));
-  k.part(`${o.name} – ${k.L('Aufsteckgetriebemotor', 'shaft-mounted gear motor')} ${design.motor.frame} ${String(Math.max(0.18, design.motor.kw)).replace('.', k.lang === 'de' ? ',' : '.')} kW`, gm.bodies, { material: 'machineBlue' });
+  k.part(`${o.name} – ${k.L('Aufsteckgetriebemotor', 'shaft-mounted gear motor')} ${design.motor.frame} ${String(Math.max(0.18, design.motor.kw)).replace('.', k.lang === 'de' ? ',' : '.')} kW`, gm.bodies, { material: 's235+ral5015' });
   // drum guards (pinch points at the in-running nips, ISO 14120 / EN 620)
   const guards: string[] = [];
   for (const x of [xd, xt]) for (const sz of [-1, 1]) guards.push(k.box(k.L('Einzugsschutz Trommel', 'drum nip guard'), [x - r - 0.03, yAxis - r - 0.03, z + sz * (zi - 0.002) - (sz > 0 ? 0.003 : 0)], [2 * r + 0.06, 2 * r + 0.03, 0.003], 'safetyYellow'));
@@ -267,10 +267,10 @@ export function pickPlaceStation(k: Kit, input: Partial<PickPlaceParams> = {}): 
     k.weld(k.L('Portalstütze', 'portal post'), [{ x: xP, y: 0.087 }, { x: xP, y: yBeam - 0.04 }], false, sec, { onZ: Z(zb) }),
     k.weld(k.L('Portalträger', 'portal beam'), [{ x: xP, y: Z(-zb - 0.04) }, { x: xP, y: Z(zb + 0.04) }], false, sec, { y: yBeam }),
   ];
-  for (const z of [-zb, zb]) portal.push(k.box(k.L('Fußplatte 160×160×15', 'foot plate 160×160×15'), [xP - 0.08, 0.075, Z(z) - 0.08], [0.16, 0.015, 0.16], 'machineBlue'));
-  k.part(k.L('Portal (geschweißt, S235JRH, Quadratrohr 80×80×4)', 'portal (welded, S235JRH, SHS 80×80×4)'), portal, { material: 'machineBlue' });
+  for (const z of [-zb, zb]) portal.push(k.box(k.L('Fußplatte 160×160×15', 'foot plate 160×160×15'), [xP - 0.08, 0.075, Z(z) - 0.08], [0.16, 0.015, 0.16], 's235+ral5015'));
+  k.part(k.L('Portal (geschweißt, S235JRH, Quadratrohr 80×80×4)', 'portal (welded, S235JRH, SHS 80×80×4)'), portal, { material: 's235+ral5015' });
   const feet = [...levellingFoot(k, xP, Z(-zb)), ...levellingFoot(k, xP, Z(zb))];
-  k.part(k.L('Stellfüße Portal M16 (2×)', 'portal levelling feet M16 (2×)'), feet, { material: 'steel' });
+  k.part(k.L('Stellfüße Portal M16 (2×)', 'portal levelling feet M16 (2×)'), feet, { material: 'steel+zinc-blue' });
   // cross axis on the beam: carriage centre at the pick point at start, travel to the place point
   const travel = zOut - zIn;
   const tTravel = p.cycle * 0.35;
@@ -287,8 +287,8 @@ export function pickPlaceStation(k: Kit, input: Partial<PickPlaceParams> = {}): 
   const xc = xP + 0.12;
   const yTop = la.top;
   const bracket = [
-    k.box(k.L('Konsole Hubzylinder (Alu 15 mm)', 'lift cylinder bracket (aluminium 15 mm)'), [xP - 0.06, yTop, zc - 0.08], [0.24, 0.015, 0.16], 'aluminium'),
-    k.box(k.L('Konsole Hubzylinder Steg', 'lift cylinder bracket web'), [xc + 0.035, yTop - 0.2, zc - 0.06], [0.015, 0.215, 0.12], 'aluminium'),
+    k.box(k.L('Konsole Hubzylinder (Alu 15 mm)', 'lift cylinder bracket (aluminium 15 mm)'), [xP - 0.06, yTop, zc - 0.08], [0.24, 0.015, 0.16], '6082+anodized'),
+    k.box(k.L('Konsole Hubzylinder Steg', 'lift cylinder bracket web'), [xc + 0.035, yTop - 0.2, zc - 0.06], [0.015, 0.215, 0.12], '6082+anodized'),
   ];
   const gripH = 0.12;
   const grip = 0.04; // jaws reach this far down the product
@@ -308,11 +308,11 @@ export function pickPlaceStation(k: Kit, input: Partial<PickPlaceParams> = {}): 
   const tipY = cyl.tip[1];
   const gb = tipY - 0.012;
   const gripper = [
-    k.box(k.L('Adapterflansch', 'adapter flange'), [xc - 0.04, gb, zc - 0.04], [0.08, 0.012, 0.08], 'aluminium'),
-    k.box(k.L('Parallelgreifer pneumatisch', 'pneumatic parallel gripper'), [xc - 0.06, gb - 0.05, zc - 0.035], [0.12, 0.05, 0.07], 'aluminium'),
+    k.box(k.L('Adapterflansch', 'adapter flange'), [xc - 0.04, gb, zc - 0.04], [0.08, 0.012, 0.08], '6082+anodized'),
+    k.box(k.L('Parallelgreifer pneumatisch', 'pneumatic parallel gripper'), [xc - 0.06, gb - 0.05, zc - 0.035], [0.12, 0.05, 0.07], '6082+anodized'),
     k.box(k.L('Greiferbacke', 'gripper jaw'), [xc - px / 2 - 0.022, gb - gripH, zc - 0.03], [0.012, gripH - 0.05, 0.06], 'pom'),
     k.box(k.L('Greiferbacke', 'gripper jaw'), [xc + px / 2 + 0.01, gb - gripH, zc - 0.03], [0.012, gripH - 0.05, 0.06], 'pom'),
-    k.box(k.L('Backenträger', 'jaw carrier'), [xc - px / 2 - 0.022, gb - 0.062, zc - 0.03], [px + 0.044, 0.012, 0.06], 'aluminium'),
+    k.box(k.L('Backenträger', 'jaw carrier'), [xc - px / 2 - 0.022, gb - 0.062, zc - 0.03], [px + 0.044, 0.012, 0.06], '6082+anodized'),
   ];
   const rodName = k.L('Hubzylinder Z1 – Kolbenstange mit Greifer', 'lift cylinder Z1 – rod with gripper');
   k.part(rodName, [...cyl.rod, ...gripper], { material: 'aluminium', joint: { kind: 'slider', origin: cyl.tip, axis: [0, -1, 0], on: carriage, drive: { mode: 'stroke', amp: strokeM, period: p.cycle / 2, phase: Math.PI } } });
@@ -346,9 +346,9 @@ export function pickPlaceStation(k: Kit, input: Partial<PickPlaceParams> = {}): 
   });
   k.notes.push(...g.notes, k.L(`Durchlauföffnungen ${Math.round((ph + 0.02) * 1000)} mm hoch (≤ 180 mm) mit Tunnel 850 mm (ISO 13857 Tab. 4), so kein Erreichen der Gefahrstelle.`, `Passages ${Math.round((ph + 0.02) * 1000)} mm high (≤ 180 mm) with an 850 mm tunnel (ISO 13857 table 4), so the danger zone cannot be reached.`));
   k.part(k.L('Signalsäule rot/gelb/grün mit Summer', 'signal tower red/yellow/green with buzzer'), stackLight(k, [gx1 - 0.05, 2.0, gz0 + 0.05], 0.15), { material: 'black' });
-  k.part(k.L('Bedienpult mit NOT-HALT', 'operator panel with e-stop'), operatorPanel(k, X(0.1), gz1 + 0.5, 1), { material: 'ral7035' });
+  k.part(k.L('Bedienpult mit NOT-HALT', 'operator panel with e-stop'), operatorPanel(k, X(0.1), gz1 + 0.5, 1), { material: 'dc01+ral7035' });
   const es = (x: number, z: number, f: 1 | -1) => [k.box(k.L('NOT-HALT Gehäuse', 'e-stop box'), [x - 0.04, 1.06, f > 0 ? z : z - 0.07], [0.08, 0.08, 0.07], 'safetyYellow'), k.cylZ(k.L('NOT-HALT Taster', 'e-stop button'), [x, 1.1, f > 0 ? z + 0.07 : z - 0.1], 0.02, 0.03, 'signalRed')];
   k.part(k.L('NOT-HALT-Taster (ISO 13850, 2 Stück)', 'emergency stop buttons (ISO 13850, 2)'), [...es(gx1 + 0.03, gz1 - 0.2, 1), ...es(gx0 - 0.03, gz0 + 0.2, -1)], { material: 'signalRed' });
-  k.part(k.L('Schaltschrank 800×1800×400', 'control cabinet 800×1800×400'), [k.box(k.L('Schaltschrank', 'control cabinet'), [X(0.6), 0.1, gz0 - 0.9], [0.8, 1.8, 0.4], 'ral7035'), k.box(k.L('Sockel', 'plinth'), [X(0.6), 0, gz0 - 0.9], [0.8, 0.1, 0.4], 'black')], { material: 'ral7035' });
+  k.part(k.L('Schaltschrank 800×1800×400', 'control cabinet 800×1800×400'), [k.box(k.L('Schaltschrank', 'control cabinet'), [X(0.6), 0.1, gz0 - 0.9], [0.8, 1.8, 0.4], 'dc01+ral7035'), k.box(k.L('Sockel', 'plinth'), [X(0.6), 0, gz0 - 0.9], [0.8, 0.1, 0.4], 'black')], { material: 'dc01+ral7035' });
   k.notes.push(k.L(`Ablauf: Produkt an B1 → senken (${Math.round(strokeM * 1000)} mm) → greifen → heben → Querfahrt ${Math.round(travel * 1000)} mm → senken → lösen → heben → zurück. Zylinder und Achse laufen im Bewegungsstudium überlagert, eine Periode = ${p.cycle} s.`, `Sequence: product at B1 → lower (${Math.round(strokeM * 1000)} mm) → grip → lift → cross travel ${Math.round(travel * 1000)} mm → lower → release → lift → back. Cylinder and axis overlap in the motion study, one period = ${p.cycle} s.`));
 }

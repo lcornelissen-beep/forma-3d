@@ -2,7 +2,7 @@ import { MeasurePanel } from './MeasurePanel';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, downloadDrawingDxf, exportBomCsv, openSharedFromUrl, printDrawing, refreshDrawing, registerViewport, runCommand } from '../app/commands';
-import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, updateSheetInfo } from '../core/store';
+import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, updateSheetInfo, materialName } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
@@ -477,7 +477,7 @@ function BomDialog() {
                 <td>{r.pos}</td>
                 <td>{r.qty}</td>
                 <td>{r.name}</td>
-                <td>{r.materials.map((m) => t(`mat.${m}`)).join(', ') || '–'}</td>
+                <td>{r.materials.map((m) => materialName(m)).join(', ') || '–'}</td>
                 <td className="num">{r.volume !== null && r.volume >= 1 ? num(r.volume, 3, 'm³') : num(r.volume === null ? null : r.volume * 1000, 2, 'dm³')}</td>
                 <td className="num">{num(r.mass, 2, 'kg')}</td>
               </tr>
