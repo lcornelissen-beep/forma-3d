@@ -295,6 +295,31 @@ export const TOOLS: BetaTool[] = [
   },
 ];
 
+/** The model file without imports and functions (with their doc comments): only the types and constants the assistant needs. */
+export function typesOnly(src: string): string {
+  const out: string[] = [];
+  let skip = false;
+  for (const line of src.split('\n')) {
+    if (skip) {
+      skip = line !== '}';
+      continue;
+    }
+    if (/^import /.test(line)) continue;
+    if (/^(export )?function /.test(line)) {
+      // the doc comment right above belongs to the function
+      if (out.length && /\*\/\s*$/.test(out[out.length - 1])) {
+        let i = out.length - 1;
+        while (i > 0 && !/^\s*\/\*\*/.test(out[i])) i--;
+        out.length = i;
+      }
+      skip = !line.endsWith('}');
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export const SYSTEM = `You are the assistant inside FORMA, a browser CAD, 3D modelling and architecture program. You help the user understand and change their model. You can read the whole model (it comes with every user message inside <forma_state>) and change it with your tools. Every change you make is one undo step for the user.
 
 How FORMA stores a model:
@@ -306,7 +331,7 @@ How FORMA stores a model:
 
 The Feature types (TypeScript, the exact JSON shape):
 <feature_types>
-${modelSource}
+${typesOnly(modelSource)}
 </feature_types>
 
 How to work:

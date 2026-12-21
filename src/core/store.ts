@@ -14,7 +14,7 @@ import type { PmiNote } from './pmi';
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft } from './draft';
 import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
-import { type SavedView, type ExtThread, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo } from './model';
+import { type SavedView, type ExtThread, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo, type RoofFeature, type WallFeature, type DormerFeature } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
 import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
@@ -26,6 +26,7 @@ import { SECTIONS } from './frames';
 import { importDxf, type ImportedSketch } from '../io/dxf';
 import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
+import { defaultDormer, dormerSides, roofFaceSize } from './dormer';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
 export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole' | 'measure';
@@ -1102,7 +1103,7 @@ export function bodyIdOf(doc: FormaDocument, id: string): string | undefined {
   const f = doc.features.find((x) => x.id === id);
   if (!f) return undefined;
   if (f.type === 'fillet' || f.type === 'boolean' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'dome' || f.type === 'split' || f.type === 'mold' || f.type === 'moveface') return bodyIdOf(doc, f.target);
-  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
+  if (f.type !== 'pushpull' && f.type !== 'wall' && f.type !== 'slab' && f.type !== 'roof' && f.type !== 'dormer' && f.type !== 'stair' && f.type !== 'revolve' && f.type !== 'loft' && f.type !== 'sweep') {
     const rv = doc.features.find((x) => (x.type === 'revolve' || x.type === 'loft' || x.type === 'sweep') && (x.target === f.id || (x.type === 'loft' && x.tool === f.id) || (x.type === 'sweep' && x.path === f.id)));
     if (rv) return bodyIdOf(doc, rv.id);
     const pp = doc.features.find((x) => x.type === 'pushpull' && x.target === f.id);
@@ -1764,6 +1765,40 @@ export function addRoof(kind: 'flat' | 'shed' | 'gable'): boolean {
     thickness: kind === 'flat' ? 0.3 : 0.25,
     ridge,
   };
+  commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
+  return true;
+}
+
+/**
+ * Dormer on the selected roof (or the selected dormer's roof, or the only pitched roof): a shed dormer in the middle of
+ * a face; a second dormer on the same roof goes on the other face or next to the first.
+ */
+export function addDormer(): boolean {
+  const pitched = state.doc.features.filter((f): f is RoofFeature => f.type === 'roof' && f.kind !== 'flat');
+  const sel = state.doc.features.find((f) => state.selection.includes(f.id) && (f.type === 'roof' || f.type === 'dormer'));
+  const roof = sel?.type === 'roof' ? sel : sel?.type === 'dormer' ? pitched.find((r) => r.id === sel.target) : pitched.length === 1 ? pitched[0] : undefined;
+  const wall = roof && state.doc.features.find((f): f is WallFeature => f.type === 'wall' && f.id === roof.target);
+  if (!roof || roof.kind === 'flat' || !wall) {
+    toast(t('toast.dormer.noRoof'), 'error');
+    return false;
+  }
+  const others = state.doc.features.filter((f): f is DormerFeature => f.type === 'dormer' && f.target === roof.id);
+  const sides = dormerSides(roof);
+  const side = sides.find((sd) => !others.some((o) => o.side === sd)) ?? sides[0];
+  const base = defaultDormer(roof, wall, side);
+  if (!base) {
+    toast(t('toast.dormer.noRoof'), 'error');
+    return false;
+  }
+  // next to the dormers already on this face (1 m apart), when there is room
+  const same = others.filter((o) => o.side === side);
+  const size = roofFaceSize(roof, wall, side);
+  if (same.length && size) {
+    const right = Math.max(...same.map((o) => o.offset + o.width / 2)) + 1 + base.width / 2;
+    if (right + base.width / 2 <= size.length) base.offset = Math.round(right * 100) / 100;
+  }
+  const n = state.doc.features.filter((f) => f.type === 'dormer').length + 1;
+  const f: DormerFeature = { id: newId('dormer'), name: `${t('feature.dormer')} ${n}`, ...base };
   commit({ ...state.doc, features: [...state.doc.features, f] }, { selection: [f.id] });
   return true;
 }

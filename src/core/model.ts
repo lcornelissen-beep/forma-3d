@@ -279,6 +279,42 @@ export interface RoofFeature {
   material?: string;
 }
 
+/**
+ * Dormer (Gaube) on one face of a gable or shed roof, sized like in the plan: front wall, side walls and its own roof;
+ * the main roof is opened below it. shed = Schleppgaube, gable = Satteldach-/Giebelgaube, hip = Walmgaube,
+ * flat = Flachdachgaube.
+ */
+export interface DormerFeature {
+  id: string;
+  type: 'dormer';
+  name: string;
+  /** roof id */
+  target: string;
+  kind: 'shed' | 'gable' | 'hip' | 'flat';
+  /** roof face: ridge along x → front (larger plan y) or back; ridge along y → left (smaller x) or right */
+  side: 'front' | 'back' | 'left' | 'right';
+  /** centre along the eave, from the left outer wall corner seen from outside */
+  offset: number;
+  /** outer width over the side walls */
+  width: number;
+  /** dormer eave (top of its front wall) above the top of the outer wall (Kniestock) */
+  height: number;
+  /** front wall back from the outer wall face, in plan (0 = in the facade) */
+  setback: number;
+  /** dormer roof pitch in degrees (flat: ignored) */
+  pitch: number;
+  /** dormer roof overhang at front and sides */
+  overhang: number;
+  /** thickness of front and side walls */
+  wall: number;
+  /** window in the front wall (0 = none), top 10 cm under the eave */
+  windowWidth: number;
+  windowHeight: number;
+  params?: Record<string, ParamExpr>;
+  /** side and front walls (default: wall material) */
+  material?: string;
+}
+
 /** Straight stair: starts at `start` (middle of the first step) and climbs in direction `angle`. */
 export type StairShape = 'straight' | 'L' | 'U' | 'spiral';
 
@@ -498,7 +534,7 @@ export interface HoleFeature {
 }
 
 export type SketchFeature = RectFeature | PolylineFeature | CircleFeature;
-export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature | ImportFeature;
+export type Feature = SketchFeature | PushPullFeature | BooleanFeature | BodyModifier | WallFeature | OpeningFeature | SlabFeature | RoofFeature | DormerFeature | StairFeature | RevolveFeature | LoftFeature | SweepFeature | ImportFeature;
 
 /**
  * Sketch plane on a face of a body or on a reference plane. Sketch coordinates (x, y): x runs along `u`
@@ -1025,7 +1061,7 @@ export function removeFeatures(doc: FormaDocument, ids: string[]): { doc: FormaD
     changed = false;
     for (const f of doc.features) {
       const dependsOnRemoved =
-        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof' || f.type === 'revolve'
+        f.type === 'pushpull' || f.type === 'fillet' || f.type === 'shell' || f.type === 'pattern' || f.type === 'hole' || f.type === 'opening' || f.type === 'slab' || f.type === 'roof' || f.type === 'dormer' || f.type === 'revolve'
           ? removed.has(f.target)
           : f.type === 'sweep'
             ? removed.has(f.target) || removed.has(f.path)

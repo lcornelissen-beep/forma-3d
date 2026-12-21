@@ -981,6 +981,7 @@ export const commands: Command[] = [
   { id: 'surface', title: 'cmd.surface', keywords: 'fläche begrenzungsfläche freiformfläche verdicken schale dachfläche gekrümmt zwischen zwei linien boundary surface thicken shell curved panel', run: () => void store.addLoft() },
   { id: 'loft', title: 'cmd.loft', keywords: 'loft ausformen ausformung übergang skin blend verbinden', run: () => void store.addLoft() },
   { id: 'roof', title: 'cmd.roof', keywords: 'dach roof satteldach pultdach flachdach giebel gable', run: () => store.addRoof('gable') },
+  { id: 'dormer', title: 'cmd.dormer', keywords: 'gaube gauben dormer schleppgaube satteldachgaube giebelgaube walmgaube flachdachgaube dachgaube', run: () => { store.setWorkspace('arch'); store.addDormer(); } },
   { id: 'tool.stair', title: 'cmd.stair', keywords: 'treppe stair stairs stufen steps aufgang', shortcut: 'T', run: () => store.setTool('stair') },
   {
     id: 'suppress', title: 'cmd.suppress', keywords: 'unterdrücken ausschalten deaktivieren suppress disable feature schritt aus ein',
@@ -1111,7 +1112,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'solid', title: 'group.solid', ids: ['box', 'cylinder', 'sphere', 'cone', 'tool.pushpull', 'revolve', 'sweep', 'loft', 'surface', 'dome', 'rib', 'sheetMetal', 'sheetFlange', 'flatPattern', 'frame', 'cutList'] },
   { id: 'modify', title: 'group.modify', ids: ['fillet', 'chamfer', 'shell', 'tool.hole', 'mirror', 'linearPattern', 'circularPattern', 'pointPattern', 'curvePattern', 'split', 'moveFace', 'mold', 'union', 'subtract', 'intersect'] },
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
-  { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'roofFrame', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
+  { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'dormer', 'roofFrame', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
   { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'cabinet', 'plant', 'pid', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
   { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'depthShade', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink', ...EXAMPLES.map((e) => `example.${e.id}`)] },

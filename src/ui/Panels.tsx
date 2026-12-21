@@ -22,7 +22,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addDormer, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -31,6 +31,7 @@ import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
 import { MATERIALS } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
+import { dormerSides } from '../core/dormer';
 import type { MessageKey } from '../i18n';
 import { EXAMPLES } from '../core/examples';
 import bearingImg from '../assets/examples/bearing.webp';
@@ -1722,8 +1723,55 @@ export function PropertiesPanel() {
           </div>
         )}
         <MaterialPicker featureId={f.id} value={f.material} />
+        {f.kind !== 'flat' && (
+          <div className="chips">
+            <button className="chip" data-testid="add-dormer" onClick={() => addDormer()}><Icon.roof /> {t('props.addDormer')}</button>
+          </div>
+        )}
       </aside>
     );
+  if (f.type === 'dormer') {
+    const host = findFeature(doc, f.target);
+    const sides = host?.type === 'roof' ? dormerSides(host) : [];
+    return (
+      <aside className="panel right floating" data-testid="properties">
+        <h2>{t('props.title')}</h2>
+        <NameField feature={f} />
+        <div className="field">
+          <span>{t('props.dormerKind')}</span>
+          <div className="chips" role="group">
+            {(['shed', 'gable', 'hip', 'flat'] as const).map((k) => (
+              <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} data-testid={`dormer-${k}`} onClick={() => editFeature(f.id, { kind: k, ...((k === 'gable' || k === 'hip') && f.pitch < 25 ? { pitch: 40 } : k === 'shed' && f.pitch >= 25 ? { pitch: 12 } : {}) })}>{t(`dormer.kind.${k}`)}</button>
+            ))}
+          </div>
+        </div>
+        {sides.length > 1 && (
+          <div className="field">
+            <span>{t('dormer.side')}</span>
+            <div className="chips" role="group">
+              {sides.map((sd) => (
+                <button key={sd} className={`chip ${f.side === sd ? 'on' : ''}`} data-testid={`dormer-side-${sd}`} onClick={() => editFeature(f.id, { side: sd })}>{t(`roiguard.side.${sd}`)}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <LengthField testId="dormer-offset" label={t('dormer.offset')} value={f.offset} bind={{ featureId: f.id, key: 'offset' }} />
+        <LengthField testId="dormer-width" label={t('dormer.width')} value={f.width} bind={{ featureId: f.id, key: 'width' }} />
+        <LengthField testId="dormer-height" label={t('dormer.height')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
+        <LengthField testId="dormer-setback" label={t('dormer.setback')} value={f.setback} bind={{ featureId: f.id, key: 'setback' }} />
+        {f.kind !== 'flat' && <CountField label={t('dormer.pitch')} testId="dormer-pitch" value={f.pitch} onCommit={(pitch) => pitch >= 0 && pitch < 80 && editFeature(f.id, { pitch })} />}
+        <LengthField testId="dormer-overhang" label={t('dormer.overhang')} value={f.overhang} bind={{ featureId: f.id, key: 'overhang' }} />
+        <LengthField testId="dormer-wall" label={t('dormer.wall')} value={f.wall} bind={{ featureId: f.id, key: 'wall' }} />
+        <LengthField testId="dormer-window-w" label={t('dormer.windowWidth')} value={f.windowWidth} bind={{ featureId: f.id, key: 'windowWidth' }} />
+        <LengthField testId="dormer-window-h" label={t('dormer.windowHeight')} value={f.windowHeight} bind={{ featureId: f.id, key: 'windowHeight' }} />
+        <p className="field-note">{t('dormer.note')}</p>
+        <MaterialPicker featureId={f.id} value={f.material} />
+        <div className="chips">
+          <button className="chip" data-testid="add-dormer" onClick={() => addDormer()}><Icon.roof /> {t('props.addDormer')}</button>
+        </div>
+      </aside>
+    );
+  }
   if (f.type === 'stair') {
     const c = stairComfort(f);
     return (
@@ -2950,6 +2998,8 @@ export function HistoryPanel() {
                                 ? fmt(f.thickness)
                                 : f.type === 'roof'
                                   ? f.kind === 'flat' ? t('roof.flat') : `${String(Math.round(f.pitch * 10) / 10).replace('.', lang === 'de' ? ',' : '.')}°`
+                                  : f.type === 'dormer'
+                                    ? `${t(`dormer.kind.${f.kind}`)} · ${fmt(f.width)}`
                                   : f.type === 'stair'
                                     ? `${f.steps} × ${fmt(f.height / f.steps)}`
                                     : f.type === 'revolve'
@@ -2979,7 +3029,7 @@ export function HistoryPanel() {
                                                   : f.type === 'pushpull' && f.upTo
                                                     ? `→ ${findFeature(doc, f.upTo)?.name ?? '?'}`
                                                     : fmt(f.distance);
-          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, mold: Icon.mold, moveface: Icon.pushpull, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
+          const FIcon = { rect: Icon.rect, circle: Icon.circle, pushpull: Icon.pushpull, fillet: Icon.fillet, boolean: Icon.boolean, shell: Icon.shell, wall: Icon.wall, slab: Icon.slab, roof: Icon.roof, dormer: Icon.roof, stair: Icon.stair, revolve: Icon.revolve, loft: Icon.loft, sweep: Icon.sweep, hole: Icon.hole, import: Icon.cube, dome: Icon.shell, rib: Icon.wall, split: Icon.split, mold: Icon.mold, moveface: Icon.pushpull, polyline: f.type === 'polyline' && f.smooth ? Icon.spline : Icon.line, opening: f.type === 'opening' && f.kind === 'window' ? Icon.window : Icon.door, pattern: f.type === 'pattern' && f.kind === 'circular' ? Icon.circular : f.type === 'pattern' && f.kind === 'mirror' ? Icon.mirror : Icon.pattern }[f.type];
           return (
             <Fragment key={f.id}>
             {doc.rollback === fi && <RollbackBar listRef={listRef} />}
