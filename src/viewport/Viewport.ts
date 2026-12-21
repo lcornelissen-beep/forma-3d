@@ -655,12 +655,13 @@ export class Viewport {
     const none = null as unknown as THREE.MOUSE;
     const forma = s.navPreset === 'forma';
     const middlePans = forma || s.navPreset === 'fusion' || s.navPreset === 'autocad';
-    // FORMA: the right mouse orbits in every tool (also a two-finger click on a touchpad, where there is no
-    // middle button); a right click without moving still opens the quick menu. Shift + right pans.
+    // FORMA (Leonard's choice): the right mouse moves the view in every tool, the middle mouse turns it like
+    // SolidWorks (left drag in the select tool too). Shift + right turns, for touchpads without a middle
+    // button. A right click without moving still opens the quick menu.
     this.navButtons = {
       LEFT: s.tool === 'select' && forma ? THREE.MOUSE.ROTATE : none,
-      MIDDLE: middlePans ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
-      RIGHT: forma ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+      MIDDLE: middlePans && !forma ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
+      RIGHT: THREE.MOUSE.PAN,
     };
     // buttons that turn the view are handled by the own orbit (onOrbitDown); OrbitControls keeps pan and zoom
     const own = (b: THREE.MOUSE) => (b === THREE.MOUSE.ROTATE ? none : b);
@@ -2665,8 +2666,18 @@ export class Viewport {
   private onOrbitDown = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || !this.controls.enabled) return;
     const key = (['LEFT', 'MIDDLE', 'RIGHT'] as const)[e.button];
-    if (!key || this.navButtons[key] !== THREE.MOUSE.ROTATE) return;
-    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    if (!key) return;
+    const mod = e.shiftKey || e.ctrlKey || e.metaKey;
+    // FORMA: Shift + right drag turns the view (touchpads have no middle button)
+    if (key === 'RIGHT' && mod && this.navButtons.RIGHT === THREE.MOUSE.PAN && getState().navPreset === 'forma') {
+      this.controls.mouseButtons = { ...this.controls.mouseButtons, RIGHT: null as unknown as THREE.MOUSE };
+      const restore = () => {
+        this.applyToolControls(getState());
+        window.removeEventListener('pointerup', restore, true);
+      };
+      window.addEventListener('pointerup', restore, true);
+    } else if (this.navButtons[key] !== THREE.MOUSE.ROTATE) return;
+    else if (mod) {
       // with a modifier OrbitControls pans as before (it swaps rotate and pan)
       this.controls.mouseButtons = { ...this.controls.mouseButtons, [key]: THREE.MOUSE.ROTATE };
       const restore = () => {

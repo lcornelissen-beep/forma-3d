@@ -11,7 +11,7 @@ const model = {
   ],
 };
 
-test('the right mouse turns the view about the point under the mouse, also when a pop-up is in the way', async ({ page }) => {
+test('the middle mouse turns the view about the point under the mouse, the right mouse moves it, also when a pop-up is in the way', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/');
   await page.evaluate((d) => {
@@ -31,9 +31,9 @@ test('the right mouse turns the view about the point under the mouse, also when 
   const q = await P(...corner);
   const before = await cam();
   await page.mouse.move(q.x - 2, q.y + 2);
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down({ button: 'middle' });
   for (let i = 1; i <= 10; i++) await page.mouse.move(q.x - 2 + i * 12, q.y + 2 + i * 4);
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up({ button: 'middle' });
   await page.waitForTimeout(600);
   const after = await cam();
   expect(Math.hypot(...after.position.map((v, i) => v - before.position[i]))).toBeGreaterThan(0.01);
@@ -42,16 +42,41 @@ test('the right mouse turns the view about the point under the mouse, also when 
   // no context menu after a drag
   await expect(page.getByTestId('context-menu')).toHaveCount(0);
 
+  // the right mouse moves the view: camera and target shift together, the direction stays the same
+  const r0 = await cam();
+  await page.mouse.move(600, 350);
+  await page.mouse.down({ button: 'right' });
+  for (let i = 1; i <= 10; i++) await page.mouse.move(600 + i * 15, 350);
+  await page.mouse.up({ button: 'right' });
+  await page.waitForTimeout(400);
+  const r1 = await cam();
+  const shift = r1.target.map((v, i) => v - r0.target[i]);
+  expect(Math.hypot(...shift)).toBeGreaterThan(0.002);
+  const dir = (c: { position: number[]; target: number[] }) => { const d = c.position.map((v, i) => v - c.target[i]); const l = Math.hypot(...d); return d.map((v) => v / l); };
+  expect(Math.hypot(...dir(r1).map((v, i) => v - dir(r0)[i]))).toBeLessThan(0.01);
+  await expect(page.getByTestId('context-menu')).toHaveCount(0);
+
+  // Shift + right mouse turns (touchpads without a middle button)
+  await page.keyboard.down('Shift');
+  await page.mouse.move(600, 350);
+  await page.mouse.down({ button: 'right' });
+  for (let i = 1; i <= 10; i++) await page.mouse.move(600 + i * 15, 350);
+  await page.mouse.up({ button: 'right' });
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(400);
+  const r2 = await cam();
+  expect(Math.hypot(...dir(r2).map((v, i) => v - dir(r1)[i]))).toBeGreaterThan(0.05);
+
   // view from below is possible (as in SolidWorks)
   await page.mouse.move(700, 300);
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down({ button: 'middle' });
   for (let i = 1; i <= 12; i++) await page.mouse.move(700, 300 - i * 30);
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up({ button: 'middle' });
   await page.waitForTimeout(600);
   const low = await cam();
   expect(low.position[1]).toBeLessThan(low.target[1]);
 
-  // select the block: the action bar appears; a right drag that starts on it still turns the view
+  // select the block: the action bar appears; a middle drag that starts on it still turns the view
   await page.evaluate(() => (window as any).__forma.lookAt([0.16, 0.12, 0.17], [0.04, 0.015, 0.025]));
   await page.waitForTimeout(300);
   const c = await P(0.04, 0.03, 0.025);
@@ -61,9 +86,9 @@ test('the right mouse turns the view about the point under the mouse, also when 
   const box = (await bar.boundingBox())!;
   const c0 = await cam();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down({ button: 'middle' });
   for (let i = 1; i <= 8; i++) await page.mouse.move(box.x + box.width / 2 + i * 15, box.y + box.height / 2);
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up({ button: 'middle' });
   await page.waitForTimeout(400);
   const c1 = await cam();
   expect(Math.hypot(...c1.position.map((v, i) => v - c0.position[i]))).toBeGreaterThan(0.005);
