@@ -518,4 +518,5 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Messen: Fang auf Ecken, Kantenmitten und Bohrungs-/Bogenmitten (12 px), dann auf Kanten, sonst Fläche; Punkt unter der Maus als Marke mit Fangart, Ergebnis als Beschriftung an der Messlinie.
 - Skizzieren auf Flächen (auch seitlich): Kanten, Ecken, Kantenmitten und Bohrungsmitten der Körper in dieser Ebene sind Fangpunkte und Linien (`planeRefs` in viewport/subpick.ts). Raster feiner (1-2-5-Reihe, etwa 4 px), damit kleine Teile (80 × 80 mm) sauber gehen.
 - Bohrungen rasten auf Skizzenpunkte, Kreismitten, Kantenmitten und Ecken der Fläche ein (Hole-Wizard-Prinzip).
+- Punkte einer Linie beim Zeichnen waren fest 5 cm groß (auf kleinen Teilen riesig): jetzt immer etwa 9 px, ohne Abstand zur Fläche.
 - Test: e2e/pick-like-solidworks.spec.ts, subpick.test.ts.

@@ -304,6 +304,8 @@ export class Viewport {
   private frameNo = 0;
   /** face / edge / corner under the mouse (selection filter) and the picked ones, drawn on top */
   private subHover: SubElement | null = null;
+  /** dots that keep their size on screen */
+  private pxDots: THREE.Mesh[] = [];
   private subGroup = new THREE.Group();
   private triCache = new WeakMap<THREE.Object3D, TriMesh>();
   private edgeCache = new WeakMap<THREE.Object3D, EdgeGraph>();
@@ -1530,16 +1532,19 @@ export class Viewport {
 
     this.buildGrips(s, p);
 
-    // vertices of the polyline being drawn
+    // vertices of the polyline being drawn: a few pixels wide at any zoom (an 80 mm part as well as a hall)
+    this.pxDots = [];
     if (s.draft?.kind === 'polyline') {
       for (const v of s.draft.points) {
-        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: p.accent, depthTest: false }));
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(1, 16), new THREE.MeshBasicMaterial({ color: p.accent, depthTest: false }));
+        this.pxDots.push(dot);
         if (s.draft.face) {
           dot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v3(faceNormal3(s.draft.face)));
-          dot.position.copy(this.wp(v, 0.004, s.draft.face));
+          // drawn over everything (no depth test): no lift off the face, which would shift it on small parts
+          dot.position.copy(this.wp(v, 0, s.draft.face));
         } else {
           dot.rotation.x = -Math.PI / 2;
-          dot.position.set(v.x, (s.draft.elevation ?? 0) + 0.004, v.y);
+          dot.position.set(v.x, s.draft.elevation ?? 0, v.y);
         }
         dot.renderOrder = 5;
         this.model.add(dot);
@@ -2278,7 +2283,7 @@ export class Viewport {
     if (this.face) {
       this.snapMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v3(faceNormal3(this.face)));
     } else this.snapMarker.rotation.set(-Math.PI / 2, 0, 0);
-    this.snapMarker.position.copy(this.wp(p, 0.003));
+    this.snapMarker.position.copy(this.wp(p, 0));
     if (from && p.axis) {
       const pos = this.guide.geometry.attributes.position as THREE.BufferAttribute;
       const a = this.wp(from, 0.004);
@@ -3468,6 +3473,7 @@ export class Viewport {
     }
     const scale = this.camera.position.distanceTo(this.snapMarker.position) * 0.0045;
     this.snapMarker.scale.setScalar(scale);
+    for (const d of this.pxDots) d.scale.setScalar(this.pixelsToWorld(4.5, this.camera.position.distanceTo(d.position)));
     if (this.photo) {
       this.photo.render(this.camera);
       this.renderer.domElement.setAttribute('data-photo-samples', String(Math.floor(this.photo.samples)));
