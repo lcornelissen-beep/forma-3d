@@ -75,6 +75,18 @@ describe('technical drawing', () => {
     expect(innerX.some((x) => Math.abs(x - 250) < 1)).toBe(true);
   });
 
+  it('a small part (80 × 80 × 20 mm) is drawn at 2:1, not 1:1', () => {
+    const d = emptyDocument();
+    d.name = 'Block';
+    d.features = [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 0.08, h: 0.08 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.02 },
+    ];
+    const sheet = buildSheet(projectBodies(replicad as never, allBodySpecs(d)), { title: 'Block', date: '21.12.2026', lang: 'de' });
+    expect(sheet.scaleLabel).toBe('2:1');
+    expect(sheet.svg).toContain('>80<');
+  });
+
   it('lays out an A3 sheet with a standard scale, dimensions and a title block', () => {
     const views = projectBodies(replicad as never, allBodySpecs(part()));
     const sheet = buildSheet(views, { title: 'Lagerbock', date: '16.12.2026', lang: 'de' });

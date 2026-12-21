@@ -67,7 +67,6 @@ const W = 420;
 const H = 297;
 const FRAME = { x0: 20, y0: 10, x1: 410, y1: 287 };
 const TITLE = { w: 180, h: 44 };
-const GAP = 28;
 const SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];
 
 const L = {
@@ -607,14 +606,23 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   const col1 = Math.max(fr.w, tp.w);
   const row1 = Math.max(fr.h, lf.h);
   // room for dimensions and labels around the views
-  const availW = FRAME.x1 - FRAME.x0 - 3 * GAP;
+  const avail = (gap: number) => FRAME.x1 - FRAME.x0 - 3 * gap;
   // the top view may reach down past the title block's top edge when it stays left of it
-  const fitsH = (s: number) => {
-    const left = FRAME.x0 + GAP + Math.max(0, (availW - ((col1 + lf.w) * s + GAP) + GAP) / 2) * 0.5;
+  const fitsH = (s: number, gap: number) => {
+    const left = FRAME.x0 + gap + Math.max(0, (avail(gap) - ((col1 + lf.w) * s + gap) + gap) / 2) * 0.5;
     const bottom = left + col1 * s <= FRAME.x1 - TITLE.w - 6 ? FRAME.y1 - 12 : FRAME.y1 - TITLE.h - 12;
-    return FRAME.y0 + GAP + (row1 + tp.h) * s + GAP <= bottom;
+    return FRAME.y0 + gap + (row1 + tp.h) * s + gap <= bottom;
   };
-  const scale = SCALES.find((s) => (col1 + lf.w) * s <= availW && fitsH(s)) ?? SCALES[SCALES.length - 1];
+  const fits = (s: number, gap: number) => (col1 + lf.w) * s <= avail(gap) && fitsH(s, gap);
+  let GAP = 28; // space between the views and around them (mm on paper)
+  let scale = SCALES.find((s) => fits(s, GAP)) ?? SCALES[SCALES.length - 1];
+  // small parts: the next larger standard scale (ISO 5455) when the views fit with a little less space between them
+  const larger = SCALES[SCALES.indexOf(scale) - 1];
+  if (larger && fits(larger, 20)) {
+    scale = larger;
+    GAP = 20;
+  }
+  const availW = avail(GAP);
   const totalW = (col1 + lf.w) * scale + GAP;
   const x0 = FRAME.x0 + GAP + Math.max(0, (availW - totalW + GAP) / 2) * 0.5;
   const y0 = FRAME.y0 + GAP;
