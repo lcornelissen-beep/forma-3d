@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { useDock } from './dock';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
-import { commands, flyToView, groupedCommands, runCommand, searchCommands } from '../app/commands';
+import { commands, flyToView, openRecent, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
 import { tbDims, tbItem, tbParams } from '../core/toolbox/catalog';
 import { METRIC_COARSE, THREAD_SIZES, threadEnds, threadSizeFor } from '../core/threads';
@@ -22,7 +22,7 @@ import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tut
 import { fixFor } from '../core/fixes';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { openCalc, loadDocumentText, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
@@ -2719,7 +2719,7 @@ function StartCard() {
           <ul className="start-recent">
             {recent.map((r, i) => (
               <li key={r.name}>
-                <button onClick={() => loadDocumentText(r.data, r.name)} data-testid={`start-recent-${i}`}>
+                <button onClick={() => void openRecent(r)} data-testid={`start-recent-${i}`}>
                   <span>{r.name.replace(/\.forma$/, '')}</span>
                   <small>{when(r.at)}</small>
                 </button>

@@ -66,5 +66,6 @@ export const Icon = {
   fit: () => <Svg><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Svg>,
   cube: () => <Svg><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /></Svg>,
   save: () => <Svg><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></Svg>,
+  newFile: () => <Svg><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M12 11v6M9 14h6" /></Svg>,
   open: () => <Svg><path d="M3 7h6l2 2h10v10H3z" /></Svg>,
 };

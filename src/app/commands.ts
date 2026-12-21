@@ -11,7 +11,7 @@ import { addKit } from '../core/machineKit';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
-import { rememberRecent } from '../io/recent';
+import { type RecentEntry, recentList, rememberRecent } from '../io/recent';
 import { listVersions, saveVersion } from '../io/versions';
 import { openMacros } from './macros';
 import { installApp } from './pwa';
@@ -185,6 +185,40 @@ export function openPdfDialog() {
     store.setState({ pdfPlan: { name: f.name, data: await f.arrayBuffer() } });
   };
   input.click();
+}
+
+/**
+ * Starts an empty part. The part on screen goes into the "Recent" list of the start card (which the
+ * empty part shows), into the numbered versions of its name, and stays one undo step away, so nothing
+ * needs a confirm dialog.
+ */
+export async function newPartKeepingOld() {
+  const doc = store.getState().doc;
+  if (doc.features.length) {
+    const data = serialize(doc);
+    const model = doc.name || 'forma';
+    let version: { model: string; id: string } | undefined;
+    try {
+      const id = newId('ver');
+      const n = (await listVersions(model)).length + 1;
+      await saveVersion({ id, model, name: store.t('versions.default', { n }), at: Date.now(), data, steps: doc.features.length });
+      version = { model, id };
+    } catch {
+      /* no IndexedDB: the recent list (small models) and undo still keep it */
+    }
+    rememberRecent(`${fileBase()}.forma`, data, Date.now(), version);
+  }
+  const inRecent = doc.features.length > 0 && recentList().some((r) => r.name === `${fileBase()}.forma`);
+  store.newProject();
+  store.toast(store.t(!doc.features.length ? 'toast.newPart' : inRecent ? 'toast.newPartRecent' : 'toast.newPartKept', { name: doc.name || 'forma' }));
+}
+
+/** Opens an entry of the start card's "Recent" list (big models come from their saved version). */
+export async function openRecent(r: RecentEntry) {
+  let text = r.data;
+  if (!text && r.version) text = (await listVersions(r.version.model).catch(() => [])).find((v) => v.id === r.version!.id)?.data ?? '';
+  if (!text) return store.toast(store.t('start.recentGone', { name: r.name.replace(/\.forma$/, '') }), 'error');
+  store.loadDocumentText(text, r.name);
 }
 
 /** Copies a link that contains the whole model (nothing is uploaded). */
@@ -872,7 +906,7 @@ export const commands: Command[] = [
   { id: 'plane.right', title: 'plane.right.title', keywords: 'ebene skizzenebene rechts seitenansicht yz right plane', run: plane('right') },
   { id: 'view.iso', title: 'cmd.viewIso', keywords: 'iso isometrisch perspektive home', run: view('iso') },
   { id: 'zoomFit', title: 'cmd.zoomFit', keywords: 'zoom fit extents alles zeigen einpassen', shortcut: 'F', run: () => viewport?.zoomToFit() },
-  { id: 'new', title: 'cmd.new', keywords: 'new neu leeren', run: () => { if (confirm(store.t('confirm.new'))) store.newProject(); } },
+  { id: 'new', title: 'cmd.new', keywords: 'new neu neues teil leeren leer anfangen start blank part', shortcut: 'Ctrl+Alt+N', run: () => void newPartKeepingOld() },
   { id: 'open', title: 'cmd.open', keywords: 'open öffnen laden import', shortcut: 'Ctrl+O', run: openFileDialog },
   {
     id: 'save', title: 'cmd.save', keywords: 'save speichern sichern download', shortcut: 'Ctrl+S',

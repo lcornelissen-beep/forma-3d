@@ -492,3 +492,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 - `core/machineAssemblies.ts`: Antriebseinheit (Welle + 2 Stehlager + Kupplung mit Schutz + Getriebemotor auf Konsole), Förderband im Detail (Alu-Profilgestell, Antriebs- und Umlenktrommel auf Flanschlagern, Gleitbett, Untertrumrollen, Aufsteckgetriebemotor mit Drehmomentstütze, Einzugsschutz) und neue Vorlage „Pick-and-Place-Zelle“ (Portal, Querachse, Hubzylinder, Parallelgreifer, Zu- und Abführband, Anschlag, Lichttaster, Ventilinsel, Schutzeinhausung mit Tunneln, Signalsäule, Bedienpult, Schaltschrank).
 - Rollenschneider und Klebeband-Linie nutzen die neuen Elemente (Flanschlager an allen Walzen, Servo-Getriebemotoren, ISO-15552-Abschieber, Förderband im Detail).
 - KI: `add_components` kennt die neuen Typen (machine_frame, drive_unit, linear_axis, pneumatic_cylinder mit Kraft, guard, belt_conveyor, gear_motor, pillow_block, flange_bearing, shaft, coupling, belt_drive, sensor, stack_light, operator_panel), legt sie aus der Last aus und gibt die Auslegung zurück; `build_machine` hat `pick_place`; neues Wissenskapitel `machine_building` (Vorgehen A–Z, alle Felder, Prüfungen, Rezept). Tests `core/machineDesign.test.ts`.
+
+## Technik 34 (Knopf „Neues Teil“, 21.12.)
+- Oben links neben „Öffnen“: ein Klick gibt ein leeres Teil (Befehl `new`, Strg+Alt+N, ohne Rückfrage).
+- Das vorige Teil geht nicht verloren: Eintrag unter „Zuletzt“ auf der Startkarte, nummerierte Version, und ein Rückgängig-Schritt. Große Maschinen (über 400 kB) stehen in „Zuletzt“ als Verweis auf ihre Version (IndexedDB).
+- Tablet-Breite: Hell/Dunkel nur noch über die Befehlssuche, Namensfeld schmaler, damit die Leiste passt.
+- Tests: e2e/new-part.spec.ts, recent.test.ts.

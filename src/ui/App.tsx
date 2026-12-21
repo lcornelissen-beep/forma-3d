@@ -81,6 +81,7 @@ function TopBar() {
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
         <div className="sep" />
+        <button className="icon-btn" onClick={() => runCommand('new')} title={t('cmd.new')} data-tip-key={keyOf('new')} aria-label={t('cmd.new')} data-testid="new-part"><Icon.newFile /></button>
         <button className="icon-btn" onClick={() => runCommand('open')} title={t('cmd.open')} data-tip-key={keyOf('open')} aria-label={t('cmd.open')} data-testid="open-file"><Icon.open /></button>
         <button className="icon-btn" onClick={() => runCommand('save')} title={t('cmd.save')} data-tip-key={keyOf('save')} aria-label={t('cmd.save')}><Icon.save /></button>
         <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>

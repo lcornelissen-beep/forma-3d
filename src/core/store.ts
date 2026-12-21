@@ -998,8 +998,10 @@ export function convertEntities(): boolean {
   return true;
 }
 
+/** Replaces the model with an empty part (one undo step brings the old one back). Keeps the units. */
 export function newProject() {
-  commit({ ...state.doc, features: [], name: t('app.untitled') }, { selection: [] });
+  const fresh = emptyDocument(t('app.untitled'));
+  commit({ ...fresh, units: state.doc.units }, { selection: [], subSel: [], draft: null, fitRequest: state.fitRequest + 1 });
 }
 
 export function loadDocumentText(text: string, fileName: string): boolean {

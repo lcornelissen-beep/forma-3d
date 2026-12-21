@@ -22,6 +22,9 @@ describe('recent models', () => {
   it('skips models that are too big and survives broken storage', () => {
     rememberRecent('big.forma', 'x'.repeat(RECENT_MAX_BYTES + 1));
     expect(recentList()).toEqual([]);
+    // a big model kept as a version is listed by reference only
+    rememberRecent('big.forma', 'x'.repeat(RECENT_MAX_BYTES + 1), 1, { model: 'big', id: 'ver_1' });
+    expect(recentList()).toEqual([{ name: 'big.forma', at: 1, data: '', version: { model: 'big', id: 'ver_1' } }]);
     localStorage.setItem('forma.recent', 'not json');
     expect(recentList()).toEqual([]);
   });

@@ -494,6 +494,9 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 }
 /* tablets: slimmer tools, so the long architecture toolbar keeps clear of the axis cross */
 @media (max-width: 1240px) {
+  /* the top bar has a New part button: light/dark moves to the command search (Ctrl+K, "hell") */
+  .topbar .theme-btn { display: none; }
+  .docname { flex-basis: 96px; }
   .tool { width: 52px; }
   .tool.tool-all { width: 40px; }
 }
