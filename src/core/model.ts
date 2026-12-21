@@ -640,9 +640,12 @@ export interface Joint {
   kind: 'revolute' | 'slider';
   origin: [number, number, number];
   axis: [number, number, number];
-  drive?: { mode: 'turn'; rpm: number } | { mode: 'swing' | 'stroke'; amp: number; period: number; phase?: number };
+  /** path: taught program of a robot axis or a servo, keys [time s, value ° or m] over one cycle (smooth between keys) */
+  drive?: { mode: 'turn'; rpm: number } | { mode: 'swing' | 'stroke'; amp: number; period: number; phase?: number } | { mode: 'path'; keys: [number, number][]; period: number };
   follows?: { part: string; ratio: number };
   on?: string;
+  /** carried by a gripper: inside each span [from, to] (s in the cycle) the part follows `on`, after it stays where it was put */
+  carry?: { on: string; spans: [number, number][]; period: number };
 }
 
 /**

@@ -707,6 +707,7 @@ export function addKit(doc: FormaDocument, res: KitResult): FormaDocument {
     if (!j) continue;
     if (j.on) p.joint = { ...j, on: byName.get(j.on) ?? j.on };
     if (j.follows) p.joint = { ...p.joint!, follows: { ...j.follows, part: byName.get(j.follows.part) ?? j.follows.part } };
+    if (j.carry) p.joint = { ...p.joint!, carry: { ...j.carry, on: byName.get(j.carry.on) ?? j.carry.on } };
   }
   // sequence: kit step keys → part ids
   const steps = (res.steps ?? []).map((st) => ({

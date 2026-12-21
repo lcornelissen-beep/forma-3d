@@ -163,10 +163,13 @@ export function deserialize(text: string): FormaDocument {
     if (!(Array.isArray(parts) && parts.every(ok))) throw new Error('error.file.corrupt');
     // joints of the motion study: dropped (not the file) when they do not fit
     const jointOk = (j: unknown) => {
-      const x = j as { kind?: unknown; origin?: unknown; axis?: unknown; drive?: { mode?: unknown; rpm?: unknown; amp?: unknown; period?: unknown }; follows?: { part?: unknown; ratio?: unknown }; on?: unknown };
+      const x = j as { kind?: unknown; origin?: unknown; axis?: unknown; drive?: { mode?: unknown; rpm?: unknown; amp?: unknown; period?: unknown; keys?: unknown }; follows?: { part?: unknown; ratio?: unknown }; on?: unknown; carry?: { on?: unknown; spans?: unknown; period?: unknown } };
+      const pairs = (a: unknown) => Array.isArray(a) && a.every((q) => Array.isArray(q) && q.length === 2 && isNum(q[0]) && isNum(q[1]));
       return (
         !!x && (x.kind === 'revolute' || x.kind === 'slider') && v3(x.origin) && v3(x.axis) &&
-        (x.drive === undefined || (x.drive.mode === 'turn' ? isNum(x.drive.rpm) : (x.drive.mode === 'swing' || x.drive.mode === 'stroke') && isNum(x.drive.amp) && isNum(x.drive.period))) &&
+        (x.drive === undefined ||
+          (x.drive.mode === 'turn' ? isNum(x.drive.rpm) : x.drive.mode === 'path' ? pairs(x.drive.keys) && isNum(x.drive.period) : (x.drive.mode === 'swing' || x.drive.mode === 'stroke') && isNum(x.drive.amp) && isNum(x.drive.period))) &&
+        (x.carry === undefined || (typeof x.carry.on === 'string' && pairs(x.carry.spans) && isNum(x.carry.period))) &&
         (x.follows === undefined || (typeof x.follows.part === 'string' && isNum(x.follows.ratio))) && (x.on === undefined || typeof x.on === 'string')
       );
     };
