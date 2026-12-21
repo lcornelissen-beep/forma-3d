@@ -498,3 +498,9 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Das vorige Teil geht nicht verloren: Eintrag unter „Zuletzt“ auf der Startkarte, nummerierte Version, und ein Rückgängig-Schritt. Große Maschinen (über 400 kB) stehen in „Zuletzt“ als Verweis auf ihre Version (IndexedDB).
 - Tablet-Breite: Hell/Dunkel nur noch über die Befehlssuche, Namensfeld schmaler, damit die Leiste passt.
 - Tests: e2e/new-part.spec.ts, recent.test.ts.
+
+## Technik 35 (Drehteile aus Zeichnungen, Bohrungsprüfung, 21.12.)
+- `core/turnedPart.ts`: Baustein `turned_part` für die KI (über add_features): Außendurchmesser und Bohrungsstufen von unten nach oben in mm, 45°-Fasen, Bohrungen auf Lochkreisen, Gruppen (`around`), radiale Bohrungen, Senkungen. FORMA findet die Fläche je Bohrung selbst (von oben/unten) und setzt Punkt und Richtung; Bohrungen ohne Material werden abgelehnt.
+- Rebuild-Prüfung `hole-miss`: eine Bohrung, die nichts schneidet (Startpunkt neben dem Körper oder Richtung aus dem Material), ist ein Fehler; die KI bekommt ihn mit Hinweis zurück. Geprüft werden Extrusionen und volle Drehkörper (andere Körper werden nicht beurteilt).
+- KI-Wissen: Kapitel `drawing_to_model` (Lesereihenfolge, Lochangaben, Schnitte/Details, Zählen in der Kreisansicht, Prüfliste vor der Antwort).
+- Test: Flanschplatte (Nabe Ø100/Ø120, Flansch Ø300, 12× Ø12,5 auf Ø270, 6× M10 auf Ø136, 4 Gruppen je 6× M4 auf Ø34) in `turnedPart.test.ts`.

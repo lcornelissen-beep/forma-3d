@@ -23,6 +23,7 @@ import { addKit, buildMachine, components, Kit, type ComponentSpec } from '../co
 import { cycleTime } from '../core/motion';
 import { sanitizeWebLine, simulateWeb, webReport, WEB_MATERIALS } from '../core/webTension';
 import { flowReport, sanitizeFlow, simulateFlow } from '../core/flowSim';
+import { buildTurnedPart, type TurnedPartSpec } from '../core/turnedPart';
 import { LIBRARY_TOPICS, readKnowledge } from './library';
 import { TOOLBOX, tbDims, tbInsert, tbItem, tbParams, tbSearch } from '../core/toolbox/catalog';
 
@@ -56,7 +57,7 @@ export const TOOLS: BetaTool[] = [
   {
     name: 'add_features',
     description:
-      'Append new features to the history, in order. Each one must be a complete Feature object as in the types (with type, name and all required fields). Give each a new unique id; later features in the same call may refer to earlier ones (e.g. a rect and then a pushpull with target = the rect id).',
+      'Append new features to the history, in order. Each one must be a complete Feature object as in the types (with type, name and all required fields). Give each a new unique id; later features in the same call may refer to earlier ones (e.g. a rect and then a pushpull with target = the rect id). Turned parts (flanges, hubs, shafts, bushes): one {type:"turned_part", …} in mm straight from the drawing (outer, bore, chamfers, holes on pitch circles) — FORMA places every hole itself; see read_knowledge drawing_to_model.',
     input_schema: {
       type: 'object',
       properties: { features: { type: 'array', items: { type: 'object' } } },
@@ -386,7 +387,8 @@ export const fail = (result: string): ToolOutcome => ({ summary: '', result, isE
 function errorsFor(before: FormaDocument, after: FormaDocument): string {
   const old = new Set(rebuild(before).errors.map((e) => `${e.featureId}:${e.code}`));
   const fresh = rebuild(after).errors.filter((e) => !old.has(`${e.featureId}:${e.code}`));
-  return fresh.length ? ` New rebuild errors: ${fresh.map((e) => `${e.featureId}: ${e.code}`).join('; ')}.` : ' The model rebuilds without new errors.';
+  const miss = fresh.some((e) => e.code === 'hole-miss') ? ' hole-miss = that hole starts beside the body or points out of it and cuts nothing: fix point/normal (turned parts: use turned_part holes).' : '';
+  return fresh.length ? ` New rebuild errors: ${fresh.map((e) => `${e.featureId}: ${e.code}`).join('; ')}.${miss}` : ' The model rebuilds without new errors.';
 }
 
 /** Features that carry a material. */
@@ -424,7 +426,18 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
     if (!Array.isArray(list) || !list.length) return fail('Need features (non-empty array).');
     const ids = new Set(doc.features.map((f) => f.id));
     const added: Feature[] = [];
+    const notes: string[] = [];
+    // turned_part: a whole lathe part from drawing dimensions (mm); expands into sketch + revolve + holes
+    const expanded: unknown[] = [];
     for (const [i, raw] of list.entries()) {
+      if (raw && typeof raw === 'object' && (raw as { type?: unknown }).type === 'turned_part') {
+        const tp = buildTurnedPart(raw as TurnedPartSpec);
+        if (tp.error) return fail(`features[${i}] turned_part: ${tp.error}`);
+        expanded.push(...tp.features);
+        notes.push(...tp.notes);
+      } else expanded.push(raw);
+    }
+    for (const [i, raw] of expanded.entries()) {
       if (!raw || typeof raw !== 'object') return fail(`features[${i}] is not an object.`);
       if ((raw as { type?: unknown }).type === 'import') return fail('Imported parts come only from files the user opens (STEP/STL), they cannot be added here.');
       const f = { ...(raw as Record<string, unknown>) };
@@ -440,8 +453,9 @@ export function applyTool(doc: FormaDocument, name: string, input: unknown, host
       if (missing) return fail(`${f.name} refers to ${missing}, which does not exist.`);
     }
     const after = applyParams({ ...doc, features: [...doc.features, ...added] });
-    const names = added.map((f) => f.name).join(', ');
-    return { doc: after, select: [added[added.length - 1].id], summary: names, result: `Added ${added.map((f) => `${f.name} (${f.id})`).join(', ')}.${errorsFor(doc, after)}`, isError: false };
+    const names = [...new Set(added.map((f) => f.name.replace(/ #\d+$/, '')))].join(', ');
+    const made = added.length > 12 ? `${added.length} features (${names}); ids ${added.map((f) => f.id).join(', ')}` : added.map((f) => `${f.name} (${f.id})`).join(', ');
+    return { doc: after, select: [added[added.length - 1].id], summary: names, result: `Added ${made}.${notes.length ? ` Made: ${notes.join('; ')}.` : ''}${errorsFor(doc, after)}`, isError: false };
   }
   if (name === 'delete_features') {
     const ids = o.ids;

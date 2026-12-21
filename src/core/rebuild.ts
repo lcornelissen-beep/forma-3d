@@ -152,6 +152,7 @@ export type RebuildErrorCode =
   | 'stair-geometry'
   | 'pattern-count'
   | 'hole-size'
+  | 'hole-miss'
   | 'kernel';
 
 export interface RebuildError {
@@ -763,6 +764,7 @@ export function rebuild(doc: FormaDocument): RebuildResult {
     bodies.set(solid.id, solid);
   }
   for (const { shape } of sketches.values()) if (!consumed.has(shape.id)) res.sketches.push(shape);
+  for (const s of res.solids) for (const h of s.holes ?? []) if (holeMisses(s, h)) res.errors.push({ featureId: h.id, code: 'hole-miss' });
   placeParts(doc, res.solids);
   // bodies with a modelled external thread go through the CAD kernel (the helix is cut there)
   const real = new Set((doc.threads ?? []).filter((t) => t.modelled).map((t) => t.body));
@@ -832,6 +834,40 @@ function placeParts(doc: FormaDocument, solids: SolidShape[]) {
     });
     if (isPlaced(p.move, p.turn)) for (const s of list) s.place = { move: p.move ?? [0, 0, 0], turn: p.turn ?? [0, 0, 0], center };
   }
+}
+
+/**
+ * Inside test for bodies whose shape is known exactly enough without the kernel (plain extrusions and
+ * full revolves); null for everything else (then a hole is not judged).
+ */
+function insideTest(s: SolidShape): ((x: number, y: number, z: number) => boolean) | null {
+  if (s.side || s.sweep || s.frame || s.loft || s.imported || s.subd || s.profile || s.sheet || s.thin || s.draft || s.domes?.length || s.mold || s.splits?.length || s.moveFaces?.length || s.place) return null;
+  if (s.revolve) {
+    const rv = s.revolve;
+    if (rv.angle < 360) return null;
+    return (x, y, z) => pointInPolygon({ x: Math.hypot(x - rv.axis.x, z - rv.axis.y), y: y - s.y0 }, rv.points);
+  }
+  if (s.outline.length < 3) return null;
+  return (x, y, z) => y >= s.y0 - 1e-6 && y <= s.y1 + 1e-6 && pointInPolygon({ x, y: z }, s.outline);
+}
+
+/** A hole that would cut nothing: no point along its drill axis lies in the body (or a body joined to it). */
+function holeMisses(s: SolidShape, h: HoleFeature): boolean {
+  if (s.patterns.length) return false;
+  const parts = [s, ...s.booleans.filter((b) => b.feature.op === 'union').map((b) => b.tool)];
+  const tests = parts.map(insideTest);
+  if (tests.some((t) => !t)) return false;
+  const n = Math.hypot(h.normal.x, h.normal.y, h.normal.z) || 1;
+  const d = { x: -h.normal.x / n, y: -h.normal.y / n, z: -h.normal.z / n };
+  const len = h.depth ?? 0.5;
+  for (let i = 1; i <= 40; i++) {
+    const t = i === 1 ? Math.min(0.0003, len) : (len * (i - 1)) / 39;
+    const x = h.point.x + d.x * t;
+    const y = h.point.y + d.y * t;
+    const z = h.point.z + d.z * t;
+    if (tests.some((f) => f!(x, y, z))) return false;
+  }
+  return true;
 }
 
 function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
