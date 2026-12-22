@@ -38,7 +38,7 @@ export function validFeature(f: unknown): f is Feature {
     return (
       typeof o.target === 'string' &&
       isNum(o.radius) &&
-      (o.edges === 'vertical' || o.edges === 'top' || o.edges === 'all') &&
+      (o.edges === 'vertical' || o.edges === 'top' || o.edges === 'all' || (o.edges === 'picked' && (o.points === undefined || (Array.isArray(o.points) && o.points.every(isVec3))))) &&
       (o.mode === 'round' || o.mode === 'chamfer')
     );
   if (o.type === 'wall')

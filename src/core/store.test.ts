@@ -149,3 +149,18 @@ describe('store: arcs, grips, presets', () => {
     expect(mem.get('forma.nav')).toBe('solidworks');
   });
 });
+
+describe('store: autosave', () => {
+  it('says so once when the browser storage is full', () => {
+    const storage = globalThis.localStorage;
+    vi.stubGlobal('localStorage', { ...storage, setItem: () => { throw new Error('QuotaExceededError'); } });
+    store.commit(store.getState().doc);
+    expect(store.getState().toast).toMatchObject({ kind: 'error', text: expect.stringContaining('Strg+S') });
+    store.setState({ toast: null });
+    store.commit(store.getState().doc);
+    expect(store.getState().toast).toBeNull();
+    vi.stubGlobal('localStorage', storage);
+    store.commit(store.getState().doc);
+    expect(mem.has('forma.autosave.v1')).toBe(true);
+  });
+});

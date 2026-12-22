@@ -465,6 +465,20 @@ export async function inspectImport(r: R, imp: NonNullable<BodySpec['imported']>
   return { min: [a[0], a[2], -b[1]], max: [b[0], b[2], -a[1]], volume };
 }
 
+/**
+ * Reach around each picked point that only takes in the edge nearest to it (world → OCC: x, −z, y). The point may
+ * lie up to 10 mm off its edge (coarse display mesh, small changes); on thin plates other edges are closer than that.
+ */
+function nearestEdges(r: R, shape: Shape, points: { x: number; y: number; z: number }[]): { at: [number, number, number]; reach: number }[] {
+  const edges = shape.edges;
+  return points.map((p) => {
+    const at: [number, number, number] = [p.x, -p.z, p.y];
+    const vertex = r.makeVertex(at);
+    const nearest = Math.min(...edges.map((e) => r.measureDistanceBetween(e, vertex)));
+    return { at, reach: Math.min(0.01, nearest + 1e-6) };
+  });
+}
+
 export function buildShape(r: R, spec: BodySpec, opts: { cosmeticThreads?: boolean } = {}): { shape: Shape; errors: KernelError[] } {
   const errors: KernelError[] = [];
   const fromFile = spec.imported ? imported.get(spec.imported.hash) : undefined;
@@ -570,8 +584,8 @@ export function buildShape(r: R, spec: BodySpec, opts: { cosmeticThreads?: boole
   for (const f of spec.fillets) {
     if (f.edges !== 'picked' || !f.points?.length) continue;
     try {
-      const pts = f.points;
-      const filter = (e: Replicad.EdgeFinder) => e.either(pts.map((p) => (g: Replicad.EdgeFinder) => g.withinDistance(0.01, [p.x, -p.z, p.y])));
+      const picks = nearestEdges(r, shape, f.points);
+      const filter = (e: Replicad.EdgeFinder) => e.either(picks.map((k) => (g: Replicad.EdgeFinder) => g.withinDistance(k.reach, k.at)));
       shape = (f.mode === 'round' ? shape.fillet(f.radius2 ? [f.radius, f.radius2] : f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
     } catch {
       errors.push({ featureId: f.id, code: 'fillet-radius' });

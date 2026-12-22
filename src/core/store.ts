@@ -464,11 +464,17 @@ export function toast(text: string, kind: Toast['kind'] = 'info') {
   setState({ toast: { id: ++toastId, text, kind } });
 }
 
+/** the last autosave did not fit: warned once, until one works again */
+let autosaveFailed = false;
+
 function autosave(doc: FormaDocument) {
   try {
     localStorage.setItem(AUTOSAVE_KEY, serialize(doc));
+    autosaveFailed = false;
   } catch {
-    /* storage full or unavailable: ignore, file save still works */
+    // storage full or unavailable: saving to a file still works, so say it
+    if (!autosaveFailed) toast(t('toast.autosaveFailed'), 'error');
+    autosaveFailed = true;
   }
 }
 
