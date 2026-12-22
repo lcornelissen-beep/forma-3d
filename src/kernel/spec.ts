@@ -32,7 +32,7 @@ export interface BodySpec {
   /** roofs and stairs: vertical profile swept horizontally instead of the plan prism */
   side?: import('../core/arch').SideProfile;
   /** revolved body: (radius, height) chain around a vertical axis */
-  revolve?: { axis: Vec2; chain: { points: Vec2[]; bulges: number[] }; angle: number };
+  revolve?: { axis: Vec2; chain: { points: Vec2[]; bulges: number[] }; angle: number; lie?: 'x' | 'z'; foot?: number };
   /** sweep of a centered profile along a path at height `elevation` */
   sweep?: { profile: ProfileSpec; path: { points: Vec2[]; bulges: number[] }; smooth?: Vec2[]; closed: boolean; elevation: number; twist?: number; scale?: number };
   /** weldment members (world coordinates, y up): section swept along each axis, ends cut by mitre planes */
@@ -124,7 +124,7 @@ export function bodySpec(doc: FormaDocument, solid: SolidShape): BodySpec | null
     profile,
     ...(solid.side ? { side: solid.side } : {}),
     ...(solid.frame ? { frame: { section: { outer: solid.frame.section.outer, inner: solid.frame.section.inner, circle: solid.frame.section.circle }, members: solid.frame.members, ...(solid.frame.welds?.length ? { welds: solid.frame.welds } : {}) } } : {}),
-    ...(solid.revolve ? { revolve: { axis: solid.revolve.axis, chain: solid.revolve.chain, angle: solid.revolve.angle } } : {}),
+    ...(solid.revolve ? { revolve: { axis: solid.revolve.axis, chain: solid.revolve.chain, angle: solid.revolve.angle, ...(solid.revolve.lie ? { lie: solid.revolve.lie, foot: solid.revolveFoot } : {}) } } : {}),
     ...(solid.sweep
       ? {
           sweep: {

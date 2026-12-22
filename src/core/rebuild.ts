@@ -87,6 +87,8 @@ export interface SolidShape {
   fixed?: boolean;
   /** revolved body (lathe) */
   revolve?: RevolveShape;
+  /** lying lathe part: height of the axis (y0 / y1 are its box then) */
+  revolveFoot?: number;
   /** sweep: profile centered on (0, 0), path in plan at height `elevation` */
   sweep?: {
     profile: Chain;
@@ -583,7 +585,16 @@ export function rebuild(doc: FormaDocument): RebuildResult {
           continue;
         }
         consumed.add(a!.f.id);
-        const solid: SolidShape = { ...base, outline: discFootprint(rv.axis, rv.radius), revolve: rv, y0: ea, y1: ea + rv.height };
+        if (f.lie) rv.lie = f.lie;
+        // a lying lathe part keeps a plan box as outline (picking, boxes, hosting)
+        const R = rv.radius;
+        const H = rv.height;
+        const lying = f.lie === 'x'
+          ? { outline: [{ x: rv.axis.x, y: rv.axis.y - R }, { x: rv.axis.x + H, y: rv.axis.y - R }, { x: rv.axis.x + H, y: rv.axis.y + R }, { x: rv.axis.x, y: rv.axis.y + R }], y0: ea - R, y1: ea + R }
+          : f.lie === 'z'
+            ? { outline: [{ x: rv.axis.x - R, y: rv.axis.y }, { x: rv.axis.x + R, y: rv.axis.y }, { x: rv.axis.x + R, y: rv.axis.y + H }, { x: rv.axis.x - R, y: rv.axis.y + H }], y0: ea - R, y1: ea + R }
+            : null;
+        const solid: SolidShape = { ...base, ...(lying ?? { outline: discFootprint(rv.axis, rv.radius), y0: ea, y1: ea + rv.height }), revolve: rv, ...(lying ? { revolveFoot: ea } : {}) };
         res.solids.push(solid);
         bodies.set(f.id, solid);
         continue;
@@ -878,6 +889,10 @@ function insideTest(s: SolidShape): ((x: number, y: number, z: number) => boolea
   if (s.revolve) {
     const rv = s.revolve;
     if (rv.angle < 360) return null;
+    const foot = s.revolveFoot ?? s.y0;
+    // lying: along the axis and the distance from it
+    if (rv.lie === 'x') return (x, y, z) => pointInPolygon({ x: Math.hypot(y - foot, z - rv.axis.y), y: x - rv.axis.x }, rv.points);
+    if (rv.lie === 'z') return (x, y, z) => pointInPolygon({ x: Math.hypot(x - rv.axis.x, y - foot), y: z - rv.axis.y }, rv.points);
     return (x, y, z) => pointInPolygon({ x: Math.hypot(x - rv.axis.x, z - rv.axis.y), y: y - s.y0 }, rv.points);
   }
   if (s.outline.length < 3) return null;
@@ -939,7 +954,10 @@ function hostFor(solids: SolidShape[], outline: Vec2[], e: number): SolidShape |
   return undefined;
 }
 
-/** Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? */
+/**
+ * Does this body need the CAD kernel (booleans, fillets) or is plain extrusion enough? A lying lathe part
+ * (machine shafts, polyline profile) is drawn exactly enough as a lathe mesh; exports still use the kernel.
+ */
 export function needsKernel(s: SolidShape): boolean {
-  return !!s.frame || !!s.imported || !!s.mold || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || !!s.revolve || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length || !!s.realThreads;
+  return !!s.frame || !!s.imported || !!s.mold || !!s.splits?.length || !!s.moveFaces?.length || !!s.domes?.length || !!s.draft || !!s.thin || (!!s.revolve && !s.revolve.lie) || !!s.loft || !!s.sweep || s.cuts.length > 0 || s.fillets.length > 0 || s.shells.length > 0 || s.patterns.length > 0 || s.booleans.length > 0 || !!s.holes?.length || !!s.realThreads;
 }

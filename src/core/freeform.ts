@@ -20,6 +20,11 @@ export interface RevolveShape {
   angle: number;
   radius: number;
   height: number;
+  /**
+   * lying lathe part: the body built around the vertical axis is turned about the axis foot (axis, sketch
+   * height) so that its axis runs along +x or +z (shafts, rollers, pins of machines)
+   */
+  lie?: 'x' | 'z';
 }
 
 /**

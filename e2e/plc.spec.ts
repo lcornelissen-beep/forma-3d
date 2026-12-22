@@ -35,7 +35,8 @@ test('PLC tab: GRAFCET steps and I/O lamps follow the running motion study', asy
   // opening the PLC view starts the machine
   await expect(page.getByTestId('motion-play')).toHaveText('Anhalten');
   const seen = new Set<string>([before]);
-  for (let i = 0; i < 12; i++) {
+  // a big machine renders slowly in the software renderer: watch up to 16 s, stop once the lamps changed twice
+  for (let i = 0; i < 40 && seen.size < 3; i++) {
     await page.waitForTimeout(400);
     seen.add(await lamps());
   }

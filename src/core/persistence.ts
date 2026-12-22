@@ -92,7 +92,7 @@ export function validFeature(f: unknown): f is Feature {
       (o.turn === undefined || o.turn === 'left' || o.turn === 'right')
     );
   }
-  if (o.type === 'revolve') return typeof o.target === 'string' && isNum(o.angle);
+  if (o.type === 'revolve') return typeof o.target === 'string' && isNum(o.angle) && (o.lie === undefined || o.lie === 'x' || o.lie === 'z');
   if (o.type === 'loft') return typeof o.target === 'string' && typeof o.tool === 'string';
   if (o.type === 'sweep') return typeof o.target === 'string' && typeof o.path === 'string';
   if (o.type === 'import') {

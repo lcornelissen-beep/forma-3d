@@ -67,6 +67,20 @@ export class Frame3 {
     return this.axis === 'y' ? this.k.cylZ(name, p, r, len, mat) : this.k.cylY(name, p, r, len, mat);
   }
 
+  /**
+   * Turned part on the axis line (u, v): profile points (a along the axis, r from it), any a range and
+   * either direction of the frame.
+   */
+  lathe(name: string, prof: [number, number][], mat?: string, u = 0, v = 0): string {
+    const as = prof.map((p) => p[0]);
+    const a0 = Math.min(...as);
+    const a1 = Math.max(...as);
+    // the kit draws from the lowest world coordinate along the axis
+    const start = this.s > 0 ? this.w(a0, u, v) : this.w(a1, u, v);
+    const local = prof.map(([a, r]): [number, number] => [this.s > 0 ? a - a0 : a1 - a, r]);
+    return this.k.lathe(name, start, this.axis, local, mat);
+  }
+
   /** Prism along the axis with an outline in (u, v). */
   prismA(name: string, pts: Vec2[], a0: number, a1: number, mat?: string, bulges?: number[]): string {
     const [x, y, z] = this.o;
@@ -215,10 +229,19 @@ export function pillowBlock(k: Kit, c: V3, axis: 'x' | 'z', d: number): { bodies
   // pedestal (trapezoid), housing ring
   const top = R * 0.55;
   ids.push(f.prismA(n, [{ x: -mm(L) * 0.32, y: -mm(H) + mm(H1) }, { x: mm(L) * 0.32, y: -mm(H) + mm(H1) }, { x: R * 0.95, y: -top }, { x: -R * 0.95, y: -top }], -mm(A) * 0.36, mm(A) * 0.36, 'gjl250+ral7016'));
-  ids.push(f.cylA(n, -mm(A) * 0.42, mm(A) * 0.42, 0, 0, R, 'gjl250+ral7016'));
-  // insert: inner ring sticks out on both sides, with the set screws on the collar
-  ids.push(f.cylA(`${n} ${k.L('Spannlager', 'insert')} UC${code.slice(3)}`, -mm(B) / 2, mm(B) / 2, 0, 0, mm(d) * 0.72 + 0.004, '100cr6+ground'));
-  ids.push(f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(d) * 0.72, mm(d) * 0.72 + 0.006, mm(B) * 0.36, 0, mm(d) * 0.09, '42crmo4+black-oxide'));
+  // housing ring around the bore, cast edges broken
+  const ri = d / 2 + d * 0.16;
+  ids.push(f.lathe(n, toM(ringProfile(-A * 0.42, A * 0.42, ri + 1, H2 - H, (H2 - H) * 0.09)), 'gjl250+ral7016'));
+  // insert UC: inner ring wider than the outer ring, sticks out on both sides, set screws on the collar side
+  const ro = d / 2 + d * 0.42;
+  const wo = Math.min(B * 0.55, A * 0.8);
+  const ins = `${n} ${k.L('Spannlager', 'insert')} UC${code.slice(3)}`;
+  ids.push(f.lathe(ins, toM([[-B / 2 + 0.6, d / 2], [-B / 2, d / 2 + 0.6], [-B / 2, ri], [-wo / 2, ri], [-wo / 2, ro - 1], [-wo / 2 + 1, ro], [wo / 2 - 1, ro], [wo / 2, ro - 1], [wo / 2, ri], [B / 2, ri], [B / 2, d / 2 + 0.6], [B / 2 - 0.6, d / 2]]), '100cr6+ground'));
+  // lip seals (NBR) on both sides between inner ring and housing
+  for (const e of [-1, 1]) ids.push(f.lathe(`${ins} ${k.L('Dichtung', 'seal')}`, toM(e < 0 ? [[-A * 0.42 - 0.4, ri], [-A * 0.42 - 0.4, ri + 1.2], [-A * 0.42, ri + 1.2], [-A * 0.42, ri]] : [[A * 0.42, ri], [A * 0.42, ri + 1.2], [A * 0.42 + 0.4, ri + 1.2], [A * 0.42 + 0.4, ri]]), 'nbr'));
+  // set screw ISO 4029 (cup point, hexagon socket) on top of the inner ring collar
+  const top0 = c[1] + mm(ri);
+  ids.push(k.lathe(`${n} ${k.L('Gewindestift ISO 4029', 'set screw ISO 4029')}`, [f.w(mm(B) * 0.36, 0, 0)[0], top0 - 0.003, f.w(mm(B) * 0.36, 0, 0)[2]], 'y', [[0, 0], [0, mm(d) * 0.08], [0.0035, mm(d) * 0.08], [0.004, mm(d) * 0.03], [0.004, 0]], '42crmo4+black-oxide'));
   // grease nipple DIN 71412 on top
   ids.push(f.cylV(`${n} ${k.L('Schmiernippel', 'grease nipple')}`, R - 0.002, R + 0.01, 0, 0, 0.0035, 'brass'));
   // two hex bolts on the base (pointing up = along v)
@@ -242,8 +265,8 @@ export function flangeBearing(k: Kit, c: V3, axis: 'x' | 'z', out: 1 | -1, d: nu
   const n = `${k.L('Flanschlager', 'flange bearing')} ${code}`;
   const ids: string[] = [];
   ids.push(f.prismA(n, chamferedSquare(mm(L), mm(L) * 0.2), 0, mm(T), 'gjl250+ral7016'));
-  ids.push(f.cylA(n, mm(T), mm(A), 0, 0, mm(L) * 0.36, 'gjl250+ral7016'));
-  ids.push(f.cylA(`${n} ${k.L('Spannlager', 'insert')}`, mm(A), mm(A) + mm(d) * 0.35, 0, 0, mm(d) * 0.72 + 0.004, '100cr6+ground'));
+  ids.push(f.lathe(n, toM(ringProfile(T, A, d / 2 + d * 0.16 + 1, L * 0.36, L * 0.03)), 'gjl250+ral7016'));
+  ids.push(f.lathe(`${n} ${k.L('Spannlager', 'insert')}`, toM(ringProfile(A, A + d * 0.35, d / 2, d / 2 + d * 0.16, 0.6)), '100cr6+ground'));
   ids.push(f.cylA(`${n} ${k.L('Schmiernippel', 'grease nipple')}`, mm(T), mm(T) + 0.008, mm(L) * 0.3, mm(L) * 0.3, 0.0035, 'brass'));
   const [s, kk, d2, hh] = HEX[bolt];
   for (const su of [-1, 1]) for (const sv of [-1, 1]) {
@@ -267,18 +290,87 @@ export function keyFor(d: number): { b: number; h: number; t1: number } {
   return { b: row[1], h: row[2], t1: row[3] };
 }
 
+/** Edge chamfer of turned parts (mm) by diameter, as usual in the workshop (DIN ISO 13715 edges). */
+export function chamferFor(d: number): number {
+  return d <= 10 ? 0.5 : d <= 30 ? 1 : d <= 60 ? 1.5 : d <= 100 ? 2 : 3;
+}
+/** DIN 332-1 form A centre holes: up to shaft ⌀ → pilot d1, countersink d2 (mm). */
+export const CENTRE_HOLES: [number, number, number][] = [[10, 1.6, 3.35], [25, 2.5, 5.3], [40, 3.15, 6.7], [63, 4, 8.5], [100, 5, 10.6], [1e9, 6.3, 13.2]];
+/** DIN 509 undercut form F (for a ground seat against a shoulder): up to ⌀ → width f, depth t1 (mm). */
+export const UNDERCUTS: [number, number, number][] = [[18, 2, 0.2], [80, 2.5, 0.3], [1e9, 4, 0.5]];
+const pick3 = (t: [number, number, number][], d: number) => t.find((r) => d <= r[0]) ?? t[t.length - 1];
+
 /**
- * Stepped shaft along an axis from `start`: segments [⌀ mm, length mm]; keys at [segment index, offset mm
+ * Turned shaft profile (a along the axis, r from it; mm) from segments [⌀, length]: chamfered ends,
+ * DIN 509 undercuts in front of every shoulder a seat runs against, broken shoulder edges and DIN 332
+ * centre holes in both end faces (so the shaft can be turned and ground between centres).
+ */
+export function shaftProfile(segs: [number, number][], centre = true): [number, number][] {
+  const L = segs.reduce((t, s) => t + s[1], 0);
+  const d0 = segs[0][0];
+  const dn = segs[segs.length - 1][0];
+  const c0 = Math.min(chamferFor(d0), segs[0][1] / 3);
+  const cn = Math.min(chamferFor(dn), segs[segs.length - 1][1] / 3);
+  const top: [number, number][] = [[0, d0 / 2 - c0], [c0, d0 / 2]];
+  let a = 0;
+  for (let i = 0; i + 1 < segs.length; i++) {
+    a += segs[i][1];
+    const r1 = segs[i][0] / 2;
+    const r2 = segs[i + 1][0] / 2;
+    if (Math.abs(r2 - r1) < 1e-9) continue;
+    const up = r2 > r1;
+    const lo = Math.min(r1, r2);
+    const hi = Math.max(r1, r2);
+    const [, f, t] = pick3(UNDERCUTS, 2 * lo);
+    const cs = Math.min(0.5 + (hi - lo) * 0.1, (hi - lo) / 2);
+    const room = up ? segs[i][1] : segs[i + 1][1];
+    const groove = hi - lo >= 1 && room > 3 * f;
+    if (up) {
+      if (groove) top.push([a - f, r1], [a - f * 0.55, r1 - t], [a, r1 - t]);
+      else top.push([a, r1]);
+      top.push([a, r2 - cs], [a + cs, r2]);
+    } else {
+      top.push([a - cs, r1], [a, r1 - cs]);
+      if (groove) top.push([a, r2 - t], [a + f * 0.55, r2 - t], [a + f, r2]);
+      else top.push([a, r2]);
+    }
+  }
+  top.push([L - cn, dn / 2], [L, dn / 2 - cn]);
+  if (!centre) return [[0, 0], ...top, [L, 0]];
+  const hole = (d: number): [number, number, number] => {
+    const [, d1, d2] = pick3(CENTRE_HOLES, d);
+    // 60° countersink, then the pilot bore
+    return [d1 / 2, d2 / 2, ((d2 - d1) / 2) * Math.sqrt(3)];
+  };
+  const [p0, q0, h0] = hole(d0);
+  const [p1, q1, h1] = hole(dn);
+  const t0 = h0 + p0 * 2.4;
+  const t1 = h1 + p1 * 2.4;
+  return [
+    [0, q0], ...top, [L, q1], [L - h1, p1], [L - t1, p1], [L - t1, 0], [t0, 0], [t0, p0], [h0, p0],
+  ];
+}
+
+/** Ring profile (mm) with broken edges: a0…a1 along the axis, radii ri…ro, chamfer c. */
+export function ringProfile(a0: number, a1: number, ri: number, ro: number, c: number): [number, number][] {
+  const cc = Math.min(c, (a1 - a0) / 3, (ro - ri) / 3);
+  return [[a0, ri + cc], [a0, ro - cc], [a0 + cc, ro], [a1 - cc, ro], [a1, ro - cc], [a1, ri + cc], [a1 - cc, ri], [a0 + cc, ri]];
+}
+
+const toM = (prof: [number, number][]): [number, number][] => prof.map(([a, r]) => [mm(a), mm(r)]);
+
+/**
+ * Stepped shaft along an axis from `start`, turned in one piece (shaftProfile): segments [⌀ mm, length mm]; keys at [segment index, offset mm
  * from the segment start, length mm] (DIN 6885 A, sticking out of the groove). Returns the bodies.
  */
 export function steppedShaft(k: Kit, name: string, start: V3, axis: Axis, segs: [number, number][], keys: [number, number, number][] = [], sign: 1 | -1 = 1): string[] {
   const f = new Frame3(k, start, axis, sign);
-  const ids: string[] = [];
+  // one turned part: chamfers, undercuts at the shoulders, centre holes
+  const ids: string[] = [f.lathe(name, toM(shaftProfile(segs)), 'c45+ground')];
   let a = 0;
   const starts: number[] = [];
-  for (const [d, len] of segs) {
+  for (const [, len] of segs) {
     starts.push(a);
-    ids.push(f.cylA(name, a, a + mm(len), 0, 0, mm(d) / 2, 'c45+ground'));
     a += mm(len);
   }
   for (const [i, off, len] of keys) {
@@ -298,10 +390,11 @@ export function jawCoupling(k: Kit, c: V3, axis: Axis, d: number): string[] {
   const D = Math.max(30, d * 2.2);
   const l = Math.max(20, d * 1.1);
   const n = `${k.L('Klauenkupplung', 'jaw coupling')} ${Math.round(D)}`;
+  const ch = chamferFor(D);
   return [
-    f.cylA(n, -mm(l) - 0.006, -0.006, 0, 0, mm(D) / 2, 'aluminium'),
+    f.lathe(n, toM(ringProfile(-l - 6, -6, d / 2, D / 2, ch)), '6082'),
     f.prismA(`${n} ${k.L('Zahnkranz 92 Shore A', 'spider 92 Shore A')}`, toothPts(mm(D) / 2 * 0.98, mm(D) / 2 * 0.62, 6), -0.006, 0.006, 'signalRed'),
-    f.cylA(n, 0.006, mm(l) + 0.006, 0, 0, mm(D) / 2, 'aluminium'),
+    f.lathe(n, toM(ringProfile(6, l + 6, d / 2, D / 2, ch)), '6082'),
     f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(D) / 2 - 0.001, mm(D) / 2 + 0.002, -mm(l) / 2 - 0.006, 0, 0.003, '42crmo4+black-oxide'),
     f.cylV(`${n} ${k.L('Gewindestift', 'set screw')}`, mm(D) / 2 - 0.001, mm(D) / 2 + 0.002, mm(l) / 2 + 0.006, 0, 0.003, '42crmo4+black-oxide'),
   ];
@@ -356,17 +449,41 @@ export function gearMotorUnit(k: Kit, name: string, out: V3, axis: 'x' | 'z', ba
   const E2 = mm(d2 * 2);
   const gn = `${name} – ${k.L('Stirnradgetriebe', 'helical gear unit')}`;
   // output shaft with key
-  ids.push(f.cylA(`${gn} ${k.L('Abtriebswelle', 'output shaft')} Ø${d2}`, 0, E2 + 0.01, 0, 0, mm(d2) / 2, '42crmo4+ground'));
+  ids.push(f.lathe(`${gn} ${k.L('Abtriebswelle', 'output shaft')} Ø${d2}`, toM(shaftProfile([[d2, (E2 + 0.01) * 1000]])), '42crmo4+ground'));
   const kk = keyFor(d2);
   ids.push(f.box(`${k.L('Passfeder', 'key')} DIN 6885 A ${kk.b}×${kk.h}`, mm(d2) * 0.2, E2 - mm(d2) * 0.2, -mm(kk.b) / 2, mm(kk.b) / 2, mm(d2) / 2 - mm(kk.t1), mm(d2) / 2 - mm(kk.t1) + mm(kk.h), 'c45'));
   // output bearing cover, housing: lower block and rounded top
-  ids.push(f.cylA(gn, E2 - 0.008, E2, 0, 0, mm(d2) * 1.2, 'gjl250+ral5015'));
+  // output bearing cover with radial shaft seal, held by four socket head screws
+  const cov = `${gn} ${k.L('Lagerdeckel', 'bearing cover')}`;
+  ids.push(f.lathe(cov, toM(ringProfile((E2 - 0.012) * 1000, E2 * 1000, d2 / 2 + 0.5, d2 * 1.25, 1.5)), 'gjl250+ral5015'));
+  ids.push(f.lathe(`${cov} ${k.L('Radialwellendichtring DIN 3760', 'shaft seal DIN 3760')}`, toM(ringProfile((E2 - 0.014) * 1000, (E2 - 0.011) * 1000, d2 / 2, d2 / 2 + 4, 0.4)), 'nbr'));
+  for (let i = 0; i < 4; i++) {
+    const t = Math.PI / 4 + (i * Math.PI) / 2;
+    ids.push(f.lathe(`ISO 4762 M6 ${k.L('Lagerdeckel', 'bearing cover')}`, [[E2 - 0.012 - 0.006, 0], [E2 - 0.012 - 0.006, 0.005], [E2 - 0.012 - 0.0005, 0.005], [E2 - 0.012, 0.0045], [E2 - 0.012, 0]], 'c45+black-oxide', Math.cos(t) * mm(d2) * 1.02, Math.sin(t) * mm(d2) * 1.02));
+  }
   const a0 = E2;
   const a1 = E2 + g * 1.05;
   ids.push(f.box(gn, a0, a1, -g / 2, g / 2, -g * 0.72, g * 0.12, 'gjl250+ral5015'));
   ids.push(f.cylA(gn, a0, a1, 0, g * 0.12, g / 2, 'gjl250+ral5015'));
-  // breather / oil level plug
-  ids.push(f.cylV(`${gn} ${k.L('Entlüftung', 'breather')}`, g * 0.12 + g / 2 - 0.004, g * 0.12 + g / 2 + 0.012, (a0 + a1) / 2, 0, 0.007, 'brass'));
+  // cast stiffening ribs on both sides, oil level and drain plugs (DIN 908, hexagon socket, with seal ring)
+  const rib = `${gn} ${k.L('Gussrippe', 'cast rib')}`;
+  for (const su of [-1, 1]) for (const ra of [a0 + g * 0.28, a1 - g * 0.28]) {
+    ids.push(f.prismA(rib, [{ x: su * g / 2, y: -g * 0.66 }, { x: su * (g / 2 + 0.009), y: -g * 0.6 }, { x: su * (g / 2 + 0.009), y: g * 0.02 }, { x: su * g / 2, y: g * 0.1 }], ra - 0.006, ra + 0.006, 'gjl250+ral5015'));
+  }
+  // the plugs stick out of the side face u = +g/2: a frame along u there
+  const plug = (label: string, a: number, v: number) => {
+    const p0 = f.w(a, g / 2, v);
+    const p1 = f.w(a, g / 2 + 1, v);
+    const dir = (axis === 'x' ? Math.sign(p1[2] - p0[2]) : Math.sign(p1[0] - p0[0])) as 1 | -1;
+    const pf = new Frame3(k, p0, axis === 'x' ? 'z' : 'x', dir);
+    ids.push(pf.lathe(`${gn} ${label} DIN 908`, [[0, 0], [0, 0.011], [0.002, 0.011], [0.002, 0.009], [0.009, 0.009], [0.01, 0.008], [0.01, 0]], 'c45+zinc-blue'));
+  };
+  plug(k.L('Ölstandsschraube', 'oil level plug'), (a0 + a1) / 2, -g * 0.12);
+  plug(k.L('Ölablassschraube', 'oil drain plug'), a0 + g * 0.5, -g * 0.6);
+  // breather valve on top: hexagon, body and cap
+  const brTop = out[1] + g * 0.12 + g / 2 - 0.004;
+  const brAt = f.w((a0 + a1) / 2, 0, 0);
+  ids.push(k.lathe(`${gn} ${k.L('Entlüftungsventil', 'breather valve')}`, [brAt[0], brTop, brAt[2]], 'y', [[0, 0], [0, 0.0085], [0.006, 0.0085], [0.006, 0.0055], [0.012, 0.0055], [0.012, 0.0075], [0.016, 0.0075], [0.019, 0.004], [0.019, 0]], 'brass'));
   let footY = out[1] - g * 0.72;
   let foot: { min: V3; size: V3 } | undefined;
   if ((o.mount ?? 'foot') === 'foot') {
@@ -391,10 +508,13 @@ export function gearMotorUnit(k: Kit, name: string, out: V3, axis: 'x' | 'z', ba
   }
   // intermediate housing and motor flange
   const a2 = a1 + g * 0.28;
-  ids.push(f.box(gn, a1, a2, -g * 0.4, g * 0.4, -g * 0.34, g * 0.42, 'gjl250+ral5015'));
   const r = mm(m.dia) / 2;
+  const rf = Math.max(r * 1.05, mm(m.P) / 2);
+  // intermediate housing: cast cone from the gear unit to the motor flange
+  ids.push(f.lathe(gn, [[a1, 0], [a1, g * 0.42], [a1 + 0.006, g * 0.42], [a2 - 0.004, Math.min(rf * 0.92, g * 0.5)], [a2, Math.min(rf * 0.92, g * 0.5)], [a2, 0]], 'gjl250+ral5015'));
   const mn = `${name} – ${o.servo ? k.L('Servomotor', 'servo motor') : `${k.L('Drehstrommotor IE3', 'induction motor IE3')} ${m.frame}`}`;
-  ids.push(f.cylA(mn, a2, a2 + 0.014, 0, 0, Math.max(r * 1.05, mm(m.P) / 2), 'ac46000+ral5015'));
+  // motor flange (A-side end shield) with centring spigot
+  ids.push(f.lathe(`${mn} ${k.L('Flansch-Lagerschild', 'flange end shield')}`, [[a2, 0], [a2, rf * 0.8], [a2 + 0.003, rf * 0.8], [a2 + 0.003, rf - 0.002], [a2 + 0.005, rf], [a2 + 0.012, rf], [a2 + 0.014, rf - 0.002], [a2 + 0.014, 0]], 'ac46000+ral5015'));
   const am = a2 + 0.014;
   const Lm = mm(m.L) * 0.72;
   if (o.servo) {
@@ -404,11 +524,36 @@ export function gearMotorUnit(k: Kit, name: string, out: V3, axis: 'x' | 'z', ba
     ids.push(f.box(`${mn} ${k.L('Stecker Geber', 'encoder connector')}`, am + Lm * 0.82, am + Lm * 0.82 + 0.022, -0.011, 0.011, sq / 2, sq / 2 + 0.025, 'black'));
   } else {
     ids.push(f.prismA(mn, finnedPts(r * 0.92, r * 0.1, 20), am, am + Lm, 'ac46000+ral5015'));
-    ids.push(f.cylA(`${mn} ${k.L('Lagerschild', 'end shield')}`, am + Lm, am + Lm + 0.02, 0, 0, r * 0.95, 'gjl250+ral5015'));
+    // B-side end shield with bearing hub, edges rounded off
+    ids.push(f.lathe(`${mn} ${k.L('Lagerschild B-Seite', 'end shield B side')}`, [[am + Lm, 0], [am + Lm, r * 0.95], [am + Lm + 0.012, r * 0.95], [am + Lm + 0.016, r * 0.9], [am + Lm + 0.016, r * 0.5], [am + Lm + 0.02, r * 0.45], [am + Lm + 0.02, 0]], 'gjl250+ral5015'));
     const cowl = am + Lm + 0.02;
     const Lc = mm(m.L) * 0.2;
-    ids.push(f.cylA(`${mn} ${k.L('Lüfterhaube', 'fan cowl')}`, cowl, cowl + Lc, 0, 0, r * 0.98, 'dc01+ral5015'));
-    ids.push(f.prismA(`${mn} ${k.L('Lüftergitter', 'fan grille')}`, toothPts(r * 0.8, r * 0.55, 18), cowl + Lc, cowl + Lc + 0.003, 'dc01+ral9005'));
+    // sheet steel fan cowl, drawn: cylinder with a rounded rear edge
+    ids.push(f.lathe(`${mn} ${k.L('Lüfterhaube', 'fan cowl')}`, [[cowl - 0.004, 0], [cowl - 0.004, r * 0.98], [cowl + Lc * 0.78, r * 0.98], [cowl + Lc * 0.9, r * 0.95], [cowl + Lc * 0.97, r * 0.88], [cowl + Lc, r * 0.8], [cowl + Lc, 0]], 'dc01+ral5015'));
+    // eye bolt DIN 580 on top (from frame 100 on, IEC 60034)
+    if (m.dia >= 200) {
+      const ea = am + Lm * 0.82;
+      const eTop = r * 0.92 + r * 0.1;
+      const eye = `${mn} ${k.L('Ringschraube DIN 580', 'eye bolt DIN 580')} ${m.dia >= 300 ? 'M12' : 'M10'}`;
+      const ep = f.w(ea, 0, eTop);
+      const er = m.dia >= 300 ? 0.018 : 0.015;
+      const et = er * 0.28;
+      ids.push(k.lathe(eye, [ep[0], ep[1] - 0.002, ep[2]], 'y', [[0, 0], [0, er * 0.75], [0.004, er * 0.75], [0.006, er * 0.45], [0.006, 0]], 'c45+zinc-blue'));
+      const ring: [number, number][] = Array.from({ length: 10 }, (_, i) => {
+        const t = (i * 2 * Math.PI) / 10;
+        return [Math.cos(t) * et, er - et + Math.sin(t) * et];
+      });
+      const ringAxis = axis === 'x' ? 'z' : 'x';
+      const rc: V3 = [ep[0], ep[1] + 0.006 + er - et, ep[2]];
+      ids.push(new Frame3(k, rc, ringAxis).lathe(eye, ring, 'c45+zinc-blue'));
+    }
+    // air intake grille: dark opening with concentric bars of the cowl sheet (IP 55, finger safe)
+    const gr = `${mn} ${k.L('Lüftergitter', 'fan grille')}`;
+    ids.push(f.lathe(gr, [[cowl + Lc - 0.002, 0], [cowl + Lc - 0.002, r * 0.78], [cowl + Lc + 0.001, r * 0.78], [cowl + Lc + 0.001, 0]], 'dc01+ral9005'));
+    for (let i = 1; i <= 4; i++) {
+      const rr = r * 0.78 * (i / 4.4);
+      ids.push(f.lathe(gr, [[cowl + Lc, rr - 0.0025], [cowl + Lc, rr + 0.0025], [cowl + Lc + 0.003, rr + 0.0025], [cowl + Lc + 0.003, rr - 0.0025]], 'dc01+ral5015'));
+    }
     // terminal box with lid and cable gland
     const tb = am + Lm * 0.2;
     ids.push(f.box(`${mn} ${k.L('Klemmenkasten', 'terminal box')}`, tb, tb + Lm * 0.36, -r * 0.42, r * 0.42, r * 0.9, r * 0.9 + r * 0.42, 'ac46000+ral5015'));
@@ -477,7 +622,7 @@ export function beltDrive(k: Kit, name: string, a: Vec2, b: Vec2, da: number, db
       f.prismA(n, pts, 0.002, mm(width) - 0.002, '6082+anodized'),
       f.cylA(`${n} ${k.L('Bordscheibe', 'flange')}`, 0, 0.002, c.x, c.y, mm(d) / 2 + 0.004, 'steel+zinc-blue'),
       f.cylA(`${n} ${k.L('Bordscheibe', 'flange')}`, mm(width) - 0.002, mm(width), c.x, c.y, mm(d) / 2 + 0.004, 'steel+zinc-blue'),
-      f.cylA(`${n} ${k.L('Spannbuchse', 'taper bush')}`, -0.012, 0, c.x, c.y, mm(d) * 0.28, 'gjl250+phosphated'),
+      f.lathe(`${n} ${k.L('Spannbuchse', 'taper bush')}`, [[-0.012, 0], [-0.012, mm(d) * 0.28 - 0.001], [-0.011, mm(d) * 0.28], [0, mm(d) * 0.28], [0, 0]], 'gjl250+phosphated', c.x, c.y),
     ];
   };
   const pa = pulley(a, da, 'A');
@@ -536,11 +681,12 @@ export function iso15552(k: Kit, name: string, base: V3, axis: Axis, sign: 1 | -
   }
   barrel.push(f.prismA(`${n} ${k.L('Profilrohr', 'profile barrel')}`, prof, cap, Ltot - cap, '6060+anodized'));
   barrel.push(f.prismA(`${n} ${k.L('Lagerdeckel vorn', 'front end cap')}`, chamferedSquare(mm(E), mm(E) * 0.14), Ltot - cap, Ltot, '6082+anodized'));
-  barrel.push(f.cylA(`${n} ${k.L('Führungsbuchse', 'rod bearing')}`, Ltot, Ltot + mm(E) * 0.1, 0, 0, mm(dr) * 1.05, '6082+anodized'));
+  barrel.push(f.lathe(`${n} ${k.L('Führungsbuchse mit Abstreifer', 'rod bearing with wiper')}`, [[Ltot, mm(dr) / 2], [Ltot, mm(dr) * 1.05], [Ltot + mm(E) * 0.1 - 0.001, mm(dr) * 1.05], [Ltot + mm(E) * 0.1, mm(dr) * 0.95], [Ltot + mm(E) * 0.1, mm(dr) / 2]], '6082+anodized'));
   // cap screws (4 per cap) on the outer faces
   for (const su of [-1, 1]) for (const sv of [-1, 1]) {
-    barrel.push(f.cylA(`${n} ${k.L('Deckelschraube', 'cap screw')}`, -0.003, 0, (su * mm(TG)) / 2, (sv * mm(TG)) / 2, mm(E) * 0.07, 'c45+zinc-blue'));
-    barrel.push(f.cylA(`${n} ${k.L('Deckelschraube', 'cap screw')}`, Ltot, Ltot + 0.003, (su * mm(TG)) / 2, (sv * mm(TG)) / 2, mm(E) * 0.07, 'c45+zinc-blue'));
+    const rs = mm(E) * 0.07;
+    barrel.push(f.lathe(`${n} ${k.L('Deckelschraube', 'cap screw')}`, [[-0.003, 0], [-0.003, rs - 0.0006], [-0.0024, rs], [0, rs], [0, 0]], 'c45+zinc-blue', (su * mm(TG)) / 2, (sv * mm(TG)) / 2));
+    barrel.push(f.lathe(`${n} ${k.L('Deckelschraube', 'cap screw')}`, [[Ltot, 0], [Ltot, rs], [Ltot + 0.0024, rs], [Ltot + 0.003, rs - 0.0006], [Ltot + 0.003, 0]], 'c45+zinc-blue', (su * mm(TG)) / 2, (sv * mm(TG)) / 2));
   }
   // push-in fittings with tube stubs on top, cylinder switches in the side slot
   for (const ap of [cap / 2, Ltot - cap / 2]) {
@@ -557,7 +703,12 @@ export function iso15552(k: Kit, name: string, base: V3, axis: Axis, sign: 1 | -
   // rod: inside up to the piston, nut, clevis
   const rod: string[] = [];
   const rn = `${name} – ${k.L('Kolbenstange', 'piston rod')} Ø${dr}`;
-  rod.push(f.cylA(rn, Ltot - mm(strokeMm) - cap * 0.5, Ltot + mm(out) - mm(dr) * 1.2, 0, 0, mm(dr) / 2, '1.4057+ground'));
+  // rod turned and ground, with the rod thread KK at the front end (chamfered)
+  const r0 = Ltot - mm(strokeMm) - cap * 0.5;
+  const rT = Ltot + mm(out) - mm(dr) * 1.7;
+  const rE = Ltot + mm(out) - mm(dr) * 1.2;
+  const kk = mm(dr) * 0.4;
+  rod.push(f.lathe(rn, [[r0, 0], [r0, mm(dr) / 2 - 0.0005], [r0 + 0.0005, mm(dr) / 2], [rT - 0.001, mm(dr) / 2], [rT, mm(dr) / 2 - 0.001], [rT, kk], [rE + mm(dr) * 0.9 - 0.001, kk], [rE + mm(dr) * 0.9, kk - 0.001], [rE + mm(dr) * 0.9, 0]], '1.4057+ground'));
   rod.push(f.prismA(`${rn} ${k.L('Kolbenstangenmutter', 'rod nut')}`, hexPts(mm(dr) * 1.55), Ltot + mm(out) - mm(dr) * 1.6, Ltot + mm(out) - mm(dr) * 1.1, 'steel+zinc-blue'));
   rod.push(f.box(`${rn} ${k.L('Gabelkopf', 'rod clevis')} ISO 8140`, Ltot + mm(out) - mm(dr) * 1.1, Ltot + mm(out) + mm(dr) * 1.4, -mm(dr) * 0.9, mm(dr) * 0.9, -mm(dr) * 0.9, mm(dr) * 0.9, 'steel+zinc-blue'));
   const force6 = 0.6 * Math.PI * (bore / 2) ** 2 * 0.9; // N at 6 bar, η 0.9
