@@ -718,10 +718,14 @@ export class Viewport {
 
   private gridMaterial: THREE.ShaderMaterial | null = null;
 
-  /** Calm gradient behind the model; with the sun study the sky of that hour. */
+  /**
+   * Calm gradient behind the model; with the sun study the sky of that hour.
+   * Without a graphics card a plain colour: the full-screen gradient costs a tenth of every frame there.
+   */
   private setBackdrop(s: AppState) {
     if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose();
-    this.scene.background = backdropTexture(s.sunHour === null ? BACKDROPS[s.theme] : skyBackdrop(s.sunHour, s.theme));
+    if (s.sunHour !== null) this.scene.background = backdropTexture(skyBackdrop(s.sunHour, s.theme));
+    else this.scene.background = hasGpu(this.renderer) ? backdropTexture(BACKDROPS[s.theme]) : new THREE.Color(BACKDROPS[s.theme].middle);
     this.shadowCatcher.material.opacity = s.theme === 'dark' ? 0.42 : 0.2;
   }
 

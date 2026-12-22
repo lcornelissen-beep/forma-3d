@@ -513,7 +513,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
 
 ## Technik 36b (Darstellung, Einstieg, Handy, 21.12.)
-- `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
+- `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Ohne Grafikkarte einfarbiger Hintergrund, weil der Verlauf dort jedes Bild bremst. Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
 - Neutrales Tonemapping, ruhigeres Raster, dunkle Körperkanten. Gewählte Körper werden getönt und umrandet statt blau übermalt. „Alles zeigen“ und die Standardansichten halten das Modell zwischen den Leisten.
 - Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
 - Befehlssuche nimmt Eingaben direkt nach Strg+K an; ganze Synonyme („kiste“) kommen vor Teiltreffern. Tutorial „Erste Schritte“ folgt dem Fenster „Wie hoch?“.

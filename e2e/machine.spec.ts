@@ -35,6 +35,6 @@ test('machine from a template: tape line with the slitter in detail, fixed parts
   await page.screenshot({ path: 'test-results/machine-motion.png' });
   // the clock runs
   const t1 = await page.getByTestId('motion-time').textContent();
-  await page.waitForTimeout(1200);
-  expect(await page.getByTestId('motion-time').textContent()).not.toBe(t1);
+  // a machine without a graphics card can need over a second for one frame of this model
+  await expect(page.getByTestId('motion-time')).not.toHaveText(t1!, { timeout: 15_000 });
 });
