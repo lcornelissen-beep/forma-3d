@@ -34,6 +34,8 @@ import { gripsOf, isFarCap, type Face } from '../core/draft';
 import { MIN_SIZE, elevationOf, faceAt, faceAxes, faceNormal3, faceToWorld, findFeature, isSketch, layerState, pushPullFor, sameFace, storeysOf, worldToFace, type SketchFace, type Vec2 } from '../core/model';
 import { dimensionsFor, placedDimensions, type Dimension } from '../core/dimensions';
 import { dimEdges, dimPoints, dimShape, dimSketch, type DimSketch, type SketchDim } from '../core/sketchDims';
+import { sketchStatus } from '../core/sketchStatus';
+import type { SketchConstraint } from '../core/constraints';
 import { formatLength } from '../core/units';
 import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
 import { kernel } from '../kernel/client';
@@ -81,6 +83,7 @@ import {
   setState,
   subscribe,
   trimSketchAt,
+  removeConstraint,
   workPlaneFace,
   t as translateUi,
 } from '../core/store';
@@ -211,11 +214,15 @@ interface Palette {
   accent: number;
   hover: number;
   sketch: number;
+  /** fully defined sketch (SolidWorks: black) */
+  defined: number;
+  /** over defined sketch (SolidWorks: red) */
+  over: number;
 }
 
 const PALETTES: Record<'dark' | 'light', Palette> = {
-  dark: { bg: 0x15171c, gridMajor: 0x5b6475, gridMinor: 0x23262e, solid: 0xc3cad6, edge: 0x14181f, accent: 0x4f8cff, hover: 0x8db4ff, sketch: 0x4f8cff },
-  light: { bg: 0xeef0f4, gridMajor: 0xb6bfcc, gridMinor: 0xdde0e6, solid: 0xdde2ea, edge: 0x2a2e36, accent: 0x2f6fed, hover: 0x6c9bf5, sketch: 0x2f6fed },
+  dark: { bg: 0x15171c, gridMajor: 0x5b6475, gridMinor: 0x23262e, solid: 0xc3cad6, edge: 0x14181f, accent: 0x4f8cff, hover: 0x8db4ff, sketch: 0x4f8cff, defined: 0x111318, over: 0xff5c5c },
+  light: { bg: 0xeef0f4, gridMajor: 0xb6bfcc, gridMinor: 0xdde0e6, solid: 0xdde2ea, edge: 0x2a2e36, accent: 0x2f6fed, hover: 0x6c9bf5, sketch: 0x2f6fed, defined: 0x15181e, over: 0xd93025 },
 };
 
 /** What the Smart Dimension tool can take: a sketch point, edge or circle, or a reference point (body corner, edge middle, point of another sketch) in the plane of the first pick. */
@@ -224,6 +231,24 @@ type DimCand =
   | { kind: 'seg'; sketchId: string; index: number }
   | { kind: 'circle'; sketchId: string }
   | { kind: 'ref'; p: Vec2 };
+
+/** A relation glyph: beside a segment's middle or a point, `slot` of `count` glyphs at the same place. */
+interface Glyph {
+  el: HTMLElement;
+  f: DimSketch;
+  at: 'seg' | 'pt';
+  index: number;
+  slot: number;
+  count: number;
+  key: string;
+  /** index in the sketch's constraint list; −1 for relations a rectangle has by itself */
+  ci: number;
+}
+
+const GLYPH: Partial<Record<SketchConstraint['type'], string>> = {
+  horizontal: '—', vertical: '|', parallel: '∥', perpendicular: '⊥', equal: '=', tangent: '◠', concentric: '◎',
+  fix: '⚓', midpoint: '⊙', coincident: '●', onLine: '⋯', symmetric: '⇋',
+};
 
 /** Two sketches on the same plane (same height, or the same side face). */
 function samePlane(a: DimSketch, b: DimSketch): boolean {
@@ -345,6 +370,9 @@ export class Viewport {
   private partLabels: PartLabels;
   private pmiLabels: PmiLabels;
   private dims: { d: Dimension; el: HTMLElement }[] = [];
+  /** relation glyphs of the selected sketch (SolidWorks shows them beside the lines while sketching) */
+  private glyphs: Glyph[] = [];
+  private selGlyph = '';
   private editingDim = false;
   /** lines of the dimensions (SVG over the model) */
   private dimSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1684,7 +1712,13 @@ export class Viewport {
       const isSel = selected.has(sk.id);
       const isHover = hover?.kind === 'sketch' && hover.id === sk.id;
       const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
-      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id), sel: isSel };
+      // like SolidWorks: blue while it can still move, black once fully defined, red when over defined
+      const skf = findFeature(doc, sk.id);
+      const state = isSketch(skf) ? sketchStatus(skf)?.state : undefined;
+      // dark theme: black on a body face (light grey), white on the dark ground
+      const defined = s.theme === 'dark' && !sk.face && sk.elevation < 1e-9 ? 0xf2f4f8 : p.defined;
+      const lineColor = isHover ? p.hover : state === 'full' ? defined : state === 'over' ? p.over : color;
+      const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id), sel: isSel, state };
       // lift off the face in proportion to the sketch size: a fixed 2–3 mm makes a 30 mm sketch look bigger than
       // it is in perspective, and fill and outline drift apart
       const lift = sketchLift(sk.points);
@@ -1708,8 +1742,8 @@ export class Viewport {
         this.model.add(fill);
       }
       const line = sk.face
-        ? this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, lift, sk.face)
-        : this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + lift);
+        ? this.fatLine(sk.points, sk.closed, lineColor, isSel || isHover ? 3 : 2, lift, sk.face)
+        : this.fatLine(sk.points, sk.closed, lineColor, isSel || isHover ? 3 : 2, sk.elevation + lift);
       if (sk.construction) {
         // dashed, dash length from the size of the line so it reads the same on a bolt and on a house
         let span = 0;
@@ -1794,6 +1828,7 @@ export class Viewport {
     if (this.editingDim) return;
     this.dimLayer.replaceChildren(this.dimSvg);
     this.dims = [];
+    this.glyphs = [];
     if (s.tool !== 'dim') this.dimTool = { hover: null, first: null, second: null, placing: null, editNew: false };
     const showFor = s.draft?.kind === 'grip' ? true : !s.draft;
     if (!showFor || (s.tool !== 'select' && s.tool !== 'dim')) return this.positionDims();
@@ -1820,6 +1855,7 @@ export class Viewport {
       this.dimLayer.appendChild(el);
       this.dims.push({ d, el });
     }
+    this.buildGlyphs(s, doc, sel && isSketch(findFeature(doc, sel)) ? sel : null);
     // a dimension just placed with the tool opens for its value right away (SolidWorks "Modify" box)
     if (this.dimTool.editNew) {
       this.dimTool.editNew = false;
@@ -1833,6 +1869,127 @@ export class Viewport {
   }
 
   private lastPlacedSketch = '';
+
+  /** Relation glyphs of the selected sketch: H/V of a rectangle, and every relation of a line chain. Click one, then × deletes it. */
+  private buildGlyphs(s: AppState, doc: FormaDocument, sketchId: string | null) {
+    const f = sketchId ? dimSketch(doc, sketchId) : null;
+    if (!f || f.type === 'circle' || s.draft) {
+      this.selGlyph = '';
+      return;
+    }
+    type G = Omit<Glyph, 'el' | 'slot' | 'count'> & { text: string; sub?: number; title: string };
+    const list: G[] = [];
+    if (f.type === 'rect') {
+      for (let i = 0; i < 4; i++) list.push({ f, at: 'seg', index: i, key: `implicit-${i}`, ci: -1, text: i % 2 ? '|' : '—', title: `${tr(i % 2 ? 'constraints.vertical' : 'constraints.horizontal')} · ${tr('rel.implicit')}` });
+    } else {
+      let pair = 0;
+      (f.constraints ?? []).forEach((c, ci) => {
+        const text = GLYPH[c.type];
+        if (!text) return;
+        const title = tr(`constraints.${c.type}` as never);
+        const key = `${c.type}-${ci}`;
+        if (c.type === 'horizontal' || c.type === 'vertical') list.push({ f, at: 'seg', index: c.seg, key, ci, text, title });
+        else if ('a' in c) {
+          pair++;
+          list.push({ f, at: 'seg', index: c.a, key, ci, text, sub: pair, title }, { f, at: 'seg', index: c.b, key: key + 'b', ci, text, sub: pair, title });
+        } else if (c.type === 'symmetric') {
+          pair++;
+          list.push({ f, at: 'pt', index: c.p, key, ci, text, sub: pair, title }, { f, at: 'pt', index: c.q, key: key + 'b', ci, text, sub: pair, title });
+        } else if (c.type === 'coincident') list.push({ f, at: 'pt', index: c.p, key, ci, text, title });
+        else if ('point' in c) list.push({ f, at: 'pt', index: c.point, key, ci, text, title });
+      });
+    }
+    if (!list.some((g) => g.key === this.selGlyph || g.key + 'b' === this.selGlyph)) this.selGlyph = '';
+    const count = new Map<string, number>();
+    for (const g of list) {
+      const place = `${g.at}${g.index}`;
+      const slot = count.get(place) ?? 0;
+      count.set(place, slot + 1);
+      const el = document.createElement(g.ci >= 0 ? 'button' : 'span');
+      el.className = `rel-glyph ${g.ci < 0 ? 'implicit' : ''} ${this.selGlyph && g.key.replace(/b$/, '') === this.selGlyph ? 'sel' : ''}`;
+      el.textContent = g.text;
+      if (g.sub) {
+        const sub = document.createElement('sub');
+        sub.textContent = String(g.sub);
+        el.appendChild(sub);
+      }
+      el.title = g.title;
+      el.dataset.testid = `rel-${g.key}`;
+      if (g.ci >= 0) {
+        el.addEventListener('pointerdown', (e) => e.stopPropagation());
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const k = g.key.replace(/b$/, '');
+          this.selGlyph = this.selGlyph === k ? '' : k;
+          this.buildDims(getState());
+        });
+      }
+      this.dimLayer.appendChild(el);
+      this.glyphs.push({ el, f: g.f, at: g.at, index: g.index, slot, count: 0, key: g.key, ci: g.ci });
+    }
+    for (const g of this.glyphs) g.count = count.get(`${g.at}${g.index}`) ?? 1;
+    const selG = this.glyphs.find((g) => g.key === this.selGlyph);
+    if (selG) {
+      const del = document.createElement('button');
+      del.className = 'rel-del';
+      del.textContent = '×';
+      del.title = tr('rel.remove');
+      del.setAttribute('aria-label', tr('rel.remove'));
+      del.dataset.testid = 'rel-remove';
+      del.addEventListener('pointerdown', (e) => e.stopPropagation());
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.selGlyph = '';
+        removeConstraint(selG.f.id, selG.ci);
+      });
+      this.dimLayer.appendChild(del);
+    }
+  }
+
+  /** Screen positions of the relation glyphs: just inside a segment's middle, or beside a point; several side by side. */
+  private positionGlyphs() {
+    if (!this.glyphs.length) return;
+    const f = this.glyphs[0].f;
+    const pts = dimPoints(f);
+    const n = pts.length;
+    const S = (q: Vec2) => this.toScreen(this.dimW(f, q));
+    const sp = pts.map(S);
+    const c = { x: sp.reduce((t, q) => t + q.x, 0) / n, y: sp.reduce((t, q) => t + q.y, 0) / n };
+    const pos = new Map<string, { x: number; y: number }>();
+    for (const g of this.glyphs) {
+      let x: number;
+      let y: number;
+      if (g.at === 'seg') {
+        const a = sp[g.index];
+        const b = sp[(g.index + 1) % n];
+        if (!a || !b) continue;
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const ul = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const u = { x: (b.x - a.x) / ul, y: (b.y - a.y) / ul };
+        // the side of the segment facing the middle of the sketch
+        let nx = -u.y;
+        let ny = u.x;
+        if ((c.x - m.x) * nx + (c.y - m.y) * ny < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const shift = (g.slot - (g.count - 1) / 2) * 20;
+        x = m.x + nx * 16 + u.x * shift;
+        y = m.y + ny * 16 + u.y * shift;
+      } else {
+        const q = sp[g.index];
+        if (!q) continue;
+        const dl = Math.hypot(q.x - c.x, q.y - c.y) || 1;
+        x = q.x + ((q.x - c.x) / dl) * 16 + g.slot * 20;
+        y = q.y + ((q.y - c.y) / dl) * 16;
+      }
+      pos.set(g.key, { x, y });
+      g.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+    }
+    const del = this.dimLayer.querySelector<HTMLElement>('.rel-del');
+    const at = pos.get(this.selGlyph);
+    if (del && at) del.style.transform = `translate(${Math.round(at.x + 16)}px, ${Math.round(at.y - 16)}px) translate(-50%, -50%)`;
+  }
 
   /** Sketches the Smart Dimension tool works on: open sketches, and the profile of the selected body. */
   private dimSketches(s: AppState): DimSketch[] {
@@ -2180,6 +2337,7 @@ export class Viewport {
       }
     }
     svg.innerHTML = parts.join('');
+    this.positionGlyphs();
     // simple collision step for free labels: a label that lands on an earlier one moves below it
     const placed: typeof boxes = [];
     for (const b of [...boxes].sort((a, c) => a.y - c.y)) {
@@ -4089,7 +4247,7 @@ export class Viewport {
     this.lastCalls = this.renderer.info.render.calls;
     if (this.moving.length || this.femAnim) this.ao?.invalidate();
     this.drawDepthShade();
-    if (this.dims.length || this.dimTool.hover || this.dimTool.first) this.positionDims();
+    if (this.dims.length || this.glyphs.length || this.dimTool.hover || this.dimTool.first) this.positionDims();
     if (this.partLabels.count) {
       // meshes from the CAD kernel arrive later, and the exploded view moves parts
       if (this.frameNo % 20 === 0) this.measureLabels();

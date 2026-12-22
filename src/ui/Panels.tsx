@@ -19,7 +19,8 @@ import { GDT_SYMS, type GdtSym, type Part, DEFAULT_LAYER, findFeature, inactiveR
 import { dist, ellipseOf, ellipsePoints, outlineOf, polylineLength } from '../core/sketch';
 import { needsKernel, rebuild } from '../core/rebuild';
 import { liveParts } from '../core/bom';
-import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
+import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, type SketchConstraint } from '../core/constraints';
+import { sketchStatus, type SketchStatus } from '../core/sketchStatus';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
 import type { Draft } from '../core/draft';
@@ -2088,7 +2089,8 @@ export function PropertiesPanel() {
     </>
   );
   const simple = getState().level === 'simple';
-  const relations = sketch?.type === 'polyline' && !sketch.smooth && !ellipseOf(sketch) && <ConstraintsField sketch={sketch} />;
+  const flat = sketch?.type === 'rect' || sketch?.type === 'circle' ? sketchStatus(sketch) : null;
+  const relations = flat ? <SketchStatusLine status={flat} hint /> : sketch?.type === 'polyline' && !sketch.smooth && !ellipseOf(sketch) && <ConstraintsField sketch={sketch} />;
   return (
     <aside className="panel right floating" data-testid="properties">
       <h2>{t('props.title')}<PanelTools side="right" /></h2>
@@ -2298,6 +2300,18 @@ function ConcentricPicker({ circle }: { circle: import('../core/model').CircleFe
   );
 }
 
+/** Like the SolidWorks status bar: under defined (n degrees of freedom left), fully defined, over defined. */
+function SketchStatusLine({ status, hint }: { status: SketchStatus; hint?: boolean }) {
+  const t = useT();
+  const text = status.state === 'over' ? t('constraints.over') : status.state === 'full' ? t('constraints.full') : status.dof === 1 ? t('constraints.dof1') : t('constraints.dof', { n: status.dof });
+  return (
+    <>
+      <p className={`constraint-status ${status.state}`} data-testid="constraint-status" data-state={status.state}>{text}</p>
+      {hint && status.state === 'under' && <p className="constraint-hint" data-testid="constraint-hint">{t('constraints.posHint')}</p>}
+    </>
+  );
+}
+
 function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
   const t = useT();
   const unit = useStore((s) => s.displayUnit);
@@ -2310,7 +2324,7 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
   const [pointP, setPointP] = useState(0);
   const [pointQ, setPointQ] = useState(1);
   const cs = sketch.constraints ?? [];
-  const status = useMemo(() => solveSketch(sketch.points, sketch.closed, sketch.constraints ?? [], [], sketch.bulges), [sketch.points, sketch.closed, sketch.constraints, sketch.bulges]);
+  const status = useMemo(() => sketchStatus(sketch) ?? { state: 'under' as const, dof: 0 }, [sketch]);
   if (segs < 1) return null;
   const s = Math.min(seg, segs - 1);
   const o = Math.min(other, segs - 1);
@@ -2333,6 +2347,8 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
         return `${t('constraints.angle')} · ${segName(c.a)} / ${c.b + 1}`;
       case 'fix':
         return `${t('constraints.fix')} · ${ptName(c.point)}`;
+      case 'coord':
+        return `${t('constraints.coord')} ${c.axis} · ${ptName(c.point)}`;
       case 'midpoint':
       case 'onLine':
         return `${t(`constraints.${c.type}`)} · ${ptName(c.point)} → ${segName(c.seg)}`;
@@ -2354,9 +2370,7 @@ function ConstraintsField({ sketch }: { sketch: PolylineFeature }) {
   return (
     <>
       <div className="section-label">{t('constraints.title')}</div>
-      <p className={`constraint-status ${status.dof === 0 ? 'full' : ''}`} data-testid="constraint-status">
-        {status.dof === 0 ? t('constraints.full') : status.dof === 1 ? t('constraints.dof1') : t('constraints.dof', { n: status.dof })}
-      </p>
+      <SketchStatusLine status={status} />
       <label className="field">
         <span>{t('constraints.segment')}</span>
         <select value={s} onChange={(e) => setSeg(Number(e.target.value))} data-testid="constraint-seg">{segOptions}</select>

@@ -560,7 +560,14 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Kontext-Aktionsleiste sitzt über den Maßlinien und fängt ausgeblendet keine Klicks mehr ab.
 - Test: e2e/smart-dimension.spec.ts.
 
-## Technik 42 (Alle Schwachstellen und die drei Konzepte aus dem Test, 22.12.)
+## Technik 42 (Skizzenbeziehungen sichtbar, voll bestimmt, 22.12.)
+- Status wie die SolidWorks-Statusleiste (`core/sketchStatus.ts`): unterbestimmt (blau, „Noch n Freiheitsgrade“), voll bestimmt (schwarz), überbestimmt (rot). Rechteck und Kreis: Größe aus ihren Werten, Lage braucht ein Lagemaß in x und y; Linienzüge: Löser mit Beziehungen + gesetzten Maßen. Anzeige im Eigenschaftenfeld auch für Rechteck und Kreis, mit Hinweis „Lage bemaßen“.
+- Gesetzte Maße halten: Kantenlänge und Lagemaß wirken beim Ziehen an Griffen und beim Ändern anderer Maße als Bedingung (`effectiveConstraints`, neue Bedingung `coord`).
+- Beziehungs-Symbole an den Linien der gewählten Skizze (— | ∥ ⊥ = ◠ ◎ ⚓ ⊙ ● ⋯ ⇋, Paare mit gleicher Nummer); Klick wählt, × löscht die Beziehung. Rechtecke zeigen ihre waagrechten/senkrechten Kanten.
+- Maßlinien mit Hof, lesbar auf hellen Körpern im dunklen Design.
+- Test: e2e/sketch-status.spec.ts, core/sketchStatus.test.ts.
+
+## Technik 43 (Alle Schwachstellen und die drei Konzepte aus dem Test, 22.12.)
 - **Modell ist die Oberfläche:** Seitenleisten sind zu und öffnen über Reiter (`SideTab`), Anheften bleibt gemerkt (`forma.pin`). Klick auf eine Fläche zeigt dort Maß (`core/faceDim.ts`), Ziehpfeil (`FaceArrow`, beginnt neben dem Klickpunkt, damit Teile weiter direkt verschoben werden können) und die drei wahrscheinlichsten Werkzeuge. Maße stehen am Mauszeiger mit zwei Feldern, Tab wechselt.
 - **Einfach und Profi:** Schalter in der Werkzeugleiste (`state.level`). Neue Nutzer starten in Einfach, bestehende in Profi. Alltagsnamen überall, im Profi-Modus steht der Fachbegriff dabei (`term.<befehl>` in i18n). Neue Befehle brauchen `cat.<befehl>` und ein Bild in `ui/pictures.tsx` (geprüft in `ui/catalog.test.ts`).
 - **Bühne statt leerer Raum:** `viewport/stage.ts` malt Studioboden, Wiese mit Himmel oder Halle mit 1-m-Raster ohne Tiefe hinter das Modell. Automatisch nur mit Grafikkarte, nach 60 langsamen Bildern schaltet sie sich ab; Befehl `stage`, Schlüssel `forma.stage`. Blanke Metalle zeigen Schliff, Fräsbahnen oder Strahlkorn (`machinedLook`). Tiefenschatten: Streifen auf flachen Böden behoben (Abtastung auf Pixelmitten).
