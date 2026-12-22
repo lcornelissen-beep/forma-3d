@@ -530,7 +530,7 @@ export class Viewport {
       /** features of the document (tests) */
       features: () => getState().doc.features,
       gizmoPoint: (key: string) => this.gizmoPoint(key),
-      state: () => ({ workPlane: getState().workPlane, sketchOn: getState().sketchOn, tool: getState().tool }),
+      state: () => ({ draft: getState().draft, workPlane: getState().workPlane, sketchOn: getState().sketchOn, tool: getState().tool }),
       /** current selection (tests) */
       selection: () => getState().selection,
       /** assembly parts (tests) */

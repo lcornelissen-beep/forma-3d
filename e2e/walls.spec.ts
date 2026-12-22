@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+// a failure on a slow runner cannot be watched: print where the view and the wall stood
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const state = await page.evaluate(() => {
+    const f = (window as any).__forma;
+    return { origin: f.project(0, 0, 0), x: f.project(1, 0, 0), y: f.project(0, 1, 0), z: f.project(0, 0, 1), camera: f.camera(), state: f.state(), features: f.features() };
+  });
+  console.log(`${info.title}: ${JSON.stringify(state)}`);
+});
+
 test('draw a room with walls, place a door and a window', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/');
