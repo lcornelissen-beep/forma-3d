@@ -223,6 +223,27 @@ function moveSketch(f: SketchFeature, d: Vec2): Partial<SketchFeature> {
   };
 }
 
+/** Old → new position of lines a distance dimension can refer to, along one sketch axis. */
+type Lines = [number, number][];
+
+/**
+ * Moves a sketch along; a distance placed on it (Smart Dimension) keeps its value: its reference line goes with the
+ * body, and the sketch goes with that line instead of the nearer edge.
+ */
+function moveDimensioned(f: SketchFeature, d: Vec2, lines: { x: Lines; y: Lines }): Partial<SketchFeature> {
+  const by = { ...d };
+  const set = { x: false, y: false };
+  const dims = f.dims?.map((m) => {
+    if (m.kind !== 'dist') return m;
+    const line = lines[m.axis].find(([from]) => near(from, m.to));
+    if (!line) return m;
+    if (!set[m.axis]) by[m.axis] = line[1] - line[0];
+    set[m.axis] = true;
+    return Math.abs(line[1] - line[0]) > 1e-8 ? { ...m, to: round(m.to + line[1] - line[0]) } : m;
+  });
+  return { ...moveSketch(f, by), ...(dims && !same(dims, f.dims) ? { dims } : {}) } as Partial<SketchFeature>;
+}
+
 const boxOf = (f: SketchFeature): { x: [number, number]; y: [number, number] } => {
   const pts = outlineOf(f).points;
   const xs = pts.map((p) => p.x);
@@ -265,7 +286,7 @@ function followSketch(f: SketchFeature, prev: Hosts, next: Hosts, doc: FormaDocu
         const d = { x: shift1(box.x[0], box.x[1], s, span(P, Q)), y: shift1(box.y[0], box.y[1], [a.y0, a.y1], [b.y0, b.y1]) };
         return {
           ...(Math.abs(by) > 1e-8 ? { face: { ...face, origin: { x: round(face.origin.x + n.x * by), y: round(face.origin.y + n.y * by) } } } : {}),
-          ...moveSketch(f, d),
+          ...moveDimensioned(f, d, { x: [[along(p), along(P)], [along(q), along(Q)]], y: [[a.y0, b.y0], [a.y1, b.y1]] }),
         } as Partial<SketchFeature>;
       }
     }
@@ -280,7 +301,16 @@ function followSketch(f: SketchFeature, prev: Hosts, next: Hosts, doc: FormaDocu
   if (!host || !n) return {};
   const y = host.cut ? n.y0 : n.y1;
   const up = !near(y, e) && !f.params?.elevation ? { elevation: round(y) } : {};
-  return { ...up, ...(joined(doc, f.id, cuts) ? moveSketch(f, onTop(host, n, box.x, box.y)) : {}) } as Partial<SketchFeature>;
+  const lines: { x: Lines; y: Lines } = { x: [], y: [] };
+  for (const a of prev.values()) {
+    const b = next.get(a.id);
+    if (!b || a.outline.length !== b.outline.length) continue;
+    const pairs: [Vec2, Vec2][] = a.circle && b.circle ? [[{ x: a.circle.cx, y: a.circle.cy }, { x: b.circle.cx, y: b.circle.cy }]] : a.outline.map((p, i) => [p, b.outline[i]]);
+    // the body the sketch lies on comes first
+    lines.x[a === host ? 'unshift' : 'push'](...pairs.map(([p, q]): [number, number] => [p.x, q.x]));
+    lines.y[a === host ? 'unshift' : 'push'](...pairs.map(([p, q]): [number, number] => [p.y, q.y]));
+  }
+  return { ...up, ...moveDimensioned(f, joined(doc, f.id, cuts) ? onTop(host, n, box.x, box.y) : { x: 0, y: 0 }, lines) } as Partial<SketchFeature>;
 }
 
 const holeRow = (doc: FormaDocument, h: HoleFeature) =>

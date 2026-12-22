@@ -65,6 +65,13 @@ describe('features follow the body they sit on', () => {
     const n = edit(edit(d, 'p', { distance: 0.02 }), 'r', { w: 0.14 });
     expect(n.features.find((f) => f.id === 'c')).toMatchObject({ x: 0.12, y: 0.02, elevation: 0.02 });
   });
+  it('a distance placed on a sketch keeps its value and wins over the nearer edge', () => {
+    const d = doc([
+      { id: 'c', type: 'rect', name: 'C', x: 0.02, y: 0.02, w: 0.01, h: 0.02, elevation: 0.01, dims: [{ kind: 'dist', axis: 'x', pt: 1, to: 0.1, off: 0.01 }] },
+      { id: 'q', type: 'pushpull', name: 'Q', target: 'c', distance: -0.004 },
+    ]);
+    expect(edit(d, 'r', { w: 0.14 }).features.find((f) => f.id === 'c')).toMatchObject({ x: 0.06, y: 0.02, dims: [{ to: 0.14 }] });
+  });
   it('a hand-set drawing dimension over the width shows the new width', () => {
     const d = { ...doc([]), sheet: { dims: [{ view: 'top' as const, a: [0, 0] as [number, number], b: [100, 0] as [number, number], dir: 'h' as const, off: -8 }] } };
     expect(edit(d, 'r', { w: 0.14 }).sheet!.dims![0]).toMatchObject({ a: [0, 0], b: [140, 0] });

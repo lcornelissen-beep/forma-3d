@@ -1,8 +1,17 @@
 import { solveSketch } from './constraints';
 import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, updateFeature, type FormaDocument, type SketchFace, type Vec2 } from './model';
 import { dist, outlineOf, polylineLength, segmentMid } from './sketch';
+import { dimPoints, dimShape, dimSketch, outward, sameDim, translateSketch, type DimShape, type SketchDim } from './sketchDims';
 
-export type DimRef = { kind: 'rect-w' } | { kind: 'rect-h' } | { kind: 'circle-r' } | { kind: 'seg'; index: number } | { kind: 'height' };
+export type DimRef =
+  | { kind: 'rect-w' }
+  | { kind: 'rect-h' }
+  | { kind: 'circle-r' }
+  | { kind: 'circle-d' }
+  | { kind: 'seg'; index: number }
+  | { kind: 'height' }
+  /** distance of a sketch point to a fixed line: typing a value moves the whole sketch */
+  | { kind: 'dist'; axis: 'x' | 'y'; pt: number; to: number };
 
 export interface Dimension {
   /** feature whose value changes */
@@ -17,6 +26,10 @@ export interface Dimension {
   off?: number;
   editable: boolean;
   prefix?: string;
+  /** drawn like a SolidWorks dimension: extension lines, dimension line beside the edge, arrows */
+  line?: DimShape;
+  /** placed with the Smart Dimension tool (stays on the sketch), index in the sketch's dims */
+  stored?: number;
 }
 
 /** Dimensions to show for the selected feature (a sketch or a push/pull and its profile). */
@@ -27,11 +40,15 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
   if (!isSketch(sketch)) return [];
   const e = elevationOf(sketch);
   const out: Dimension[] = [];
+  const placed = sketch.type === 'rect' || sketch.type === 'circle' || sketch.type === 'polyline' ? (sketch.dims ?? []) : [];
+  const has = (d: SketchDim) => placed.some((x) => sameDim(x, d));
+  const ds = dimSketch(doc, sketch.id);
   if (sketch.type === 'rect') {
-    out.push({ featureId: sketch.id, ref: { kind: 'rect-w' }, value: sketch.w, at: { x: sketch.x + sketch.w / 2, y: sketch.y }, y: e, editable: true });
-    out.push({ featureId: sketch.id, ref: { kind: 'rect-h' }, value: sketch.h, at: { x: sketch.x + sketch.w, y: sketch.y + sketch.h / 2 }, y: e, editable: true });
+    // like SolidWorks: width above the top edge, height beside the right edge
+    if (!has({ kind: 'len', seg: 0, off: 0 }) && !has({ kind: 'len', seg: 2, off: 0 })) out.push({ featureId: sketch.id, ref: { kind: 'rect-w' }, value: sketch.w, at: { x: sketch.x + sketch.w / 2, y: sketch.y }, y: e, editable: true, line: dimShape(ds!, { kind: 'len', seg: 0, off: 0 })! });
+    if (!has({ kind: 'len', seg: 1, off: 0 }) && !has({ kind: 'len', seg: 3, off: 0 })) out.push({ featureId: sketch.id, ref: { kind: 'rect-h' }, value: sketch.h, at: { x: sketch.x + sketch.w, y: sketch.y + sketch.h / 2 }, y: e, editable: true, line: dimShape(ds!, { kind: 'len', seg: 1, off: 0 })! });
   } else if (sketch.type === 'circle') {
-    out.push({ featureId: sketch.id, ref: { kind: 'circle-r' }, value: sketch.r, at: { x: sketch.cx + sketch.r / 2, y: sketch.cy }, y: e, editable: true, prefix: 'R' });
+    if (!has({ kind: 'dia', off: 0 })) out.push({ featureId: sketch.id, ref: { kind: 'circle-d' }, value: 2 * sketch.r, at: { x: sketch.cx + sketch.r / 2, y: sketch.cy }, y: e, editable: true, prefix: 'Ø', line: dimShape(ds!, { kind: 'dia', off: 0 })! });
   } else {
     const n = sketch.points.length;
     const segs = sketch.closed ? n : n - 1;
@@ -40,6 +57,7 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
       const b = sketch.points[(i + 1) % n];
       const bulge = sketch.bulges?.[i] ?? 0;
       const straight = Math.abs(bulge) < 1e-9;
+      if (straight && has({ kind: 'len', seg: i, off: 0 })) continue;
       out.push({
         featureId: sketch.id,
         ref: { kind: 'seg', index: i },
@@ -48,9 +66,11 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
         y: e,
         editable: straight,
         prefix: straight ? undefined : '⌒',
+        ...(straight && ds ? { line: { a, b, n: outward(ds, a, b), off: 0, value: dist(a, b), ref: { kind: 'seg' as const, index: i } } } : {}),
       });
     }
   }
+  out.push(...placedDimensions(doc, sketch.id));
   const pp = pushPullFor(doc, sketch.id);
   // a weldment has no height of its own: the section sets it
   if (pp && !pp.frame) {
@@ -71,15 +91,41 @@ export function dimensionsFor(doc: FormaDocument, selectedId: string): Dimension
   return sketch.face ? out.map((d) => ({ ...d, face: sketch.face })) : out;
 }
 
+/** Dimensions placed on a sketch with the Smart Dimension tool (shown whenever the sketch is shown). */
+export function placedDimensions(doc: FormaDocument, sketchId: string): Dimension[] {
+  const f = dimSketch(doc, sketchId);
+  if (!f?.dims?.length) return [];
+  const e = elevationOf(f);
+  const out: Dimension[] = [];
+  f.dims.forEach((d, i) => {
+    const sh = dimShape(f, d);
+    if (!sh) return;
+    out.push({ featureId: f.id, ref: sh.ref, value: sh.value, at: { x: (sh.a.x + sh.b.x) / 2, y: (sh.a.y + sh.b.y) / 2 }, y: e, editable: true, ...(sh.prefix ? { prefix: sh.prefix } : {}), line: sh, stored: i, ...(f.face ? { face: f.face } : {}) });
+  });
+  return out;
+}
+
 /** Applies a typed dimension value. Returns null if the value is not possible. */
 export function applyDimension(doc: FormaDocument, featureId: string, ref: DimRef, value: number): FormaDocument | null {
-  if (!(value >= MIN_SIZE)) return null;
+  // a distance may be 0 (point on the reference line), sizes need at least MIN_SIZE
+  if (!(value >= (ref.kind === 'dist' ? 0 : MIN_SIZE))) return null;
   const f = findFeature(doc, featureId);
   if (!f) return null;
   if (ref.kind === 'height' && f.type === 'pushpull') return updateFeature(doc, f.id, { distance: Math.sign(f.distance || 1) * value });
   if (ref.kind === 'rect-w' && f.type === 'rect') return updateFeature(doc, f.id, { w: value });
   if (ref.kind === 'rect-h' && f.type === 'rect') return updateFeature(doc, f.id, { h: value });
   if (ref.kind === 'circle-r' && f.type === 'circle') return updateFeature(doc, f.id, { r: value });
+  if (ref.kind === 'circle-d' && f.type === 'circle') return updateFeature(doc, f.id, { r: value / 2 });
+  if (ref.kind === 'dist') {
+    const ds = dimSketch(doc, featureId);
+    const p = ds && dimPoints(ds)[ref.pt];
+    if (!ds || !p) return null;
+    const cur = ref.axis === 'x' ? p.x - ref.to : p.y - ref.to;
+    // keep the side of the reference line the point is on
+    const want = (cur < 0 ? -1 : 1) * value;
+    const d = want - cur;
+    return updateFeature(doc, featureId, translateSketch(ds, ref.axis === 'x' ? d : 0, ref.axis === 'y' ? d : 0));
+  }
   if (ref.kind === 'seg' && f.type === 'polyline') {
     const n = f.points.length;
     const i = ref.index;
