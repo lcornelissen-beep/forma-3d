@@ -518,7 +518,7 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
 - Befehlssuche nimmt Eingaben direkt nach Strg+K an; ganze Synonyme („kiste“) kommen vor Teiltreffern. Tutorial „Erste Schritte“ folgt dem Fenster „Wie hoch?“.
 - Handy bis 700 px: eine Spalte, Werkzeuge zum Wischen, Fenster als Blatt über der Werkzeugleiste.
-- Behoben: Türen und Fenster in geschlossenen Wänden lagen je nach Zeichenrichtung neben der Wand und fehlten; Hauptebenen verdeckten nach der ersten Skizze die Zeichnung; rote Schnittkörper beim Öffnen; Konsolenfehler bei Bohrungen; Maßfelder sprangen nach Enter manchmal zurück in die Eingabe.
+- Behoben: Türen und Fenster in geschlossenen Wänden lagen je nach Zeichenrichtung neben der Wand und fehlten; Hauptebenen verdeckten nach der ersten Skizze die Zeichnung; rote Schnittkörper beim Öffnen; Konsolenfehler bei Bohrungen; Maßfelder sprangen nach Enter manchmal zurück in die Eingabe. Klicks direkt nach einem Ansichtswechsel zielten auf langsamen Rechnern noch in die alte Ansicht (`stepAnim` in `setMouse`). „Oben“ und sofort „Wand“ verlor die Draufsicht (`viewDirection`).
 - Tests: `examples.test.ts`, `primitives.test.ts`, `walls.openings.test.ts`, `e2e/start-examples.spec.ts`.
 
 ## Technik 37 (Anwählen, Messen und Skizzieren wie SolidWorks, 21.12.)

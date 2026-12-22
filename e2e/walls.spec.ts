@@ -64,3 +64,37 @@ test('draw a room with walls, place a door and a window', async ({ page }) => {
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'test-results/80-room.png' });
 });
+
+test('slow computer: clicks right after a view change land in the new view, not in the last drawn one', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+    // about one picture per second
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => window.setTimeout(() => raf(f), 900);
+  });
+  await page.goto('/');
+  await page.waitForTimeout(2500);
+  const box = (await page.getByTestId('viewport-canvas').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.getByRole('button', { name: 'Oben' }).click();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('w');
+  await expect(page.getByTestId('tool-wall')).toHaveAttribute('aria-pressed', 'true');
+  // the wall tool moves on to house scale and keeps the top view that was just asked for
+  await page.waitForTimeout(400);
+  for (const [x, y] of [[-250, -150], [150, -150], [150, 150]]) {
+    await page.mouse.move(cx + x, cy + y);
+    await page.mouse.click(cx + x, cy + y);
+  }
+  await page.keyboard.press('Enter');
+  type Wall = { type: string; points: { x: number; y: number }[] };
+  const wall = () => page.evaluate(() => ((window as any).__forma.features() as Wall[]).find((f) => f.type === 'wall')?.points ?? []);
+  await expect.poll(async () => (await wall()).length).toBe(3);
+  const [a, b, c] = await wall();
+  expect(b.y).toBeCloseTo(a.y, 3);
+  expect(c.x).toBeCloseTo(b.x, 3);
+});

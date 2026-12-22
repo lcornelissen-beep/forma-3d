@@ -655,8 +655,7 @@ export class Viewport {
     // switching area with an empty model: jump to that area's scale (part vs. house)
     if (this.last.workspace && (s.workspace !== this.last.workspace || s.displayUnit !== this.last.displayUnit) && !s.doc.features.length) {
       const scale = sceneScale(s);
-      const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-      const goal = dir.multiplyScalar(homePosition(scale).length());
+      const goal = this.viewDirection().multiplyScalar(homePosition(scale).length());
       if (Math.abs(goal.length() - this.camDistance()) > this.camDistance() * 0.3) this.animateTo(goal, new THREE.Vector3());
     }
     if (force || s.lang !== this.last.lang) {
@@ -1922,6 +1921,12 @@ export class Viewport {
   }
 
   private setMouse(e: PointerEvent) {
+    // on a slow computer the next frame may be long in coming: aim in the view as it is due now, not in the last drawn one
+    if (this.anim) {
+      this.stepAnim();
+      this.controls.update();
+      this.camera.updateMatrixWorld();
+    }
     const r = this.renderer.domElement.getBoundingClientRect();
     this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(this.mouse, this.camera);
@@ -3244,8 +3249,14 @@ export class Viewport {
   zoomToFit() {
     const box = this.modelBounds();
     const center = box.getCenter(new THREE.Vector3());
-    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const dir = this.viewDirection();
     this.animateTo(center.clone().addScaledVector(dir, this.frameDistance(box, dir)), center);
+  }
+
+  /** Direction the view looks from; while the view is still turning, the one it is turning to. */
+  private viewDirection(): THREE.Vector3 {
+    const [pos, target] = this.anim ? [this.anim.to, this.anim.tTo] : [this.camera.position, this.controls.target];
+    return pos.clone().sub(target).normalize();
   }
 
   /** Distance from which the whole box shows in the free area between the panels and the toolbar. */
@@ -3514,6 +3525,16 @@ export class Viewport {
     }
   }
 
+  /** Moves the camera to where the running view change (animateTo) should be at this moment. */
+  private stepAnim() {
+    if (!this.anim) return;
+    const k = Math.min(1, (performance.now() - this.anim.start) / 350);
+    const e = 1 - Math.pow(1 - k, 3);
+    this.camera.position.lerpVectors(this.anim.from, this.anim.to, e);
+    this.controls.target.lerpVectors(this.anim.tFrom, this.anim.tTo, e);
+    if (k >= 1) this.anim = null;
+  }
+
   private loop = () => {
     if (this.disposed) return;
     requestAnimationFrame(this.loop);
@@ -3530,13 +3551,7 @@ export class Viewport {
     }
     this.stepMotion();
     this.stepFlow();
-    if (this.anim) {
-      const k = Math.min(1, (performance.now() - this.anim.start) / 350);
-      const e = 1 - Math.pow(1 - k, 3);
-      this.camera.position.lerpVectors(this.anim.from, this.anim.to, e);
-      this.controls.target.lerpVectors(this.anim.tFrom, this.anim.tTo, e);
-      if (k >= 1) this.anim = null;
-    }
+    this.stepAnim();
     if (this.tour) {
       const k = Math.min(1, (performance.now() - this.tour.start) / this.tour.ms);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // ease in and out
