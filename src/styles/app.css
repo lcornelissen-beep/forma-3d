@@ -918,7 +918,8 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; flex-sh
 }
 
 /* the bar stands beside the view cube on smaller windows */
-@media (min-width: 1101px) and (max-width: 1300px) { .toolbar { left: calc(50% + 20px); } }
+/* the axis cube keeps its corner: the toolbar is centred in the room beside it */
+@media (min-width: 1001px) and (max-width: 1420px) { .toolbar { left: 108px; right: var(--space-3); width: fit-content; margin-inline: auto; transform: none; } }
 
 /* help: how it goes, in three pictures */
 .help-strip { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); counter-reset: step; }

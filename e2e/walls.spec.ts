@@ -114,3 +114,45 @@ test('slow computer: clicks right after a view change land in the new view, not 
   expect(b.y).toBeCloseTo(a.y, 3);
   expect(c.x).toBeCloseTo(b.x, 3);
 });
+
+test('slow computer: a view change caught halfway does not change the scale of the view', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.unit.model', 'm');
+    localStorage.setItem('forma.unit.arch', 'm');
+    // pictures are drawn only while the test lets them
+    const raf = window.requestAnimationFrame.bind(window);
+    const w = window as any;
+    w.__held = [];
+    window.requestAnimationFrame = (f) => (w.__hold ? w.__held.push(f) : raf(f));
+    w.__release = () => { w.__hold = false; for (const f of w.__held.splice(0)) raf(f); };
+  });
+  await page.goto('/');
+  await page.waitForTimeout(1500);
+  const distance = () => page.evaluate(() => {
+    const c = (window as any).__forma.camera();
+    return Math.hypot(...c.position.map((v: number, i: number) => v - c.target[i]));
+  });
+  // one picture in the middle of the turn, then none until the wall tool is chosen
+  await page.evaluate(async () => {
+    const w = window as any;
+    w.__hold = true;
+    const top = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Oben')!;
+    const t0 = performance.now();
+    top.click();
+    while (performance.now() - t0 < 70);
+    for (const f of w.__held.splice(0)) f(performance.now());
+  });
+  await page.keyboard.press('w');
+  await expect(page.getByTestId('tool-wall')).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => (window as any).__release());
+  await page.waitForTimeout(800);
+  const slow = await distance();
+  await page.getByRole('button', { name: 'Oben' }).click();
+  await page.waitForTimeout(800);
+  expect(slow).toBeCloseTo(await distance(), 2);
+});

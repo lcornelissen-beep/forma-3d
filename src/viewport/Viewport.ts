@@ -681,7 +681,9 @@ export class Viewport {
     if (this.last.workspace && (s.workspace !== this.last.workspace || s.displayUnit !== this.last.displayUnit) && !s.doc.features.length) {
       const scale = sceneScale(s);
       const goal = this.viewDirection().multiplyScalar(homePosition(scale).length());
-      if (Math.abs(goal.length() - this.camDistance()) > this.camDistance() * 0.3) this.animateTo(goal, new THREE.Vector3());
+      // measured against where a running view change will end: halfway there the result would depend on the speed of the computer
+      const now = this.anim ? this.anim.to.distanceTo(this.anim.tTo) : this.camDistance();
+      if (Math.abs(goal.length() - now) > now * 0.3) this.animateTo(goal, new THREE.Vector3());
     }
     if (force || s.lang !== this.last.lang) {
       this.gizmo.setAttribute('aria-label', translateUi('gizmo.label'));

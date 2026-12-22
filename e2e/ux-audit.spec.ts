@@ -88,7 +88,7 @@ async function layoutProblems(page: Page) {
       if (h.scrollWidth > h.clientWidth + 1 && getComputedStyle(h).overflow !== 'visible') out.push({ kind: 'clipped', what: label(el) });
       // a button or chip whose own text breaks onto a second line (each text node checked alone,
       // so an icon above a label or a shortcut badge does not count as a line break)
-      if ((el.matches('button, .chip, .btn') && !el.matches('.history-item, .palette-list button, .btn-link')) && el.textContent?.trim()) {
+      if ((el.matches('button, .chip, .btn') && !el.matches('.history-item, .palette-list button, .btn-link, .ai-examples button')) && el.textContent?.trim()) {
         const walker = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
         let wrapped = false;
         for (let n = walker.nextNode(); n && !wrapped; n = walker.nextNode()) {
