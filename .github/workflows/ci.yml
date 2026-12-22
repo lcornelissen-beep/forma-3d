@@ -17,3 +17,12 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
+      # pictures and page state of failed tests, to see what a slow runner did differently
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-tests-${{ github.event_name }}
+          path: |
+            test-results/**/test-failed-*.png
+            test-results/**/error-context.md
+          retention-days: 7

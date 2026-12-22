@@ -5,6 +5,7 @@ export default defineConfig({
   // GitHub runners are much slower (software WebGL, 2 cores): more time, one worker, one retry
   ...(process.env.CI ? { timeout: 180_000, expect: { timeout: 20_000 }, workers: 1, retries: 1 } : {}),
   use: {
+    screenshot: 'only-on-failure',
     baseURL: 'http://localhost:4173',
     viewport: { width: 1440, height: 900 },
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
