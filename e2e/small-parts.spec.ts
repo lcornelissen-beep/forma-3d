@@ -6,6 +6,8 @@ test('small parts in mm: plate by mouse, height from the pop-up, M8 hole in prop
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
   });

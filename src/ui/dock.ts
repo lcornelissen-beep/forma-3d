@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 
 /**
  * Pop-up windows (height, hole, fillet …) sit at the left like SolidWorks' PropertyManager (next to the
@@ -16,7 +16,7 @@ export const DOCK_DEFAULT: DockPos = { left: 12, top: 72 };
 /** Default place: at the top left of the model area, right next to the history (it stays usable). */
 export function dockDefault(): DockPos {
   if (typeof document === 'undefined') return DOCK_DEFAULT;
-  const side = document.querySelector('.panel.left')?.getBoundingClientRect();
+  const side = document.querySelector('.panel.left, .side-tab.left')?.getBoundingClientRect();
   if (!side || !side.width) return DOCK_DEFAULT;
   return { left: Math.round(side.right + 12), top: Math.round(side.top) };
 }
@@ -50,9 +50,12 @@ export function clampDock(p: DockPos, w: number, h: number): DockPos {
 }
 
 /** Position of a docked window and the pointer-down handler for its title bar (double click: back to the edge). */
-export function useDock(id: string) {
+export function useDock(id: string, open = true, layout = '') {
   const [pos, setPos] = useState<DockPos>(() => load(id) ?? dockDefault());
-  useEffect(() => setPos(load(id) ?? dockDefault()), [id]);
+  // measured again when it opens and when the timeline (`layout`) opens or closes next to it
+  useLayoutEffect(() => {
+    if (open) setPos(load(id) ?? dockDefault());
+  }, [id, open, layout]);
   const onGrab = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea')) return;

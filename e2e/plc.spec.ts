@@ -5,6 +5,8 @@ test('PLC tab: GRAFCET steps and I/O lamps follow the running motion study', asy
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
   });
@@ -58,6 +60,8 @@ test('circuit diagram: sheets from the machine, cross references, SVG download',
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
   });
@@ -124,6 +128,8 @@ test('control cabinet: built beside the machine from the circuit diagram, with s
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
   });

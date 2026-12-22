@@ -16,6 +16,8 @@ test('new part: one click gives an empty part, the old one waits under Recent an
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     indexedDB.deleteDatabase('forma');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
@@ -49,6 +51,8 @@ test('new part: a big machine (too big for the quick list) still comes back from
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     indexedDB.deleteDatabase('forma');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');

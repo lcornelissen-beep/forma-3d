@@ -127,13 +127,14 @@ export class AmbientOcclusion {
     new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,
-      uniforms: { tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uProjY: { value: 1 }, uSize: { value: new THREE.Vector2() }, uRadiusPx: { value: 70 } },
+      uniforms: { tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uProjY: { value: 1 }, uSize: { value: new THREE.Vector2() }, uRadiusPx: { value: 70 }, uFar: { value: 1 } },
       vertexShader: quadVertex,
       fragmentShader: `
         ${depthCode}
         uniform vec2 uSize;
         uniform float uProjY;
         uniform float uRadiusPx;
+        uniform float uFar;
         // normal from the closer neighbour on each side, so silhouettes stay sharp
         vec3 normalAt(vec2 uv, vec3 p) {
           vec2 d = 1.0 / uSize;
@@ -143,8 +144,9 @@ export class AmbientOcclusion {
         }
         void main() {
           if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0); return; }
-          vec3 p = viewPos(vUv);
-          vec3 n = normalAt(vUv, p);
+          vec2 uv = (floor(gl_FragCoord.xy) + 0.5) / uSize;
+          vec3 p = viewPos(uv);
+          vec3 n = normalAt(uv, p);
           // the radius follows the zoom: about uRadiusPx pixels wide at every distance
           float radius = uRadiusPx * 2.0 * -p.z / (uProjY * uSize.y);
           // 4 × 4 pattern of turned directions; the 4 × 4 blur afterwards averages it out completely
@@ -154,18 +156,23 @@ export class AmbientOcclusion {
           float occ = 0.0;
           for (int i = 0; i < 6; i++) {
             float a = (float(i) + noise) * 1.0471976;
-            vec2 dir = vec2(cos(a), sin(a)) / uSize;
+            vec2 dir = vec2(cos(a), sin(a));
             float horizon = 0.0;
             for (int k = 0; k < 4; k++) {
               float t = (float(k) + 0.35 + 0.65 * shift) / 4.0;
-              vec3 v = viewPos(vUv + dir * uRadiusPx * t * t) - p;
+              // the middle of a depth pixel: between two of them a flat floor would shade itself in stripes
+              vec2 px = floor(gl_FragCoord.xy + dir * uRadiusPx * t * t);
+              if (px == floor(gl_FragCoord.xy)) continue;
+              vec3 v = viewPos((px + 0.5) / uSize) - p;
               float len = length(v);
               float s = dot(n, v) / max(len, 1e-9) - 0.08;
               horizon = max(horizon, s * (1.0 - smoothstep(0.6, 1.4, len / radius)));
             }
             occ += horizon;
           }
-          gl_FragColor = vec4(vec3(clamp(1.0 - occ / 6.0, 0.0, 1.0)), 1.0);
+          // far behind the model the depth steps are coarser than the shade itself: no stripes on the floor there
+          float far = 1.0 - smoothstep(uFar * 0.35, uFar, -p.z);
+          gl_FragColor = vec4(vec3(clamp(1.0 - occ * far / 6.0, 0.0, 1.0)), 1.0);
         }`,
     }),
   );
@@ -292,6 +299,7 @@ export class AmbientOcclusion {
     const ao = (this.aoQuad.material as THREE.ShaderMaterial).uniforms;
     ao.tDepth.value = this.depth.depthTexture;
     ao.uInvProj.value.copy(camera.projectionMatrixInverse);
+    ao.uFar.value = camera.position.length() + floorSize * 4;
     ao.uProjY.value = camera.projectionMatrix.elements[5];
     ao.uSize.value.copy(size);
     ao.uRadiusPx.value = Math.max(30, size.y * 0.085);

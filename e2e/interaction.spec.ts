@@ -7,7 +7,7 @@ const part = {
   units: 'm',
   features: [
     { id: 'r1', type: 'rect', name: 'Rechteck 1', x: 0, y: 0, w: 0.2, h: 0.1 },
-    { id: 'p1', type: 'pushpull', name: 'Push/Pull 1', target: 'r1', distance: 0.02 },
+    { id: 'p1', type: 'pushpull', name: 'Hochziehen 1', target: 'r1', distance: 0.02 },
   ],
 };
 
@@ -16,6 +16,8 @@ test('actions next to the selection, arrow keys in fields, named undo list, ques
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');
@@ -25,7 +27,7 @@ test('actions next to the selection, arrow keys in fields, named undo list, ques
   const history = page.getByTestId('history');
 
   // a body: the bar offers fillet, hole, shell … right above it
-  await history.getByText('Push/Pull 1', { exact: true }).click();
+  await history.getByText('Hochziehen 1', { exact: true }).click();
   const bar = page.getByTestId('action-bar');
   await expect(bar).toBeVisible();
   await expect(page.getByTestId('action-fillet')).toBeVisible();

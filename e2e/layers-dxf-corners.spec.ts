@@ -6,8 +6,11 @@ test('rounded corners, layers and DXF export/import', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -44,7 +47,7 @@ test('rounded corners, layers and DXF export/import', async ({ page }) => {
   await page.waitForTimeout(300);
   await click(cx - 200, cy - 100);
   await type('1');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
 
   // New layer "Möbel" becomes active; a circle drawn now lands on it

@@ -72,6 +72,7 @@ import {
   moveHole,
   addMeasurePick,
   notePointer,
+  openSide,
   activeElevation,
   setState,
   subscribe,
@@ -79,6 +80,7 @@ import {
   workPlaneFace,
   t as translateUi,
 } from '../core/store';
+import { Stage, stageKind, type StageKind } from './stage';
 import type { MessageKey } from '../i18n';
 
 const BOX_FACES: Face[] = ['x+', 'x-', 'y+', 'y-', 'z+', 'z-'];
@@ -125,6 +127,28 @@ export const selectionRect = {
   subscribe(l: () => void) {
     selListeners.add(l);
     return () => selListeners.delete(l);
+  },
+};
+
+/** Pull arrow on the clicked face: where it stands on the screen and which way (px per metre) it points. */
+export interface FaceHandle {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+}
+let handle: FaceHandle | null = null;
+const handleListeners = new Set<() => void>();
+function publishHandle(h: FaceHandle | null) {
+  if (h === handle || (h && handle && Math.abs(h.x - handle.x) < 0.5 && Math.abs(h.y - handle.y) < 0.5 && Math.abs(h.dx - handle.dx) < 1 && Math.abs(h.dy - handle.dy) < 1)) return;
+  handle = h;
+  handleListeners.forEach((l) => l());
+}
+export const faceHandle = {
+  get: () => handle,
+  subscribe(l: () => void) {
+    handleListeners.add(l);
+    return () => handleListeners.delete(l);
   },
 };
 
@@ -587,6 +611,7 @@ export class Viewport {
       this.buildModel(s);
       if (force || s.doc !== this.last.doc) this.publishKernelState(s);
     }
+    if (force || s.stage !== this.last.stage || s.doc !== this.last.doc || s.theme !== this.last.theme || s.sunHour !== this.last.sunHour || s.workspace !== this.last.workspace || s.zebra !== this.last.zebra || s.analysis !== this.last.analysis || s.femOpen !== this.last.femOpen) this.syncStage(s);
     if (force || s.doc !== this.last.doc || s.draft !== this.last.draft || s.selection !== this.last.selection || s.tool !== this.last.tool || s.displayUnit !== this.last.displayUnit || s.lang !== this.last.lang) {
       this.buildDims(s);
     }
@@ -619,7 +644,7 @@ export class Viewport {
     }
     if (force || s.zebra !== this.last.zebra) this.renderer.domElement.toggleAttribute('data-zebra', s.zebra);
     if (force || s.analysis !== this.last.analysis) this.renderer.domElement.setAttribute('data-analysis', s.analysis?.kind ?? '');
-    if (!force && (s.femOpen !== this.last.femOpen || s.camOpen !== this.last.camOpen || s.printOpen !== this.last.printOpen)) this.resize();
+    if (!force && (s.femOpen !== this.last.femOpen || s.camOpen !== this.last.camOpen || s.printOpen !== this.last.printOpen || s.sheetPx !== this.last.sheetPx)) this.resize();
     if (!s.edgePick) this.edgeHover.visible = false;
     if (force || s.doc !== this.last.doc || s.edgePick !== this.last.edgePick) this.buildEdgeMarks(s);
     if (s.draft?.kind !== 'grip' && s.draft?.kind !== 'cage' && s.draft?.kind !== 'partMove') this.controls.enabled = true;
@@ -667,7 +692,7 @@ export class Viewport {
       this.fitUntil = performance.now() + 4000;
       this.setView('iso');
     }
-    this.last = { depthShade: s.depthShade, subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, labels: s.labels, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
+    this.last = { sheetPx: s.sheetPx, femOpen: s.femOpen, stage: s.stage, depthShade: s.depthShade, subSel: s.subSel, pickFilter: s.pickFilter, fitRequest: s.fitRequest, labels: s.labels, workspace: s.workspace, theme: s.theme, tool: s.tool, doc: s.doc, draft: s.draft, selection: s.selection, navPreset: s.navPreset, displayUnit: s.displayUnit, lang: s.lang, activeStorey: s.activeStorey, onlyActiveStorey: s.onlyActiveStorey, sunHour: s.sunHour, photo: s.photo, photoEnv: s.photoEnv, photoDenoise: s.photoDenoise, edgePick: s.edgePick, measure: s.measure, section: s.section, zebra: s.zebra, analysis: s.analysis, explode: s.explode, camOpen: s.camOpen, printOpen: s.printOpen };
   }
 
   /**
@@ -726,6 +751,51 @@ export class Viewport {
     if (s.sunHour !== null) this.scene.background = backdropTexture(skyBackdrop(s.sunHour, s.theme));
     else this.scene.background = hasGpu(this.renderer) ? backdropTexture(BACKDROPS[s.theme]) : new THREE.Color(BACKDROPS[s.theme].middle);
     this.shadowCatcher.material.opacity = s.theme === 'dark' ? 0.42 : 0.2;
+  }
+
+  private stage: Stage | null = null;
+  /** the surroundings were switched off because frames took too long (automatic setting only) */
+  private stageTooSlow = false;
+
+  get stageOn() {
+    return !!this.stage;
+  }
+
+  /** Studio floor, meadow or hall behind the model: automatic with a graphics card, or as the user set it. */
+  private syncStage(s: AppState) {
+    const on = s.stage === 'on' || (s.stage === 'auto' && !this.stageTooSlow && hasGpu(this.renderer));
+    // results are read by their colours, a calm background helps there
+    const calm = s.femOpen || !!s.analysis || s.zebra;
+    if (!on || calm) {
+      this.stage?.dispose();
+      this.stage = null;
+      this.renderer.domElement.removeAttribute('data-stage');
+      return;
+    }
+    if (!this.stage) {
+      this.stage = new Stage();
+      this.scene.add(this.stage.group);
+    }
+    const box = this.modelBounds();
+    const kind: StageKind = stageKind(s.doc, s.workspace, box.getSize(new THREE.Vector3()).length());
+    const d = sunDirection(s.sunHour ?? 11);
+    this.stage.update({ kind, theme: s.theme, sun: new THREE.Vector3(d.x, d.y, d.z), low: s.sunHour === null ? 0 : Math.min(1, Math.abs(s.sunHour - 13) / 7) ** 3 }, box);
+    this.renderer.domElement.setAttribute('data-stage', kind);
+  }
+
+  private slowFrames = 0;
+  private lastFrameAt = 0;
+
+  /** Steps back on weaker computers: 60 frames in a row under 25 pictures per second end the automatic surroundings. */
+  private watchSpeed() {
+    const now = performance.now();
+    const ms = now - this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (!this.stage || getState().stage !== 'auto' || this.stageTooSlow || document.hidden) return;
+    this.slowFrames = ms > 40 && ms < 1000 ? this.slowFrames + 1 : 0;
+    if (this.slowFrames < 60) return;
+    this.stageTooSlow = true;
+    this.syncStage(getState());
   }
 
   /** Soft shade in corners: automatic with a graphics card, or as the user set it. */
@@ -1450,6 +1520,9 @@ export class Viewport {
     this.sun.target.position.copy(center);
     this.sun.position.copy(center).addScaledVector(dir, r * 3);
     this.sun.target.updateMatrixWorld();
+    // the floor is only as big as the shadow can fall: far out its depth would be too coarse for the soft shade
+    this.shadowCatcher.scale.setScalar(Math.max((r * 16) / 400, 1e-3));
+    this.shadowCatcher.position.set(center.x, -0.001 * Math.min(1, r), center.z);
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
     sc.left = sc.bottom = -r;
     sc.right = sc.top = r;
@@ -2922,7 +2995,8 @@ export class Viewport {
       if (p) return openContextMenu(e.clientX, e.clientY, p as 'top' | 'front' | 'right');
     }
     // remember where the body was clicked: "Sketch" then goes on that face
-    setState({ lastFace: hit?.kind === 'solid' ? { body: hit.id, point: hit.point.toArray() as [number, number, number], normal: hit.normal.clone().normalize().toArray() as [number, number, number] } : null });
+    setState({ lastFace: hit?.kind === 'solid' ? { body: hit.id, point: hit.point.toArray() as [number, number, number], normal: hit.normal.clone().normalize().toArray() as [number, number, number], pull: this.pullOf(hit) } : null });
+    if (getState().sideOpen.left) openSide('left', false);
     select(hit ? hit.id : null, e.shiftKey);
   };
 
@@ -3266,9 +3340,10 @@ export class Viewport {
     if (new THREE.Box3().setFromObject(this.model).isEmpty()) return Math.max(box.getSize(new THREE.Vector3()).length() * 1.4, min);
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
-    const side = getState().panelsHidden || w < 1000 ? 24 : 316;
+    const side = getState().panelsHidden || !getState().pinned || w < 1000 ? 40 : 316;
     const freeX = Math.max(w * 0.22, w / 2 - side);
-    const freeY = Math.max(h * 0.25, h / 2 - 124);
+    const sheet = getState().sheetPx;
+    const freeY = sheet ? Math.max(h * 0.12, (h - sheet - 210) / 2) : Math.max(h * 0.25, h / 2 - 124);
     const f = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
     const center = box.getCenter(new THREE.Vector3());
     const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
@@ -3281,7 +3356,15 @@ export class Viewport {
     return Math.max(dist * 1.04, min);
   }
 
+  /** Zooming out stops before the model gets lost in the distance. */
+  private limitReach() {
+    const b = this.modelBounds();
+    const reach = b.getSize(new THREE.Vector3()).length() * 15 + b.getCenter(new THREE.Vector3()).length() * 2;
+    this.controls.maxDistance = Math.max(sceneScale(getState()) * 400, reach);
+  }
+
   private animateTo(pos: THREE.Vector3, target: THREE.Vector3) {
+    this.limitReach(); // a house opened after a small part must not be held at the distance that suited the part
     this.anim = { from: this.camera.position.clone(), to: pos, tFrom: this.controls.target.clone(), tTo: target, start: performance.now() };
   }
 
@@ -3344,7 +3427,9 @@ export class Viewport {
     // with the strength-check panel open, the picture moves left so the body is not hidden under it
     const st = getState();
     const shift = (st.femOpen || st.camOpen || st.printOpen) && w > 900 ? Math.min(180, w * 0.12) : 0;
-    if (shift) this.camera.setViewOffset(w, h, shift, 0, w, h);
+    // phone: the model stands in the middle of what the property sheet leaves free
+    const lift = st.sheetPx ? Math.max(0, Math.round((st.sheetPx + 88 - 110) / 2)) : 0;
+    if (shift || lift) this.camera.setViewOffset(w, h, shift, lift, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.lineMaterials.forEach((m) => m.resolution.set(w, h));
@@ -3566,9 +3651,7 @@ export class Viewport {
     }
     // zooming out stops before the model gets lost in the distance (a small part stays findable)
     if (this.frameNo++ % 30 === 0) {
-      const b = this.modelBounds();
-      const reach = b.getSize(new THREE.Vector3()).length() * 15 + b.getCenter(new THREE.Vector3()).length() * 2;
-      this.controls.maxDistance = Math.max(sceneScale(getState()) * 400, reach);
+      this.limitReach();
     }
     if (this.glide && !this.orbit) {
       // fades out by time, not by frames: a slow computer must not keep turning for seconds
@@ -3609,6 +3692,8 @@ export class Viewport {
       this.renderer.domElement.setAttribute('data-photo-samples', String(Math.floor(this.photo.samples)));
       return;
     }
+    this.stage?.follow(this.camera);
+    this.watchSpeed();
     this.renderer.render(this.scene, this.camera);
     this.lastCalls = this.renderer.info.render.calls;
     if (this.moving.length || this.femAnim) this.ao?.invalidate();
@@ -3626,6 +3711,7 @@ export class Viewport {
     if (this.pmiLabels.count) this.pmiLabels.position((v) => this.toScreen(v), this.container.clientWidth, this.container.clientHeight, this.camera.position.length() * 0.02 + 0.01);
     this.drawGizmo();
     this.publishSelRect();
+    this.publishFaceHandle();
   };
 
   // ---------- selection box for the action bar ----------
@@ -3647,6 +3733,36 @@ export class Viewport {
       x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
     }
     publishSelectionRect({ x0, y0, x1, y1 });
+  }
+
+  /** The clicked face can be pulled the way the Pull tool does it: plain boxes and cylinders, and far ends. */
+  private pullOf(hit: Hit): { targetId: string; face: Face } | undefined {
+    const s = getState();
+    const pp = findFeature(s.doc, hit.id);
+    if (hit.kind !== 'solid' || pp?.type !== 'pushpull' || pp.frame || pp.sheet || pp.upTo || pp.target !== hit.profileId) return undefined;
+    const sk = findFeature(s.doc, hit.profileId);
+    if (!isSketch(sk)) return undefined;
+    if (sk.face) return pp.distance > 0 && hit.normal.dot(v3(faceNormal3(sk.face))) > 0.9 ? { targetId: sk.id, face: 'y+' } : undefined;
+    if (hit.face === 'y+' || hit.face === 'y-') return isFarCap(hit.face, pp.distance) ? { targetId: sk.id, face: hit.face } : undefined;
+    if (hit.face === 'side') return sk.type === 'circle' ? { targetId: sk.id, face: 'side' } : undefined;
+    return sk.type === 'rect' && hit.face !== 'sketch' ? { targetId: sk.id, face: hit.face } : undefined;
+  }
+
+  private publishFaceHandle() {
+    const s = getState();
+    const lf = s.lastFace;
+    const dragging = s.draft?.kind === 'pushpull' && s.tool === 'select';
+    if (!lf?.pull || s.tool !== 'select' || (s.draft && !dragging) || s.quick || s.photo || s.selection.length !== 1 || s.selection[0] !== lf.body) return publishHandle(null);
+    const n = new THREE.Vector3(...lf.normal);
+    const at = new THREE.Vector3(...lf.point).addScaledVector(n, dragging && s.draft?.kind === 'pushpull' ? s.draft.delta : 0);
+    const toCam = this.camera.position.clone().sub(at);
+    const step = toCam.length() * 0.01;
+    const a = this.toScreen(at);
+    const b = this.toScreen(at.clone().addScaledVector(n, step));
+    const [dx, dy] = [(b.x - a.x) / step, (b.y - a.y) / step];
+    // seen from behind, or looking straight at the face: there is no direction to pull
+    if (!dragging && (toCam.normalize().dot(n) < 0.02 || Math.hypot(dx, dy) * step < 1.6)) return publishHandle(null);
+    publishHandle({ x: a.x, y: a.y, dx, dy });
   }
 
   // ---------- axis triad ----------

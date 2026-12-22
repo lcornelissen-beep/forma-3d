@@ -551,3 +551,14 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Getriebemotor: Lagerdeckel mit Radialwellendichtring und vier ISO 4762, Gussrippen, Ölstands- und Ölablassschraube DIN 908, Entlüftungsventil, Zwischengehäuse als Gusskonus, Flansch-Lagerschild mit Zentrierbund, B-Lagerschild, gezogene Lüfterhaube mit Ringgitter, Ringschraube DIN 580 ab Baugröße 100.
 - ISO 15552: Kolbenstange mit Gewindezapfen und Fasen, Führungsbuchse mit Abstreifer, Deckelschrauben mit Fase; Spannbuchsen der Zahnscheiben gedreht.
 - Bewegungsstudie: Zeitschritt bis 0,5 s pro Bild (große Maschinen laufen auch bei wenigen Bildern pro Sekunde in Echtzeit); stehende Teile werden auch während der Bewegung zusammengefasst, Teile mit Gelenk bleiben einzeln.
+
+## Technik 41 (Alle Schwachstellen und die drei Konzepte aus dem Test, 22.12.)
+- **Modell ist die Oberfläche:** Seitenleisten sind zu und öffnen über Reiter (`SideTab`), Anheften bleibt gemerkt (`forma.pin`). Klick auf eine Fläche zeigt dort Maß (`core/faceDim.ts`), Ziehpfeil (`FaceArrow`, beginnt neben dem Klickpunkt, damit Teile weiter direkt verschoben werden können) und die drei wahrscheinlichsten Werkzeuge. Maße stehen am Mauszeiger mit zwei Feldern, Tab wechselt.
+- **Einfach und Profi:** Schalter in der Werkzeugleiste (`state.level`). Neue Nutzer starten in Einfach, bestehende in Profi. Alltagsnamen überall, im Profi-Modus steht der Fachbegriff dabei (`term.<befehl>` in i18n). Neue Befehle brauchen `cat.<befehl>` und ein Bild in `ui/pictures.tsx` (geprüft in `ui/catalog.test.ts`).
+- **Bühne statt leerer Raum:** `viewport/stage.ts` malt Studioboden, Wiese mit Himmel oder Halle mit 1-m-Raster ohne Tiefe hinter das Modell. Automatisch nur mit Grafikkarte, nach 60 langsamen Bildern schaltet sie sich ab; Befehl `stage`, Schlüssel `forma.stage`. Blanke Metalle zeigen Schliff, Fräsbahnen oder Strahlkorn (`machinedLook`). Tiefenschatten: Streifen auf flachen Böden behoben (Abtastung auf Pixelmitten).
+- Katalog aller Befehle mit Bild und einem Satz. Materialfenster mit Kugeln in Gruppen. Eigenschaften mit „Mehr Einstellungen“. Bohrung warnt bei zu wenig Randabstand (`core/holeEdge.ts`).
+- KI-Bereich zeigt zuerst Beispiele mit Ergebnisbild, der Schlüssel wird erst beim Ausführen verlangt. Hilfe mit Bildfolgen: `tools/help-pictures.mjs` nimmt sie aus der gebauten App auf (nach Änderungen an der Oberfläche neu ausführen).
+- Handy: Eigenschaftenblatt in drei Höhen (`ui/sheet.ts`), die Ansicht rückt mit (`state.sheetPx`).
+- Schneller Start: 16 Fenster laden erst beim Öffnen, der CAD-Kern startet im Hintergrund, sobald die App ruhig ist (`app/warm.ts`).
+- Behoben: Nach einem kleinen Teil geöffnete Häuser wurden zu nah gezeigt (Zoomgrenze galt noch für das kleine Teil).
+- Tests: `e2e/model-first.spec.ts`, `e2e/properties-tidy.spec.ts`, Unit-Tests zu faceDim, holeEdge, stage, sheet, catalog. Offen: Umgebung auf echter Grafikkarte ansehen.

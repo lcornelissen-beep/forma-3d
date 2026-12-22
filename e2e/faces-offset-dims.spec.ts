@@ -5,8 +5,11 @@ test('stack on a top face, offset a contour, edit a dimension in the model', asy
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -35,7 +38,7 @@ test('stack on a top face, offset a contour, edit a dimension in the model', asy
   await page.keyboard.press('p');
   await click(cx - 250, cy - 150);
   await type('3');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
 
   // Second rectangle drawn on the top face → elevation 3 m
   await page.keyboard.press('r');
@@ -49,7 +52,7 @@ test('stack on a top face, offset a contour, edit a dimension in the model', asy
   await page.keyboard.press('p');
   await click(cx - 160, cy - 60);
   await type('2');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
 
   // Offset the upper box outline inward by 20 cm
   await page.keyboard.press('o');

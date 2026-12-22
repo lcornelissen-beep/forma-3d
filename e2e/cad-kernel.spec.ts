@@ -5,8 +5,11 @@ test('cut a hole, round the edges and export STEP/STL with the CAD kernel', asyn
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -36,7 +39,7 @@ test('cut a hole, round the edges and export STEP/STL with the CAD kernel', asyn
   await page.keyboard.press('p');
   await click(cx - 250, cy - 150);
   await type('1');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
 
   // Circle on the top face, pushed down 50 cm → hole
   await page.keyboard.press('c');
@@ -49,7 +52,7 @@ test('cut a hole, round the edges and export STEP/STL with the CAD kernel', asyn
   await page.keyboard.press('p');
   await click(cx - 200, cy - 110);
   await type('-0,5');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
   await expect(page.getByTestId('prop-distance')).toHaveValue('0,50 m'); // shown as depth
   await expect(canvas).toHaveAttribute('data-kernel-bodies', '1', { timeout: 60_000 });
   await expect(history.locator('.has-error')).toHaveCount(0);
@@ -57,7 +60,7 @@ test('cut a hole, round the edges and export STEP/STL with the CAD kernel', asyn
   // Select the block and round its vertical edges
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
   await page.getByTestId('make-fillet').click();
   await expect(history).toContainText('Verrundung 1');
   const radius = page.getByTestId('prop-radius');

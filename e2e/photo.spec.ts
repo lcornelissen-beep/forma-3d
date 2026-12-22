@@ -6,6 +6,8 @@ test('photorealistic view: path traced passes accumulate, save image, back to ed
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -49,10 +51,14 @@ test('photorealistic view: path traced passes accumulate, save image, back to ed
   await expect(history).toContainText('Tür 1');
   await page.keyboard.press('v');
   await history.getByText('Wand 1').click();
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-plaster').click();
+  await page.getByTestId('material-close').click();
   await page.getByTestId('wall-add-roof').click();
   await expect(history).toContainText('Dach 1');
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-brick').click();
+  await page.getByTestId('material-close').click();
   await page.waitForTimeout(300);
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole('button', { name: 'Iso' }).click();
@@ -87,6 +93,8 @@ test('photo view: light presets, own HDR panorama and denoise switch', async ({ 
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');

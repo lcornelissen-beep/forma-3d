@@ -5,6 +5,8 @@ test('IFC import: an exported house comes back as editable walls, openings, slab
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -44,7 +46,7 @@ test('IFC import: an exported house comes back as editable walls, openings, slab
 
   // fresh drawing, then import the file again
   await page.evaluate(() => {
-    for (const k of Object.keys(localStorage)) if (!['forma.lang', 'forma.tutorialDone', 'forma.unit.model', 'forma.unit.arch'].includes(k)) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (!['forma.pin', 'forma.level', 'forma.lang', 'forma.tutorialDone', 'forma.unit.model', 'forma.unit.arch'].includes(k)) localStorage.removeItem(k);
   });
   await page.reload();
   await expect(page.getByTestId('history')).not.toContainText('Raum 1');

@@ -7,9 +7,9 @@ const model = {
   units: 'm',
   features: [
     { id: 'r1', type: 'rect', name: 'Rechteck 1', x: 0, y: 0, w: 0.2, h: 0.1 },
-    { id: 'p1', type: 'pushpull', name: 'Push/Pull 1', target: 'r1', distance: 0.02 },
+    { id: 'p1', type: 'pushpull', name: 'Hochziehen 1', target: 'r1', distance: 0.02 },
     { id: 'c1', type: 'circle', name: 'Kreis 1', cx: 0.4, cy: 0.05, r: 0.03 },
-    { id: 'p2', type: 'pushpull', name: 'Push/Pull 2', target: 'c1', distance: 0.08 },
+    { id: 'p2', type: 'pushpull', name: 'Hochziehen 2', target: 'c1', distance: 0.08 },
   ],
 };
 
@@ -20,6 +20,8 @@ test('feature tree: rollback bar, suppress with children, reorder with dependenc
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');
@@ -49,7 +51,7 @@ test('feature tree: rollback bar, suppress with children, reorder with dependenc
   await page.keyboard.press('Escape');
   await expect(history).toContainText('Kreis 2');
   const order = await page.evaluate(() => (window as any).__forma.features().map((f: { name: string }) => f.name));
-  expect(order.slice(0, 3)).toEqual(['Rechteck 1', 'Push/Pull 1', 'Kreis 2']);
+  expect(order.slice(0, 3)).toEqual(['Rechteck 1', 'Hochziehen 1', 'Kreis 2']);
 
   // drag the bar to the end again: everything is back
   await page.getByTestId('rollback-bar').focus();

@@ -1069,6 +1069,7 @@ export const commands: Command[] = [
   { id: 'exportGcode', title: 'cmd.exportGcode', keywords: 'g-code gcode nc cnc fräse fräsen export grbl mill', run: () => exportGcode() },
   { id: 'print3d', title: 'cmd.print3d', keywords: '3d-druck drucken drucker druckvorbereitung überhang stützen filament gewicht bett passt print printing printer overhang supports slicer prepare', run: () => openPrint() },
   { id: 'importCad', title: 'cmd.importCad', keywords: 'step stp stl import einlesen laden öffnen solidworks inventor fusion creo catia nx zulieferer bauteil cad modell 3d datei', run: importCadDialog },
+  { id: 'stage', title: 'cmd.stage', keywords: 'umgebung hintergrund studio boden wiese himmel gras halle bühne schneller ruckelt background environment stage meadow sky hall floor scenery', run: () => store.setStage(!viewport?.stageOn) },
   { id: 'depthShade', title: 'cmd.depthShade', keywords: 'tiefenschatten umgebungsverdeckung ambient occlusion ao schatten ecken darstellung grafik qualität realistisch schneller ruckelt shade graphics quality performance', run: () => store.toggleDepthShade() },
   { id: 'theme', title: 'cmd.theme', keywords: 'theme dark light hell dunkel nacht', run: () => store.setTheme(store.getState().theme === 'dark' ? 'light' : 'dark') },
   { id: 'lang', title: 'cmd.lang', keywords: 'language sprache english deutsch', run: () => store.setLang(store.getState().lang === 'de' ? 'en' : 'de') },
@@ -1083,6 +1084,8 @@ export const commands: Command[] = [
     },
   })),
   { id: 'tutorial', title: 'cmd.tutorial', keywords: 'tutorial lernen hilfe start', run: () => store.setTutorialStep(0) },
+  { id: 'level', title: 'cmd.level', keywords: 'einfach profi anfänger einsteiger experte modus ansicht vereinfachen alle werkzeuge simple pro beginner expert mode', run: () => store.setLevel(store.getState().level === 'simple' ? 'pro' : 'simple') },
+  { id: 'pinPanels', title: 'cmd.pinPanels', keywords: 'zeitleiste eigenschaften anheften feststecken seitenleisten offen lassen pin panels dock timeline properties', run: () => store.setPinned(!store.getState().pinned) },
   { id: 'undoList', title: 'cmd.undoList', keywords: 'verlauf history undo liste rückgängig schritte zurück springen', shortcut: 'Ctrl+Alt+Z', run: () => store.setState({ undoListOpen: !store.getState().undoListOpen }) },
   { id: 'togglePanels', title: 'cmd.togglePanels', keywords: 'panels ausblenden einblenden vollbild fokus hide show fullscreen zen seitenleisten', shortcut: 'Ctrl+.', run: () => store.setState({ panelsHidden: !store.getState().panelsHidden }) },
   {
@@ -1114,7 +1117,7 @@ export const COMMAND_GROUPS: { id: string; title: MessageKey; ids: string[] }[] 
   { id: 'select', title: 'group.select', ids: ['tool.select', 'pick.body', 'pick.face', 'pick.edge', 'pick.vertex', 'selectAll', 'delete', 'tool.measure', 'massProps'] },
   { id: 'arch', title: 'group.arch', ids: ['tool.wall', 'tool.room', 'tool.door', 'tool.window', 'tool.stair', 'roof', 'dormer', 'roofFrame', 'floorSlab', 'ceilingSlab', 'addStorey', 'archSheet', 'importPdf', 'importIfc', 'exportIfc', 'roiguard', 'foil'] },
   { id: 'assembly', title: 'group.assembly', ids: ['machine', 'addPart', 'partCopy', 'stdParts', 'fixPart', 'motion', 'plc', 'schematic', 'cabinet', 'plant', 'pid', 'designCheck', 'calc', 'collisions', 'simulate', 'bom', 'drawing', 'drawingSection'] },
-  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'depthShade', 'theme', 'togglePanels'] },
+  { id: 'view', title: 'group.view', ids: ['view.iso', 'view.top', 'view.front', 'view.right', 'zoomFit', 'saveView', 'playTour', 'labels', 'zebra', 'draftAnalysis', 'curvatureAnalysis', 'photo', 'sun', 'stage', 'depthShade', 'theme', 'togglePanels'] },
   { id: 'file', title: 'group.file', ids: ['new', 'open', 'importCad', 'importDxf', 'exportStep', 'exportStl', 'export3mf', 'print3d', 'cam', 'exportGcode', 'exportVideo', 'shareLink', ...EXAMPLES.map((e) => `example.${e.id}`)] },
 ];
 

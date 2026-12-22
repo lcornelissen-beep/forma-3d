@@ -5,6 +5,8 @@ test('combine two bodies: subtract, then switch to union and intersect', async (
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -44,17 +46,17 @@ test('combine two bodies: subtract, then switch to union and intersect', async (
   await page.keyboard.press('p');
   await click(cx - 250, cy - 160);
   await type('2');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
   await page.keyboard.press('p');
   await click(cx + 240, cy + 180);
   await type('3');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
 
   // Select both bodies (Shift+click) and subtract the second from the first
   await page.keyboard.press('v');
-  await history.getByText('Push/Pull 1').click();
-  await history.getByText('Push/Pull 2').click({ modifiers: ['Shift'] });
+  await history.getByText('Hochziehen 1').click();
+  await history.getByText('Hochziehen 2').click({ modifiers: ['Shift'] });
   await page.getByTestId('combine-subtract').click();
   await expect(history).toContainText('Abzug 1');
   await expect(canvas).toHaveAttribute('data-kernel-bodies', '1', { timeout: 60_000 });

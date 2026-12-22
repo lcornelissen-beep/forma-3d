@@ -266,8 +266,18 @@ export interface AppState {
   fem: FemRunState;
   /** all side panels hidden so the model gets the whole screen */
   panelsHidden: boolean;
+  /** how much is shown: everyday tools only, or everything */
+  level: Level;
+  /** side panels stay open; otherwise they are closed until opened from their tab */
+  pinned: boolean;
+  /** which closed side panel is open right now */
+  sideOpen: { left: boolean; right: boolean };
   /** soft shade in corners (ambient occlusion): automatic = with a graphics card */
   depthShade: 'auto' | 'on' | 'off';
+  /** surroundings (studio floor, meadow, hall): automatic = with a graphics card */
+  stage: 'auto' | 'on' | 'off';
+  /** phone: how much of the screen the property sheet covers at the bottom right now (px); the view makes room */
+  sheetPx: number;
   /** list of undo steps (Ctrl+Alt+Z) */
   undoListOpen: boolean;
   /** the shortcut settings wait for a key press: no shortcut runs */
@@ -275,7 +285,7 @@ export interface AppState {
   /** sketch mode: the plane every new sketch goes on until the sketch is ended (Esc or Select) */
   sketchOn: SketchOn | null;
   /** where the last click in Select hit a body (for "Sketch on this face") */
-  lastFace: { body: string; point: [number, number, number]; normal: [number, number, number] } | null;
+  lastFace: { body: string; point: [number, number, number]; normal: [number, number, number]; pull?: { targetId: string; face: import('./draft').Face } } | null;
   /** the three main planes are shown in the view (also always while the model is empty) */
   showPlanes: boolean;
   /** help topic to show when the help opens (from the command palette) */
@@ -335,9 +345,56 @@ export function setStickyTool(on: boolean) {
 /** Phone-sized window: panels start closed, the model gets the room. */
 export const isPhone = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 700px)').matches;
 
-function readDepthShade(): 'auto' | 'on' | 'off' {
+export type Level = 'simple' | 'pro';
+
+function readFlag(key: string): boolean {
   try {
-    const v = localStorage.getItem('forma.depthShade');
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveKey(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode: kept for this visit only */
+  }
+}
+
+/** First visit starts simple; whoever has worked with FORMA before keeps every function. */
+function readLevel(): Level {
+  try {
+    const v = localStorage.getItem('forma.level');
+    if (v === 'simple' || v === 'pro') return v;
+    const known = localStorage.getItem('forma.tutorialDone') !== null || localStorage.getItem(AUTOSAVE_KEY) !== null;
+    const level = known ? 'pro' : 'simple';
+    localStorage.setItem('forma.level', level);
+    return level;
+  } catch {
+    return 'pro';
+  }
+}
+
+/** Switches between the everyday tools and everything; the model stays as it is. */
+export function setLevel(level: Level) {
+  saveKey('forma.level', level);
+  setState({ level, ...(level === 'simple' ? { pickFilter: 'body' as const, subSel: [] } : {}) });
+}
+
+export function setPinned(pinned: boolean) {
+  saveKey('forma.pin', pinned ? '1' : '0');
+  setState({ pinned, sideOpen: { left: false, right: false } });
+}
+
+export function openSide(side: 'left' | 'right', open: boolean) {
+  setState({ sideOpen: { ...state.sideOpen, [side]: open } });
+}
+
+function readAuto(key: string): 'auto' | 'on' | 'off' {
+  try {
+    const v = localStorage.getItem(key);
     return v === 'on' || v === 'off' ? v : 'auto';
   } catch {
     return 'auto';
@@ -428,7 +485,12 @@ export function createInitialState(): AppState {
     print: { status: 'idle' },
     fem: { status: 'idle', progress: 0, deform: true },
     panelsHidden: isPhone(),
-    depthShade: readDepthShade(),
+    level: readLevel(),
+    pinned: readFlag('forma.pin'),
+    sideOpen: { left: false, right: false },
+    depthShade: readAuto('forma.depthShade'),
+    stage: readAuto('forma.stage'),
+    sheetPx: 0,
     undoListOpen: false,
     keyCapture: false,
     sketchOn: null,
@@ -582,6 +644,8 @@ export type Quick =
 
 /** Last mouse position over the viewport (client px), where pop-ups open. */
 let lastPointer: { x: number; y: number } | null = null;
+/** last place of the mouse over the drawing */
+export const pointerAt = () => lastPointer;
 export function notePointer(x: number, y: number) {
   lastPointer = { x, y };
 }
@@ -1066,6 +1130,13 @@ export function toggleDepthShade() {
   }
   setState({ depthShade });
   toast(t(`toast.depthShade.${depthShade}`));
+}
+
+/** Surroundings on or off. `shown`: what the user sees right now (automatic depends on the graphics card). */
+export function setStage(on: boolean) {
+  saveKey('forma.stage', on ? 'on' : 'off');
+  setState({ stage: on ? 'on' : 'off' });
+  toast(t(on ? 'toast.stage.on' : 'toast.stage.off'));
 }
 
 export function setTheme(theme: Theme) {

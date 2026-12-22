@@ -4,6 +4,8 @@ async function fresh(page: Page) {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.lang', 'de');
   });

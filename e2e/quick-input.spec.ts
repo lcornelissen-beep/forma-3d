@@ -8,8 +8,11 @@ test('pop-ups ask for height, wall thickness and fillet size; corners pick all t
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -35,7 +38,7 @@ test('pop-ups ask for height, wall thickness and fillet size; corners pick all t
   await page.keyboard.type('2');
   await expect(page.getByTestId('quick-input')).toHaveValue('2');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await expect(history).toContainText('2,00 m');
   await expect(quick).toHaveCount(0);
 
@@ -49,7 +52,7 @@ test('pop-ups ask for height, wall thickness and fillet size; corners pick all t
   await page.keyboard.press('Escape');
 
   // hollow it: wall thickness straight from the pop-up
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
   await page.getByTestId('make-shell').click();
   await expect(quick).toContainText('Wandstärke');
   await page.getByTestId('quick-input').fill('5cm');
@@ -59,7 +62,7 @@ test('pop-ups ask for height, wall thickness and fillet size; corners pick all t
   await page.keyboard.press('Escape');
 
   // fillet: picking is on right away; one corner picks its three edges
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
   await page.getByTestId('make-fillet').click();
   await expect(quick).toContainText('Radius');
   await expect(page.getByTestId('pick-edges')).toHaveClass(/on/);

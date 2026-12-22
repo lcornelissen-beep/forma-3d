@@ -7,6 +7,8 @@ test('a technical drawing goes to the AI as images with its texts and the readin
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.anthropicKey', 'sk-ant-test');
@@ -39,6 +41,8 @@ test('a large phone photo is made small enough to send, a broken file is explain
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.anthropicKey', 'sk-ant-test');

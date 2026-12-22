@@ -3,6 +3,8 @@ import { VersionsSection } from './VersionsSection';
 import { selectionRect } from '../viewport/Viewport';
 import { Icon } from './icons';
 import { useT } from './useT';
+import { MaterialPicker } from './MaterialWindow';
+import { holeEdge } from '../core/holeEdge';
 import { useDock } from './dock';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
 import { commands, flyToView, openRecent, groupedCommands, runCommand, searchCommands } from '../app/commands';
@@ -20,16 +22,19 @@ import { liveParts } from '../core/bom';
 import { autoConstraints, constraintValid, segmentAngle, segmentCount, segmentLength, segmentRadius, solveSketch, type SketchConstraint } from '../core/constraints';
 import { HELP_CATEGORIES, HELP_TOPICS, TUTORIALS, questionWords, searchHelp, tutorialById } from './help';
 import { fixFor } from '../core/fixes';
+import type { Draft } from '../core/draft';
+import { faceDim } from '../core/faceDim';
+import { LevelSwitch, PanelTools } from './Shell';
+import { Picture, PictureDefs, hasPicture } from './pictures';
 import { solveMates } from '../core/mates';
 import { HOLE_FITS, SHAFT_FITS, deviationText, fitDeviations, isFit, type Fit } from '../core/fits';
-import { openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addDormer, materialName, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
+import { pointerAt, setLevel, openSide, openCalc, startMate, resetCage, setRoomAuto, addFillet, closeQuick, extrudeSketch, holeSizes, SCREWS, addLayer, addLoft, addSweep, addRevolve, addSheetMetal, addFrame, openStudy, addRoof, addDormer, addSlab, addStorey, removeStorey, removeView, updateView, addPart, removePart, updatePart, addPartCopy, updatePartCopy, removePartCopy, instanceName, addConstraint, removeConstraint, setConstraintValue, toast, setActiveStorey, updateStorey, addPattern, addPathPattern, addShell, addSplit, addMold, toggleAnalysis, openCam, applyFix, moveFacePicked, finishHole, openQuick, updateMate, toggleMateAngle, removeMate, addVariable, moveSelectionToLayer, removeLayer, setActiveLayer, updateLayer, bodyIdOf, combineBodies, editParam, removeVariable, updateVariable, deleteFeature, deleteStdPart, changeStdPart, addPmi, removePmi, addThread, updateThread, removeThread, editFeature, finishDraft, setRollback, toggleSuppress, reorderFeature, getState, isPhone, runContextItem, select, toggleSegmentMode, setState, setTool, setWorkspace, setTutorialStep, useStore, setPickFilter, filletPickedEdge, type SubElement, type PickFilter, type Tool, type Workspace } from '../core/store';
 import { formatArea, formatVolume, formatLength, parseLength } from '../core/units';
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
 import { distanceBetween } from '../viewport/subpick';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
-import { ENGINEERING, MATERIALS, MATERIAL_GROUPS, finishesFor, materialById, splitMaterial } from '../core/materials';
 import { stairComfort, stairRun } from '../core/arch';
 import { dormerSides } from '../core/dormer';
 import type { MessageKey } from '../i18n';
@@ -38,6 +43,10 @@ import bearingImg from '../assets/examples/bearing.webp';
 import houseImg from '../assets/examples/house.webp';
 import vaseImg from '../assets/examples/vase.webp';
 import cellImg from '../assets/examples/cell.webp';
+
+/** the everyday tools; with "All" that makes eight in each area */
+const SIMPLE_TOOLS = ['tool.select', 'tool.line', 'tool.rect', 'tool.circle', 'tool.pushpull', 'tool.hole', 'tool.measure', 'tool.room', 'tool.wall', 'tool.door', 'tool.window', 'tool.stair'];
+const SIMPLE_NOT_ARCH = ['tool.line', 'tool.rect', 'tool.circle', 'tool.pushpull'];
 
 const TOOLS: { id: Tool; icon: () => React.JSX.Element; cmd: string; label: MessageKey; arc?: boolean; wall?: boolean; spline?: boolean; room?: boolean; only?: Workspace }[] = [
   { id: 'select', icon: Icon.select, cmd: 'tool.select', label: 'tool.select' },
@@ -273,14 +282,15 @@ export function Toolbar() {
   const splineMode = useStore((s) => s.splineMode);
   const workspace = useStore((s) => s.workspace);
   const roomMode = useStore((s) => s.roomMode);
+  const simple = useStore((s) => s.level === 'simple');
   return (
-    <nav className="toolbar floating" aria-label={t('toolbar.label')}>
+    <nav className={`toolbar floating ${simple ? 'simple' : ''}`} aria-label={t('toolbar.label')}>
       <div className="workspace-switch" role="group" aria-label={t('ws.label')}>
         {(['model', 'arch'] as const).map((w) => (
           <button key={w} className={workspace === w ? 'on' : ''} data-testid={`ws-${w}`} aria-pressed={workspace === w} onClick={() => setWorkspace(w)}>{t(`ws.${w}`)}</button>
         ))}
       </div>
-      {TOOLS.filter((x) => !x.only || x.only === workspace).map((x, i, list) => {
+      {TOOLS.filter((x) => (!x.only || x.only === workspace) && (!simple || (SIMPLE_TOOLS.includes(x.cmd) && (workspace === 'model' || !SIMPLE_NOT_ARCH.includes(x.cmd))))).map((x, i, list) => {
         const group = (y: (typeof TOOLS)[number]) => (y.id === 'select' ? 0 : y.id === 'measure' ? 4 : ['line', 'rect', 'circle'].includes(y.id) && !y.wall && !y.room ? 1 : y.only === 'arch' ? 3 : 2);
         const newGroup = i > 0 && group(list[i - 1]) !== group(x);
         const active = tool === x.id && (x.id !== 'rect' || roomMode === !!x.room) && (x.id !== 'line' || (wallMode === !!x.wall && splineMode === !!x.spline && (x.wall || x.spline || (mode === 'arc') === !!x.arc)));
@@ -297,7 +307,7 @@ export function Toolbar() {
           }}
           title={t(x.label)}
           data-tip-key={keyOf(x.cmd)}
-          data-tip-desc={t(`tip.${x.cmd}` as MessageKey)}
+          data-tip-desc={[!simple && termOf(x.cmd, t) && !t(`tip.${x.cmd}` as MessageKey).includes(termOf(x.cmd, t)) ? `${t('term.label')}: ${termOf(x.cmd, t)}.` : '', t(`tip.${x.cmd}` as MessageKey)].filter(Boolean).join(' ')}
           aria-pressed={active}
           data-testid={`tool-${x.arc ? 'arc' : x.wall ? 'wall' : x.spline ? 'spline' : x.room ? 'room' : x.id}`}
         >
@@ -313,6 +323,7 @@ export function Toolbar() {
         <Icon.grid />
         <span className="tool-label">{t('tool.all')}</span>
       </button>
+      <LevelSwitch />
     </nav>
   );
 }
@@ -371,70 +382,104 @@ function forTouch(text: string): string {
     .replace(/right-click/gi, 'press and hold').replace(/double-click/gi, 'double-tap').replace(/\bclick/g, 'tap').replace(/\bClick/g, 'Tap');
 }
 
-/** Live dimensions while drawing. Typing anywhere goes here (like SketchUp's measurement box). */
+/** Live sizes at the mouse while drawing. Typing anywhere goes here; Tab jumps to the next value. */
 export function MeasureBox() {
   const t = useT();
   const draft = useStore((s) => s.draft);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
   const segmentMode = useStore((s) => s.segmentMode);
-  const [text, setText] = useState('');
-
-  useEffect(() => setText(''), [draft === null]);
+  // typed text per field; kept in a ref too, so quick typing never works on an old value
+  const [typed, show] = useState<{ text: string[]; at: number }>({ text: ['', ''], at: 0 });
+  const cur = useRef(typed);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const active = draft !== null;
 
   useEffect(() => {
-    if (!draft) return;
+    const set = (text: string[], at: number) => {
+      cur.current = { text, at };
+      show(cur.current);
+    };
+    set(['', ''], 0);
+    if (!active) return;
+    const write = (v: string) => {
+      const { text, at } = cur.current;
+      set(text.map((x, i) => (i === at ? v : x)), at);
+    };
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      const d = getState().draft;
+      if (!d || (e.target as HTMLElement).closest('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      const { text, at } = cur.current;
+      const two = draftValues(d).length === 2;
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (finishDraft(text)) setText('');
+        if (finishDraft(typedSize(d, text))) set(['', ''], 0);
+      } else if (e.key === 'Tab' && two) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        set(text, 1 - at);
       } else if (e.key === 'Backspace') {
         e.preventDefault();
-        setText((v) => v.slice(0, -1));
+        if (two && at === 1 && !text[1]) set(text, 0);
+        else write(text[at].slice(0, -1));
+      } else if (two && /^[;x×]$/i.test(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        set(text, 1);
       } else if (e.key.length === 1 && /[0-9.,;x×+\-*/=() mc]/i.test(e.key)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        setText((v) => v + e.key);
+        write(text[at] + e.key);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [draft, text]);
+  }, [active]);
+
+  // right below the mouse, turned to the other side at the edge of the window
+  useLayoutEffect(() => {
+    if (!active) return;
+    const place = (x: number, y: number) => {
+      const el = boxRef.current;
+      if (!el) return;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const touch = getState().inputMode === 'touch';
+      const left = x + 26 + w > window.innerWidth - 8 ? x - w - 26 : x + 26;
+      const top = touch ? y - h - 40 : y + 26 + h > window.innerHeight - 100 ? y - h - 26 : y + 26;
+      el.style.left = `${Math.max(8, left)}px`;
+      el.style.top = `${Math.max(64, top)}px`;
+    };
+    const p = pointerAt();
+    place(p?.x ?? window.innerWidth / 2, p?.y ?? window.innerHeight / 2);
+    const onMove = (e: PointerEvent) => place(e.clientX, e.clientY);
+    window.addEventListener('pointermove', onMove);
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [active]);
 
   if (!draft) return null;
-  const fmt = (v: number) => formatLength(v, unit, lang);
-  let label: MessageKey = 'measure.pushpull';
-  let live = '';
-  if (draft.kind === 'rect') {
-    label = 'measure.rect';
-    live = `${fmt(Math.abs(draft.end.x - draft.start.x))}; ${fmt(Math.abs(draft.end.y - draft.start.y))}`;
-  } else if (draft.kind === 'grip') {
-    label = 'measure.position';
-    live = `${fmt(draft.pos.x)}; ${fmt(draft.pos.y)}`;
-  } else if (draft.kind === 'polyline') {
-    label = segmentMode === 'arc' ? 'measure.arc' : 'measure.length';
-    const last = draft.points[draft.points.length - 1];
-    live = fmt(draft.cursor ? dist(last, draft.cursor) : 0);
-  } else if (draft.kind === 'circle') {
-    label = 'measure.radius';
-    live = fmt(dist(draft.center, draft.edge));
-  } else if (draft.kind === 'offset') {
-    label = 'measure.offset';
-    live = fmt(draft.distance);
-  } else if (draft.kind === 'cage') {
-    label = 'measure.cage';
-    live = fmt(Math.hypot(...draft.delta));
-  } else if (draft.kind === 'partMove') {
-    label = 'measure.partMove';
-    live = `${fmt(draft.delta[0])}; ${fmt(draft.delta[2])}`;
-  } else live = fmt(draft.delta);
+  const values = draftValues(draft);
+  const label: MessageKey =
+    draft.kind === 'rect' ? 'measure.rect'
+    : draft.kind === 'grip' ? 'measure.position'
+    : draft.kind === 'polyline' ? (segmentMode === 'arc' ? 'measure.arc' : 'measure.length')
+    : draft.kind === 'circle' ? 'measure.radius'
+    : draft.kind === 'offset' ? 'measure.offset'
+    : draft.kind === 'cage' ? 'measure.cage'
+    : draft.kind === 'partMove' ? 'measure.partMove'
+    : 'measure.pushpull';
+  const names = t(label).split(';').map((x) => x.trim());
   return (
-    <div className="measure floating" data-testid="measure-box">
-      <label>{t(label)}</label>
-      <div className={`measure-value ${text ? 'typing' : ''}`}>{text || live}</div>
-      {!text && <small>{t('measure.placeholder')}</small>}
+    <div className="measure at-pointer floating" data-testid="measure-box" ref={boxRef}>
+      <div className="measure-fields">
+        {values.map((v, i) => (
+          <div key={i} className={`measure-field ${values.length > 1 && typed.at === i ? 'on' : ''}`} data-testid={`measure-field-${i}`}>
+            <label>{names[i] ?? names[0]}</label>
+            <div className={`measure-value ${typed.text[i] ? 'typing' : ''}`}>{typed.text[i] || formatLength(v, unit, lang)}</div>
+          </div>
+        ))}
+      </div>
+      {!typed.text[0] && !typed.text[1] && <small>{t(values.length > 1 ? 'measure.placeholder2' : 'measure.placeholder')}</small>}
       {draft.kind === 'polyline' && (
         <div className="segment-mode">
           <span className={segmentMode === 'line' ? 'on' : ''}>{t('segment.line')}</span>
@@ -446,75 +491,36 @@ export function MeasureBox() {
   );
 }
 
-/** Quick looks as swatches; engineering grades (EN designation, material number) and surface finishes as lists, like SolidWorks' material and appearance. */
-const QUICK_MATERIALS = MATERIALS.filter((m) => !ENGINEERING.includes(m));
-function MaterialPicker({ featureId, value }: { featureId: string; value?: string }) {
-  const t = useT();
-  const { base, finish } = splitMaterial(value);
-  const def = materialById(base);
-  const finishes = finishesFor(def);
-  const set = (material: string | undefined) => editFeature(featureId, { material } as Partial<Feature>);
-  const withFinish = (b: string, f?: string) => (f && finishesFor(materialById(b)).some((x) => x.id === f) ? `${b}+${f}` : b);
-  const n = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return (
-    <>
-      <div className="field material-field">
-        <span>{t('props.material')}</span>
-        <div className="swatches" role="radiogroup" aria-label={t('props.material')}>
-          <button className={`swatch default ${!value ? 'on' : ''}`} role="radio" aria-checked={!value} title={t('mat.default')} aria-label={t('mat.default')} data-testid="material-default" onClick={() => set(undefined)} />
-          {QUICK_MATERIALS.map((m) => (
-            <button
-              key={m.id}
-              className={`swatch ${base === m.id ? 'on' : ''} ${m.pattern ? `pat-${m.pattern}` : ''} ${m.metalness > 0.5 ? 'metal' : ''} ${m.opacity ? 'glass' : ''}`}
-              style={{ ['--swatch' as string]: `#${m.color.toString(16).padStart(6, '0')}` }}
-              role="radio"
-              aria-checked={base === m.id}
-              title={t(`mat.${m.id}`)}
-              aria-label={t(`mat.${m.id}`)}
-              data-testid={`material-${m.id}`}
-              onClick={() => set(withFinish(m.id, finish))}
-            />
-          ))}
-        </div>
-      </div>
-      <label className="field">
-        <span>{t('props.grade')}</span>
-        <select data-testid="material-grade" value={def && ENGINEERING.includes(def) ? base : ''} onChange={(e) => set(e.target.value ? withFinish(e.target.value, finish) : undefined)}>
-          <option value="">{t('props.gradeNone')}</option>
-          {MATERIAL_GROUPS.map((g) => {
-            const list = ENGINEERING.filter((m) => m.group === g);
-            return list.length ? (
-              <optgroup key={g} label={t(`matgroup.${g}`)}>
-                {list.map((m) => (
-                  <option key={m.id} value={m.id}>{t(`mat.${m.id}`)}</option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
-      </label>
-      {base && finishes.length > 0 && (
-        <label className="field">
-          <span>{t('props.finish')}</span>
-          <select data-testid="material-finish" value={finish ?? ''} onChange={(e) => set(e.target.value ? `${base}+${e.target.value}` : base)}>
-            <option value="">{t('finish.none')}</option>
-            {finishes.map((f) => (
-              <option key={f.id} value={f.id}>{t(`finish.${f.id}`)}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <p className="field-note" data-testid="material-name">
-        {materialName(value)}
-        {def?.E && def.yield && def.density ? (
-          <>
-            <br />
-            <span data-testid="material-values">{t('props.matValues', { e: Math.round(def.E / 1e8) / 10, re: n(def.yield / 1e6), rm: n((def.rm ?? def.yield) / 1e6), rho: n(def.density) })}</span>
-          </>
-        ) : null}
-      </p>
-    </>
-  );
+/** What the box at the mouse shows: one value, or two for a rectangle and for positions. */
+function draftValues(d: Draft): number[] {
+  switch (d.kind) {
+    case 'rect':
+      return [Math.abs(d.end.x - d.start.x) * (d.center ? 2 : 1), Math.abs(d.end.y - d.start.y) * (d.center ? 2 : 1)];
+    case 'grip':
+      return [d.pos.x, d.pos.y];
+    case 'partMove':
+      return [d.delta[0], d.delta[2]];
+    case 'polyline':
+      return [d.cursor ? dist(d.points[d.points.length - 1], d.cursor) : 0];
+    case 'circle':
+      return [dist(d.center, d.edge)];
+    case 'offset':
+      return [d.distance];
+    case 'cage':
+      return [Math.hypot(...d.delta)];
+    default:
+      return [d.delta];
+  }
+}
+
+/** Typed fields as one text for the drawing tools; an empty second field keeps what the mouse shows. */
+export function typedSize(d: Draft, text: string[]): string {
+  const live = draftValues(d);
+  if (live.length === 1) return text[0];
+  if (!text[0] && !text[1]) return '';
+  // one number for a rectangle that has no size yet: a square
+  if (d.kind === 'rect' && !text[1] && live[1] < 1e-6) return text[0];
+  return text.map((x, i) => x || `${live[i].toFixed(6)}m`).join(';');
 }
 
 /**
@@ -554,7 +560,8 @@ export function QuickPanel() {
   const f = quick ? findFeature(doc, quick.kind === 'extrude' ? quick.sketchId : quick.featureId) : undefined;
   const fillet = f?.type === 'fillet' ? f : undefined;
   // at the left edge like SolidWorks' PropertyManager, never on top of the model; draggable by its title
-  const dock = useDock('quick');
+  const layout = useStore((s) => `${s.panelsHidden}${s.pinned}${s.sideOpen.left}`);
+  const dock = useDock('quick', !!quick, layout);
 
   useEffect(() => setText(''), [quick]);
 
@@ -724,11 +731,34 @@ function HolePosition({ hole }: { hole: import('../core/model').HoleFeature }) {
   );
 }
 
+/** Hole too close to the edge: says how much is left and moves it to the nearest good place. */
+function HoleEdgeNote({ hole }: { hole: import('../core/model').HoleFeature }) {
+  const t = useT();
+  const doc = useStore((s) => s.doc);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const edge = useMemo(() => holeEdge(hole, rebuild(doc).solids.find((b) => b.id === (bodyIdOf(doc, hole.target) ?? hole.target))), [doc, hole]);
+  if (!edge || edge.wall >= edge.min - 1e-6) return null;
+  const fmt = (v: number) => formatLength(v, unit, lang);
+  return (
+    <div className="hole-edge" role="status" data-testid="hole-edge">
+      <Icon.warn />
+      <p>{t(edge.wall <= 1e-6 ? 'hole.edge.open' : 'hole.edge.thin', { wall: fmt(edge.wall), min: fmt(edge.min) })}</p>
+      {edge.fix ? (
+        <button className="btn small" data-testid="hole-edge-fix" onClick={() => editFeature(hole.id, { point: edge.fix! })}>{t('hole.edge.fix')}</button>
+      ) : (
+        <p>{t('hole.edge.small')}</p>
+      )}
+    </div>
+  );
+}
+
 function HoleEditor({ hole }: { hole: import('../core/model').HoleFeature }) {
   const t = useT();
   const size = hole.thread ?? 'M6';
   return (
     <>
+      <HoleEdgeNote hole={hole} />
       <div className="field">
         <span>{t('hole.kind')}</span>
         <div className="chips compact" role="group">
@@ -1143,6 +1173,8 @@ function NameField({ feature }: { feature: Feature }) {
   const t = useT();
   const [v, setV] = useState(feature.name);
   useEffect(() => setV(feature.name), [feature.name]);
+  const simple = useStore((s) => s.level === 'simple');
+  if (simple) return null;
   return (
     <label className="field">
       <span>{t('props.name')}</span>
@@ -1170,7 +1202,8 @@ export function SelectBar() {
   const edgePick = useStore((s) => !!s.edgePick);
   const doc = useStore((s) => s.doc);
   const hasBody = useMemo(() => rebuild(doc).solids.length > 0, [doc]);
-  if (tool !== 'select' || draft || photo || edgePick || !hasBody) return null;
+  const simple = useStore((s) => s.level === 'simple');
+  if (tool !== 'select' || draft || photo || edgePick || !hasBody || (simple && filter === 'body')) return null;
   return (
     <div className="plane-bar floating" role="group" aria-label={t('pick.label')} data-testid="select-bar">
       <span>{t('pick.label')}</span>
@@ -1583,7 +1616,7 @@ export function PropertiesPanel() {
   if (selection.length > 1)
     return (
       <aside className="panel right floating">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <p className="muted">{t('props.multi', { n: selection.length })}</p>
         {new Set(selection.map((id) => bodyIdOf(doc, id)).filter(Boolean)).size >= 2 && (
           <>
@@ -1630,7 +1663,7 @@ export function PropertiesPanel() {
   if (f.type === 'boolean')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <div className="field">
           <span>{t('props.op')}</span>
@@ -1645,7 +1678,7 @@ export function PropertiesPanel() {
   if (f.type === 'wall')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
         <LengthField testId="prop-wall-height" label={t('props.wallHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
@@ -1662,7 +1695,7 @@ export function PropertiesPanel() {
           <dt>{t('props.length')}</dt>
           <dd>{fmt(polylineLength(f.points, f.closed, f.bulges))}</dd>
         </dl>
-        <MaterialPicker featureId={f.id} value={f.material} />
+        <MaterialPicker key={f.id} featureId={f.id} value={f.material} />
         <div className="chips">
           <button className="chip" data-testid="wall-add-door" onClick={() => setTool('door')}><Icon.door /> {t('tool.door')}</button>
           <button className="chip" data-testid="wall-add-window" onClick={() => setTool('window')}><Icon.window /> {t('tool.window')}</button>
@@ -1679,10 +1712,10 @@ export function PropertiesPanel() {
   if (f.type === 'slab')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-thickness" label={t('props.slabThickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
-        <MaterialPicker featureId={f.id} value={f.material} />
+        <MaterialPicker key={f.id} featureId={f.id} value={f.material} />
         <div className="field">
           <span>{t('props.slabKind')}</span>
           <div className="chips" role="group">
@@ -1696,7 +1729,7 @@ export function PropertiesPanel() {
   if (f.type === 'revolve' || f.type === 'loft' || f.type === 'sweep')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         {f.type === 'loft' && f.thickness !== undefined && <LengthField testId="prop-surface-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />}
         {f.type === 'loft' && f.thickness === undefined && (
@@ -1731,7 +1764,7 @@ export function PropertiesPanel() {
           </>
         )}
         <p className="field-note">{t(f.type === 'revolve' ? 'props.revolveNote' : f.type === 'sweep' ? 'props.sweepNote' : 'props.loftNote')}</p>
-        <MaterialPicker featureId={f.id} value={f.material} />
+        <MaterialPicker key={f.id} featureId={f.id} value={f.material} />
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
           <button className="chip" data-testid="make-shell" onClick={() => addShell()}><Icon.shell /> {t('props.makeShell')}</button>
@@ -1744,7 +1777,7 @@ export function PropertiesPanel() {
   if (f.type === 'roof')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <div className="field">
           <span>{t('props.roofKind')}</span>
@@ -1767,7 +1800,7 @@ export function PropertiesPanel() {
             </div>
           </div>
         )}
-        <MaterialPicker featureId={f.id} value={f.material} />
+        <MaterialPicker key={f.id} featureId={f.id} value={f.material} />
         {f.kind !== 'flat' && (
           <div className="chips">
             <button className="chip" data-testid="add-dormer" onClick={() => addDormer()}><Icon.roof /> {t('props.addDormer')}</button>
@@ -1780,7 +1813,7 @@ export function PropertiesPanel() {
     const sides = host?.type === 'roof' ? dormerSides(host) : [];
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <div className="field">
           <span>{t('props.dormerKind')}</span>
@@ -1805,15 +1838,17 @@ export function PropertiesPanel() {
         <LengthField testId="dormer-height" label={t('dormer.height')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
         <LengthField testId="dormer-setback" label={t('dormer.setback')} value={f.setback} bind={{ featureId: f.id, key: 'setback' }} />
         {f.kind !== 'flat' && <CountField label={t('dormer.pitch')} testId="dormer-pitch" value={f.pitch} onCommit={(pitch) => pitch >= 0 && pitch < 80 && editFeature(f.id, { pitch })} />}
-        <LengthField testId="dormer-overhang" label={t('dormer.overhang')} value={f.overhang} bind={{ featureId: f.id, key: 'overhang' }} />
-        <LengthField testId="dormer-wall" label={t('dormer.wall')} value={f.wall} bind={{ featureId: f.id, key: 'wall' }} />
-        <LengthField testId="dormer-window-w" label={t('dormer.windowWidth')} value={f.windowWidth} bind={{ featureId: f.id, key: 'windowWidth' }} />
-        <LengthField testId="dormer-window-h" label={t('dormer.windowHeight')} value={f.windowHeight} bind={{ featureId: f.id, key: 'windowHeight' }} />
-        <p className="field-note">{t('dormer.note')}</p>
-        <MaterialPicker featureId={f.id} value={f.material} />
+        <MaterialPicker key={f.id} featureId={f.id} value={f.material} />
         <div className="chips">
           <button className="chip" data-testid="add-dormer" onClick={() => addDormer()}><Icon.roof /> {t('props.addDormer')}</button>
         </div>
+        <More>
+          <LengthField testId="dormer-overhang" label={t('dormer.overhang')} value={f.overhang} bind={{ featureId: f.id, key: 'overhang' }} />
+          <LengthField testId="dormer-wall" label={t('dormer.wall')} value={f.wall} bind={{ featureId: f.id, key: 'wall' }} />
+          <LengthField testId="dormer-window-w" label={t('dormer.windowWidth')} value={f.windowWidth} bind={{ featureId: f.id, key: 'windowWidth' }} />
+          <LengthField testId="dormer-window-h" label={t('dormer.windowHeight')} value={f.windowHeight} bind={{ featureId: f.id, key: 'windowHeight' }} />
+          <p className="field-note">{t('dormer.note')}</p>
+        </More>
       </aside>
     );
   }
@@ -1821,7 +1856,7 @@ export function PropertiesPanel() {
     const c = stairComfort(f);
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-width" label={t('props.stairWidth')} value={f.width} bind={{ featureId: f.id, key: 'width' }} />
         <LengthField testId="prop-stair-height" label={t('props.stairHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
@@ -1866,14 +1901,14 @@ export function PropertiesPanel() {
           )}
         </dl>
         <p className="field-note">{t(c.ok ? 'stair.ok' : 'stair.warn')}</p>
-        <MaterialPicker featureId={f.id} value={f.material} />
+        <MaterialPicker key={f.id} featureId={f.id} value={f.material} />
       </aside>
     );
   }
   if (f.type === 'opening')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-width" label={t('props.w')} value={f.width} bind={{ featureId: f.id, key: 'width' }} />
         <LengthField testId="prop-height" label={t('props.openingHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
@@ -1884,7 +1919,7 @@ export function PropertiesPanel() {
   if (f.type === 'moveface')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-face-distance" label={t('props.faceDistance')} value={f.distance} bind={{ featureId: f.id, key: 'distance' }} />
         <p className="muted small">{t('props.faceDistanceHint')}</p>
@@ -1893,7 +1928,7 @@ export function PropertiesPanel() {
   if (f.type === 'split')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <div className="field">
           <span>{t('props.splitAxis')}</span>
@@ -1919,7 +1954,7 @@ export function PropertiesPanel() {
   if (f.type === 'mold')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-mold-parting" label={t('props.moldParting')} value={f.parting} bind={{ featureId: f.id, key: 'parting' }} />
         <LengthField testId="prop-mold-margin" label={t('props.moldMargin')} value={f.margin} bind={{ featureId: f.id, key: 'margin' }} />
@@ -1939,7 +1974,7 @@ export function PropertiesPanel() {
   if (f.type === 'dome' || f.type === 'rib')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         {f.type === 'dome' ? (
           <LengthField testId="prop-dome-height" label={t('props.domeHeight')} value={f.height} bind={{ featureId: f.id, key: 'height' }} />
@@ -1952,7 +1987,7 @@ export function PropertiesPanel() {
   if (f.type === 'shell')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <LengthField testId="prop-thickness" label={t('props.thickness')} value={f.thickness} bind={{ featureId: f.id, key: 'thickness' }} />
         <p className="muted small">{t('props.shellHint')}</p>
@@ -1961,7 +1996,7 @@ export function PropertiesPanel() {
   if (f.type === 'hole')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         {quickOpen ? (
           <p className="field-note">{t('hint.hole.size')}</p>
@@ -1976,7 +2011,7 @@ export function PropertiesPanel() {
   if (f.type === 'pattern')
     return (
       <aside className="panel right floating" data-testid="properties">
-        <h2>{t('props.title')}</h2>
+        <h2>{t('props.title')}<PanelTools side="right" /></h2>
         <NameField feature={f} />
         <div className="field">
           <span>{t('props.patternKind')}</span>
@@ -2020,9 +2055,41 @@ export function PropertiesPanel() {
   const sketch = !base ? undefined : isSketch(base) ? base : base.type === 'pushpull' ? findFeature(doc, base.target) : undefined;
   const pp = base?.type === 'pushpull' ? base : sketch ? pushPullFor(doc, sketch.id) : undefined;
   const isBody = !!pp && bodyIdOf(doc, pp.id) === pp.id;
+  // the main sizes come first: height, then width and depth or diameter
+  const distance = pp && !pp.frame && (
+    <LengthField testId="prop-distance" label={t(pp.sheet ? 'sheet.width' : isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
+  );
+  const dims = (
+    <>
+      {sketch?.type === 'rect' && (
+        <>
+          <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} bind={{ featureId: sketch.id, key: 'w' }} />
+          <LengthField testId="prop-h" label={t('props.h')} value={sketch.h} bind={{ featureId: sketch.id, key: 'h' }} />
+        </>
+      )}
+      {sketch?.type === 'circle' && <LengthField testId="prop-d" label={t('props.d')} value={2 * sketch.r} onCommit={(d) => d > 0 && editFeature(sketch.id, { r: d / 2 })} />}
+      {sketch?.type === 'polyline' && ellipseOf(sketch) && (() => {
+        const e = ellipseOf(sketch)!;
+        const set = (p: Partial<typeof e>) => {
+          const n = { ...e, ...p };
+          if (n.rx > 0 && n.ry > 0) editFeature(sketch.id, { ellipse: n, points: ellipsePoints(n) });
+        };
+        return (
+          <>
+            <LengthField testId="prop-ellipse-rx" label={t('prop.ellipse.rx')} value={e.rx} onCommit={(v) => set({ rx: v })} />
+            <LengthField testId="prop-ellipse-ry" label={t('prop.ellipse.ry')} value={e.ry} onCommit={(v) => set({ ry: v })} />
+            <LengthField label={t('props.cx')} value={e.cx} onCommit={(v) => set({ cx: v })} />
+            <LengthField label={t('props.cy')} value={e.cy} onCommit={(v) => set({ cy: v })} />
+          </>
+        );
+      })()}
+    </>
+  );
+  const simple = getState().level === 'simple';
+  const relations = sketch?.type === 'polyline' && !sketch.smooth && !ellipseOf(sketch) && <ConstraintsField sketch={sketch} />;
   return (
     <aside className="panel right floating" data-testid="properties">
-      <h2>{t('props.title')}</h2>
+      <h2>{t('props.title')}<PanelTools side="right" /></h2>
       <NameField feature={f} />
       {fillet && (
         <>
@@ -2056,15 +2123,12 @@ export function PropertiesPanel() {
           </div>
         </>
       )}
-      {pp && !pp.frame && (
-        <LengthField testId="prop-distance" label={t(pp.sheet ? 'sheet.width' : isBody ? 'props.distance' : 'props.depth')} value={isBody ? pp.distance : -pp.distance} bind={isBody ? { featureId: pp.id, key: 'distance' } : undefined} onCommit={(v) => editFeature(pp.id, { distance: -Math.abs(v) })} />
-      )}
+      {!fillet && distance}
+      {!fillet && dims}
       {isBody && !fillet && pp?.sheet && <SheetOptions pp={pp} />}
       {isBody && !fillet && pp?.frame && <FrameOptions pp={pp} />}
-      {isBody && !fillet && pp && !pp.sheet && !pp.frame && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
-      {isBody && !fillet && <MaterialPicker featureId={pp.id} value={pp.material} />}
-      {isBody && !fillet && !pp.sheet && !pp.frame && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
-      {isBody && !fillet && (
+      {isBody && !fillet && <MaterialPicker key={pp.id} featureId={pp.id} value={pp.material} />}
+      {isBody && !fillet && !simple && (
         <div className="chips">
           <button className="chip" data-testid="make-fillet" onClick={() => addFillet('round')}><Icon.fillet /> {t('props.makeFillet')}</button>
           <button className="chip" data-testid="make-chamfer" onClick={() => addFillet('chamfer')}>{t('props.makeChamfer')}</button>
@@ -2072,9 +2136,6 @@ export function PropertiesPanel() {
           <button className="chip" data-testid="make-mirror" onClick={() => addPattern('mirror')}><Icon.mirror /> {t('props.makeMirror')}</button>
           <button className="chip" data-testid="make-linear" onClick={() => addPattern('linear')}><Icon.pattern /> {t('props.makeLinear')}</button>
           <button className="chip" data-testid="make-circular" onClick={() => addPattern('circular')}><Icon.circular /> {t('props.makeCircular')}</button>
-          <button className="chip" data-testid="make-split" onClick={() => addSplit()}><Icon.split /> {t('cmd.split')}</button>
-          <button className="chip" data-testid="make-mold" onClick={() => addMold()}><Icon.mold /> {t('cmd.mold')}</button>
-          <button className="chip" data-testid="make-study" onClick={() => openStudy()}>{t('fem.open')}</button>
         </div>
       )}
       {isSketch(sketch) && !sketch.face && !pp && sketch.id === f.id && (
@@ -2091,89 +2152,118 @@ export function PropertiesPanel() {
           <button className="chip" data-testid="make-frame" title={t('props.makeFrameTip')} onClick={() => addFrame()}>{t('props.makeFrame')}</button>
         </div>
       )}
-      {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
-      {isSketch(sketch) && (
-        <label className="field">
-          <span>{t('layers.layer')}</span>
-          <select data-testid="prop-layer" value={sketch.layer ?? DEFAULT_LAYER} onChange={(e) => moveSelectionToLayer(e.target.value)}>
-            {layersOf(doc).map((l) => (
-              <option key={l.id} value={l.id}>{l.id === DEFAULT_LAYER ? t('layers.default') : l.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {isSketch(sketch) && !sketch.face && (
-        <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} bind={{ featureId: sketch.id, key: 'elevation' }} />
-      )}
-      {isSketch(sketch) && sketch.face && (
-        <p className="muted" data-testid="prop-on-face">
-          {!sketch.face.host && Math.hypot(sketch.face.origin.x, sketch.face.origin.y) < 1e-9 && Math.abs(sketch.face.u.y) < 1e-9
-            ? t('props.onPlaneFront')
-            : !sketch.face.host && Math.hypot(sketch.face.origin.x, sketch.face.origin.y) < 1e-9 && Math.abs(sketch.face.u.x) < 1e-9
-              ? t('props.onPlaneRight')
-              : t('props.onFace')}
-        </p>
-      )}
-      {sketch?.type === 'rect' && (
-        <>
-          <LengthField testId="prop-w" label={t('props.w')} value={sketch.w} bind={{ featureId: sketch.id, key: 'w' }} />
-          <LengthField testId="prop-h" label={t('props.h')} value={sketch.h} bind={{ featureId: sketch.id, key: 'h' }} />
-          <LengthField testId="prop-x" label={t('props.x')} value={sketch.x} bind={{ featureId: sketch.id, key: 'x' }} />
-          <LengthField testId="prop-y" label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
-        </>
-      )}
-      {sketch?.type === 'polyline' && ellipseOf(sketch) && (() => {
-        const e = ellipseOf(sketch)!;
-        const set = (p: Partial<typeof e>) => {
-          const n = { ...e, ...p };
-          if (n.rx > 0 && n.ry > 0) editFeature(sketch.id, { ellipse: n, points: ellipsePoints(n) });
-        };
-        return (
+      {/* a sketch being worked on: its relations are the main thing */}
+      {!pp && relations}
+      <More>
+        {fillet && distance}
+        {fillet && dims}
+        {isBody && !fillet && !pp.sheet && !pp.frame && isSketch(sketch) && !sketch.face && !pp.subd?.levels && <ExtrudeOptions pp={pp} />}
+        {isBody && !fillet && !pp.sheet && !pp.frame && <SubdField pp={pp} kernel={rebuild(doc).solids.some((x) => x.id === pp.id && needsKernel(x))} />}
+        {isBody && !fillet && (
+          <div className="chips">
+            <button className="chip" data-testid="make-split" onClick={() => addSplit()}><Icon.split /> {t('cmd.split')}</button>
+            <button className="chip" data-testid="make-mold" onClick={() => addMold()}><Icon.mold /> {t('cmd.mold')}</button>
+            <button className="chip" data-testid="make-study" onClick={() => openStudy()}>{t('fem.open')}</button>
+          </div>
+        )}
+        {isSketch(sketch) && <div className="section-label">{t('props.sketch')}: {sketch.name}</div>}
+        {isSketch(sketch) && (
+          <label className="field">
+            <span>{t('layers.layer')}</span>
+            <select data-testid="prop-layer" value={sketch.layer ?? DEFAULT_LAYER} onChange={(e) => moveSelectionToLayer(e.target.value)}>
+              {layersOf(doc).map((l) => (
+                <option key={l.id} value={l.id}>{l.id === DEFAULT_LAYER ? t('layers.default') : l.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {isSketch(sketch) && !sketch.face && (
+          <LengthField testId="prop-elevation" label={t('props.elevation')} value={sketch.elevation ?? 0} bind={{ featureId: sketch.id, key: 'elevation' }} />
+        )}
+        {isSketch(sketch) && sketch.face && (
+          <p className="muted" data-testid="prop-on-face">
+            {!sketch.face.host && Math.hypot(sketch.face.origin.x, sketch.face.origin.y) < 1e-9 && Math.abs(sketch.face.u.y) < 1e-9
+              ? t('props.onPlaneFront')
+              : !sketch.face.host && Math.hypot(sketch.face.origin.x, sketch.face.origin.y) < 1e-9 && Math.abs(sketch.face.u.x) < 1e-9
+                ? t('props.onPlaneRight')
+                : t('props.onFace')}
+          </p>
+        )}
+        {sketch?.type === 'rect' && (
           <>
-            <LengthField testId="prop-ellipse-rx" label={t('prop.ellipse.rx')} value={e.rx} onCommit={(v) => set({ rx: v })} />
-            <LengthField testId="prop-ellipse-ry" label={t('prop.ellipse.ry')} value={e.ry} onCommit={(v) => set({ ry: v })} />
-            <LengthField label={t('props.cx')} value={e.cx} onCommit={(v) => set({ cx: v })} />
-            <LengthField label={t('props.cy')} value={e.cy} onCommit={(v) => set({ cy: v })} />
+            <LengthField testId="prop-x" label={t('props.x')} value={sketch.x} bind={{ featureId: sketch.id, key: 'x' }} />
+            <LengthField testId="prop-y" label={t('props.y')} value={sketch.y} bind={{ featureId: sketch.id, key: 'y' }} />
           </>
-        );
-      })()}
-      {(sketch?.type === 'rect' || (sketch?.type === 'polyline' && !ellipseOf(sketch))) && (
-        <LengthField testId="prop-corner" label={t('props.cornerRadius')} value={sketch.cornerRadius ?? 0} bind={{ featureId: sketch.id, key: 'cornerRadius' }} />
-      )}
-      {sketch?.type === 'circle' && (
-        <>
-          <LengthField testId="prop-r" label={t('props.r')} value={sketch.r} bind={{ featureId: sketch.id, key: 'r' }} />
-          <LengthField testId="prop-d" label={t('props.d')} value={2 * sketch.r} onCommit={(d) => d > 0 && editFeature(sketch.id, { r: d / 2 })} />
-          <LengthField label={t('props.cx')} value={sketch.cx} bind={{ featureId: sketch.id, key: 'cx' }} />
-          <LengthField label={t('props.cy')} value={sketch.cy} bind={{ featureId: sketch.id, key: 'cy' }} />
-          <ConcentricPicker circle={sketch} />
-          <FitSelect value={sketch.fit} fits={[...HOLE_FITS, ...SHAFT_FITS]} d={2 * sketch.r} onChange={(fit) => editFeature(sketch.id, { fit })} />
-        </>
-      )}
-      {sketch?.type === 'polyline' && !ellipseOf(sketch) && (
-        <label className="check">
-          <input type="checkbox" checked={!!sketch.smooth} onChange={(e) => editFeature(sketch.id, { smooth: e.target.checked || undefined })} data-testid="prop-smooth" />
-          {t('props.smooth')}
-        </label>
-      )}
-      {sketch?.type === 'polyline' && !sketch.smooth && (
-        <label className="check">
-          <input type="checkbox" checked={!!sketch.construction} disabled={!sketch.construction && !!pushPullFor(doc, sketch.id)} onChange={(e) => editFeature(sketch.id, { construction: e.target.checked || undefined })} data-testid="prop-construction" />
-          {t('shape.construction')}
-        </label>
-      )}
-      {sketch?.type === 'polyline' && !ellipseOf(sketch) && (
-        <dl className="readonly">
-          <dt>{t('props.points')}</dt>
-          <dd>{sketch.points.length}</dd>
-          <dt>{t('props.length')}</dt>
-          <dd>{fmt(polylineLength(sketch.points, sketch.closed, sketch.bulges))}</dd>
-          <dt>{t('props.closed')}</dt>
-          <dd>{t(sketch.closed ? 'props.closed' : 'props.open')}</dd>
-        </dl>
-      )}
-      {sketch?.type === 'polyline' && !sketch.smooth && !ellipseOf(sketch) && <ConstraintsField sketch={sketch} />}
+        )}
+        {(sketch?.type === 'rect' || (sketch?.type === 'polyline' && !ellipseOf(sketch))) && (
+          <LengthField testId="prop-corner" label={t('props.cornerRadius')} value={sketch.cornerRadius ?? 0} bind={{ featureId: sketch.id, key: 'cornerRadius' }} />
+        )}
+        {sketch?.type === 'circle' && (
+          <>
+            <LengthField testId="prop-r" label={t('props.r')} value={sketch.r} bind={{ featureId: sketch.id, key: 'r' }} />
+            <LengthField label={t('props.cx')} value={sketch.cx} bind={{ featureId: sketch.id, key: 'cx' }} />
+            <LengthField label={t('props.cy')} value={sketch.cy} bind={{ featureId: sketch.id, key: 'cy' }} />
+            <ConcentricPicker circle={sketch} />
+            <FitSelect value={sketch.fit} fits={[...HOLE_FITS, ...SHAFT_FITS]} d={2 * sketch.r} onChange={(fit) => editFeature(sketch.id, { fit })} />
+          </>
+        )}
+        {sketch?.type === 'polyline' && !ellipseOf(sketch) && (
+          <label className="check">
+            <input type="checkbox" checked={!!sketch.smooth} onChange={(e) => editFeature(sketch.id, { smooth: e.target.checked || undefined })} data-testid="prop-smooth" />
+            {t('props.smooth')}
+          </label>
+        )}
+        {sketch?.type === 'polyline' && !sketch.smooth && (
+          <label className="check">
+            <input type="checkbox" checked={!!sketch.construction} disabled={!sketch.construction && !!pushPullFor(doc, sketch.id)} onChange={(e) => editFeature(sketch.id, { construction: e.target.checked || undefined })} data-testid="prop-construction" />
+            {t('shape.construction')}
+          </label>
+        )}
+        {sketch?.type === 'polyline' && !ellipseOf(sketch) && (
+          <dl className="readonly">
+            <dt>{t('props.points')}</dt>
+            <dd>{sketch.points.length}</dd>
+            <dt>{t('props.length')}</dt>
+            <dd>{fmt(polylineLength(sketch.points, sketch.closed, sketch.bulges))}</dd>
+            <dt>{t('props.closed')}</dt>
+            <dd>{t(sketch.closed ? 'props.closed' : 'props.open')}</dd>
+          </dl>
+        )}
+        {pp && relations}
+      </More>
     </aside>
+  );
+}
+
+/** Everything that is rarely needed, folded away; stays open once someone opened it. */
+const MORE_KEY = 'forma.more';
+function More({ children }: { children: React.ReactNode }) {
+  const t = useT();
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(MORE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const simple = useStore((s) => s.level === 'simple');
+  if (simple)
+    return (
+      <button className="props-more-toggle to-pro" onClick={() => setLevel('pro')} data-testid="props-to-pro"><Icon.sliders /> {t('level.all')}</button>
+    );
+  const toggle = () => {
+    try {
+      localStorage.setItem(MORE_KEY, open ? '0' : '1');
+    } catch {
+      /* private mode: for this visit only */
+    }
+    setOpen(!open);
+  };
+  return (
+    <section className={`props-more ${open ? 'open' : ''}`}>
+      <button className="props-more-toggle" aria-expanded={open} onClick={toggle} data-testid="props-more"><Icon.chevron /> {t(open ? 'props.less' : 'props.more')}</button>
+      {open && children}
+    </section>
   );
 }
 
@@ -2838,6 +2928,7 @@ function LayersSection() {
 }
 
 /** Empty model: friendly start instead of an empty list (lives in the timeline, never covers the model). */
+const HELP_PICTURES = import.meta.glob<string>('../assets/help/*.webp', { eager: true, import: 'default' });
 const EXAMPLE_IMAGES = { bearing: bearingImg, house: houseImg, vase: vaseImg, cell: cellImg };
 
 function StartCard() {
@@ -2945,6 +3036,7 @@ export function HistoryPanel() {
   const selection = useStore((s) => s.selection);
   const unit = useStore((s) => s.displayUnit);
   const lang = useStore((s) => s.lang);
+  const simple = useStore((s) => s.level === 'simple');
   const kernelErrors = useStore((s) => s.kernelErrors);
   const errors = useMemo(
     () => new Map([...rebuild(doc).errors.map((e) => [e.featureId, e.code] as const), ...Object.entries(kernelErrors)]),
@@ -2969,7 +3061,7 @@ export function HistoryPanel() {
   }, [doc.features, stdOf]);
   return (
     <aside className="panel left floating" data-testid="history">
-      <h2>{t('history.title')}</h2>
+      <h2>{t('history.title')}<PanelTools side="left" /></h2>
       {!doc.features.length && <StartCard />}
       <ol className="history" ref={listRef}>
         {doc.features.map((f, fi) => {
@@ -3146,18 +3238,44 @@ export function HistoryPanel() {
         {doc.features.length > 0 && doc.rollback === undefined && <RollbackBar listRef={listRef} />}
       </ol>
       {workspace === 'arch' && <StoreysSection />}
-      {workspace === 'arch' && <RoiguardSection />}
-      <ViewsSection />
-      <VersionsSection />
-      <PartsSection />
-      <VariablesSection />
-      <LayersSection />
+      {workspace === 'arch' && !simple && <RoiguardSection />}
+      {!simple && (
+        <>
+          <ViewsSection />
+          <VersionsSection />
+          <PartsSection />
+          <VariablesSection />
+          <LayersSection />
+        </>
+      )}
     </aside>
   );
 }
 
+/** One sentence on what a command does, in everyday words. */
+export function commandText(id: string, t: ReturnType<typeof useT>): string {
+  for (const key of [`cat.${id}`, `tip.${id}`, `cat.${id.split('.')[0]}`]) {
+    const s = t(key);
+    if (s !== key) return s;
+  }
+  return '';
+}
+
+/** The word engineers use for it, shown in Pro next to the everyday name ("Extrudieren" for "Hochziehen"). */
+export function termOf(id: string, t: ReturnType<typeof useT>): string {
+  const s = t(`term.${id}`);
+  return s === `term.${id}` ? '' : s;
+}
+
+function CommandPicture({ id }: { id: string }) {
+  const example = EXAMPLES.find((e) => `example.${e.id}` === id);
+  if (example) return <img className="pic" src={EXAMPLE_IMAGES[example.id]} alt="" loading="lazy" />;
+  return hasPicture(id) ? <Picture id={id} /> : <span className="pic" />;
+}
+
 export function CommandPalette() {
   const t = useT();
+  const simple = useStore((x) => x.level === 'simple');
   const open = useStore((s) => s.paletteOpen);
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
@@ -3178,7 +3296,13 @@ export function CommandPalette() {
       inputRef.current?.focus();
     }
   }, [open]);
+  const listRef = useRef<HTMLUListElement>(null);
   if (!open) return null;
+  const move = (by: number) => {
+    const next = Math.max(0, Math.min(results.length - 1, idx + by));
+    setIdx(next);
+    listRef.current?.querySelectorAll('button')[next]?.scrollIntoView({ block: 'nearest' });
+  };
   const close = () => setState({ paletteOpen: false });
   const run = (r: (typeof results)[number]) => {
     close();
@@ -3187,7 +3311,7 @@ export function CommandPalette() {
   };
   return (
     <div className="overlay" onMouseDown={close}>
-      <div className="palette" role="dialog" aria-label={t('top.commands')} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`palette ${browsing ? 'wide' : ''}`} role="dialog" aria-label={t('top.commands')} onMouseDown={(e) => e.stopPropagation()}>
         <div className="palette-input">
           <Icon.search />
           <input
@@ -3200,8 +3324,12 @@ export function CommandPalette() {
               setIdx(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') setIdx((i) => Math.min(i + 1, results.length - 1));
-              else if (e.key === 'ArrowUp') setIdx((i) => Math.max(i - 1, 0));
+              // in the catalogue up and down move a row, left and right one picture
+              const row = browsing && listRef.current ? getComputedStyle(listRef.current).gridTemplateColumns.split(' ').length : 1;
+              if (e.key === 'ArrowDown') move(row);
+              else if (e.key === 'ArrowUp') move(-row);
+              else if (browsing && e.key === 'ArrowRight') move(1);
+              else if (browsing && e.key === 'ArrowLeft') move(-1);
               else if (e.key === 'Enter' && results[idx]) run(results[idx]);
               else if (e.key === 'Escape') close();
               else return;
@@ -3209,16 +3337,30 @@ export function CommandPalette() {
             }}
           />
         </div>
-        <ul className="palette-list">
+        {browsing && <PictureDefs />}
+        <ul className={`palette-list ${browsing ? 'catalog' : ''}`} ref={listRef}>
           {results.map((c, i) => (
-            <li key={`${c.kind}-${c.id}`}>
+            <Fragment key={`${c.kind}-${c.id}`}>
+            {browsing && c.group && <li className="palette-group" data-testid="palette-group" id={`cat-${i}`}>{t(c.group)}</li>}
+            <li>
               {c.kind === 'help' && (i === 0 || results[i - 1].kind !== 'help') && <div className="palette-group">{t('palette.help')}</div>}
-              {c.group && <div className="palette-group" data-testid="palette-group">{t(c.group)}</div>}
               <button className={i === idx ? 'active' : ''} onMouseEnter={() => setIdx(i)} onClick={() => run(c)} data-testid={c.kind === 'help' ? `palette-help-${c.id}` : undefined}>
-                <span>{c.kind === 'help' && <Icon.help />}{t(c.title)}</span>
+                {c.kind === 'help' ? (
+                  <span><Icon.help />{t(c.title)}</span>
+                ) : (
+                  <>
+                    <CommandPicture id={c.id} />
+                    <span className="cat-text">
+                      <strong>{t(c.title)}</strong>
+                      {!simple && termOf(c.id, t) && <em>{termOf(c.id, t)}</em>}
+                      <small>{commandText(c.id, t)}</small>
+                    </span>
+                  </>
+                )}
                 {c.kind === 'cmd' && c.shortcut && <kbd>{c.shortcut}</kbd>}
               </button>
             </li>
+            </Fragment>
           ))}
           {!results.length && <li className="muted pad">{t('cmd.palette.none')}</li>}
         </ul>
@@ -3373,6 +3515,16 @@ export function HelpDialog() {
             {topic && (
               <article className="help-article" data-testid="help-article">
                 <h3>{t(topic.title)}</h3>
+                {topic.strip && (
+                  <ol className="help-strip" data-testid="help-strip">
+                    {[1, 2, 3].map((n) => (
+                      <li key={n}>
+                        <img src={HELP_PICTURES[`../assets/help/${topic.strip}-${n}.webp`]} width={560} height={360} alt="" loading="lazy" />
+                        <span>{t(`help.strip.${topic.strip}.${n}`)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 <p>{t(topic.text)}</p>
                 {topic.command && (
                   <button className="btn" onClick={() => { close(); runCommand(topic.command!); }} data-testid="help-try">{t('help.tryIt')}: {t(commands.find((c) => c.id === topic.command)?.title ?? 'help.tryIt')}</button>
@@ -3465,9 +3617,17 @@ export function ActionBar() {
   const busy = useStore((s) => !!s.draft || s.tool !== 'select' || !!s.edgePick || !!s.quick || !!s.contextMenu || s.subSel.length > 0);
   const rect = useSyncExternalStore(selectionRect.subscribe, selectionRect.get);
   const ids = useMemo(() => selectionActions(doc, selection), [doc, selection]);
+  const unit = useStore((s) => s.displayUnit);
+  const lang = useStore((s) => s.lang);
+  const lastFace = useStore((s) => s.lastFace);
+  const phone = isPhone();
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [selection]);
   const ref = useRef<HTMLDivElement>(null);
   // like SolidWorks' context toolbar: fades out as the mouse moves away, comes back when it nears
   const [fade, setFade] = useState(1);
+  // where the body was clicked: the bar stays in full view while the mouse is there
+  const click = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     let raf = 0;
     const onMove = (e: PointerEvent) => {
@@ -3478,7 +3638,8 @@ export function ActionBar() {
         if (!r) return;
         const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
         const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
-        const d = Math.hypot(dx, dy);
+        const c = click.current;
+        const d = Math.min(Math.hypot(dx, dy), c ? Math.hypot(c.x - e.clientX, c.y - e.clientY) : Infinity);
         setFade(Math.max(0, Math.min(1, 1 - (d - 60) / 140)));
       });
     };
@@ -3488,25 +3649,60 @@ export function ActionBar() {
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  useEffect(() => setFade(1), [selection]);
-  if (busy || !rect || ids.length < 2) return null;
-  const w = ref.current?.offsetWidth ?? ids.length * 40;
+  const byClick = lastFace && lastFace.body === selection[0];
+  useEffect(() => {
+    click.current = byClick ? pointerAt() : null;
+    setFade(1);
+  }, [selection, byClick]);
+  // the real width is known once the bar is there
+  const shown = !busy && !!rect && ids.length >= 2;
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (shown && ref.current && ref.current.offsetWidth !== width) setWidth(ref.current.offsetWidth);
+  });
+  if (!shown || !rect) return null;
+  const w = width || ids.length * 40;
   const cx = (rect.x0 + rect.x1) / 2;
   const left = Math.min(Math.max(cx - w / 2, 8), window.innerWidth - w - 8);
   // above the selection; under the top bar there is no room → below it
   const above = rect.y0 - 52;
-  const top = above > 64 ? above : Math.min(rect.y1 + 12, window.innerHeight - 140);
-  const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
+  let top = above > 64 ? above : Math.min(rect.y1 + 12, window.innerHeight - 140);
+  // on a big body its edge is far from the mouse: the bar comes to the click, below it (the pull arrow is there too)
+  const at = byClick ? pointerAt() : null;
+  const near = click.current ?? at;
+  if (near && !phone && Math.max(top - near.y, near.y - top - 44) > 180) top = Math.min(near.y + 40, window.innerHeight - 140);
+  // the size of the clicked face, the three likeliest tools with their name, the rest behind the dots
+  const dim = selection.length === 1 ? faceDim(doc, selection[0], lastFace?.body === selection[0] ? lastFace.pull?.face : undefined) : null;
+  const main = ids.filter((id) => id !== 'delete').slice(0, 3);
+  const rest = ids.filter((id) => id !== 'delete' && !main.includes(id));
+  const items = [...main, ...(all ? rest : []), ...(ids.includes('delete') ? ['delete'] : [])].map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
   return (
     <div ref={ref} className={`action-bar floating ${fade < 0.15 ? 'faded' : ''}`} style={{ left, top, opacity: fade }} data-fade={fade < 0.15 ? 'out' : 'in'} role="toolbar" aria-label={t('actions.label')} data-testid="action-bar">
+      {dim && (
+        <LengthInline
+          key={`${selection[0]}-${dim.key}`}
+          label={t(`face.${dim.key}`)}
+          value={dim.value}
+          unit={unit}
+          lang={lang}
+          testId="face-dim"
+          onChange={(v) => {
+            const e = dim.set(v);
+            editFeature(e.id, e.patch);
+          }}
+        />
+      )}
       {items.map((c) => {
         const I = ACTION_ICONS[c.id] ?? Icon.select;
         return (
-          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''}`} onClick={() => runCommand(c.id)} title={t(c.title)} data-tip-key={c.shortcut} data-tip-desc={c.id === 'sketch' ? t('tip.sketch') : undefined} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
+          <button key={c.id} className={`icon-btn ${c.id === 'delete' ? 'danger' : ''} ${main.includes(c.id) && !phone ? 'named' : ''}`} onClick={() => runCommand(c.id)} title={t(c.title)} data-tip-key={c.shortcut} data-tip-desc={c.id === 'sketch' ? t('tip.sketch') : undefined} aria-label={t(c.title)} data-testid={`action-${c.id}`}>
             <I />
+            {main.includes(c.id) && !phone && <span>{t(`act.${c.id}`)}</span>}
           </button>
         );
       })}
+      {rest.length > 0 && !all && <button className="icon-btn" onClick={() => setAll(true)} title={t('actions.more')} aria-label={t('actions.more')} data-testid="action-more"><Icon.more /></button>}
+      <button className="icon-btn" onClick={() => (phone ? setState({ panelsHidden: true }) : openSide('right', true))} title={t('side.openRight')} aria-label={t('side.openRight')} data-testid="action-settings"><Icon.sliders /></button>
     </div>
   );
 }

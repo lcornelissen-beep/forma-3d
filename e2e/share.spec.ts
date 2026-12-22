@@ -16,6 +16,8 @@ test('share link: the model travels in the address, the receiver gets a copy and
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.autosave.v1', JSON.stringify(d));
@@ -32,6 +34,8 @@ test('share link: the model travels in the address, the receiver gets a copy and
   await other.goto('/');
   await other.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem(

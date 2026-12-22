@@ -5,8 +5,11 @@ test('draw a room with walls, place a door and a window', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -69,8 +72,11 @@ test('slow computer: clicks right after a view change land in the new view, not 
   test.setTimeout(120_000);
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     // about one picture per second
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => window.setTimeout(() => raf(f), 900);

@@ -29,7 +29,7 @@ describe('store: rectangle → push/pull → edit → undo/redo', () => {
     expect(store.finishDraft('2,5')).toBe(true);
     s = store.getState();
     const pp = s.doc.features[1];
-    expect(pp).toMatchObject({ type: 'pushpull', distance: 2.5, name: 'Push/Pull 1' });
+    expect(pp).toMatchObject({ type: 'pushpull', distance: 2.5, name: 'Hochziehen 1' });
 
     store.editFeature(pp.id, { distance: 3 });
     expect(store.getState().doc.features[1]).toMatchObject({ distance: 3 });

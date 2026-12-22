@@ -5,8 +5,11 @@ test('free-form: revolve a sketch into a cup, loft a square into a circle', asyn
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -46,7 +49,9 @@ test('free-form: revolve a sketch into a cup, loft a square into a circle', asyn
   await expect(history.locator('li', { hasText: 'Drehkörper 1' })).toContainText('270°');
   await angle.fill('360');
   await angle.press('Enter');
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-steel').click();
+  await page.getByTestId('material-close').click();
   await page.getByTestId('make-shell').click();
   await expect(history).toContainText('Wandstärke');
 
@@ -73,7 +78,9 @@ test('free-form: revolve a sketch into a cup, loft a square into a circle', asyn
   await page.getByTestId('make-loft').click();
   await expect(history).toContainText('Ausformung 1');
   await expect(history.locator('li', { hasText: 'Ausformung 1' })).toContainText('2,00 m');
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-oak').click();
+  await page.getByTestId('material-close').click();
 
   await page.waitForTimeout(300);
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });

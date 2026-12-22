@@ -4,6 +4,8 @@ test('line tool closes a triangle, circle with typed radius, both pulled up', as
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -49,13 +51,13 @@ test('line tool closes a triangle, circle with typed radius, both pulled up', as
   await page.keyboard.press('Enter');
   await expect(history).toContainText('3,00 m');
 
-  // like SolidWorks, Push/Pull ends after one pull: pick it again for the second
+  // like SolidWorks, Hochziehen ends after one pull: pick it again for the second
   await page.keyboard.press('p');
   await page.mouse.move(cx + 300, cy + 10);
   await page.mouse.click(cx + 300, cy + 10);
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
 
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Iso' }).click();

@@ -22,6 +22,8 @@ test('AI assistant: key stays local, a request changes the window, undo takes it
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.workspace', 'arch');
@@ -46,10 +48,12 @@ test('AI assistant: key stays local, a request changes the window, undo takes it
     await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(answers.shift()) });
   });
 
-  // open with Ctrl+J; first the key form
+  // open with Ctrl+J; first what it can do, then the key
   await page.keyboard.press('Control+j');
   const panel = page.getByTestId('assistant');
   await expect(panel).toBeVisible();
+  await expect(page.getByTestId('ai-example')).toHaveCount(4);
+  await page.getByTestId('ai-connect').click();
   await expect(page.getByTestId('ai-key-save')).toBeDisabled();
   await page.getByTestId('ai-key').fill('sk-ant-test-123');
   await page.getByTestId('ai-key-save').click();
@@ -84,6 +88,8 @@ test('AI assistant: a rejected key is explained', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.anthropicKey', 'sk-ant-wrong');
@@ -103,4 +109,28 @@ test('AI assistant: a rejected key is explained', async ({ page }) => {
   await page.getByTestId('ai-key-remove').click();
   expect(await page.evaluate(() => localStorage.getItem('forma.anthropicKey'))).toBeNull();
   await expect(page.getByTestId('ai-key')).toBeVisible();
+});
+
+test('AI assistant: an example asks for the key once and then runs', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('forma.lang', 'de');
+    localStorage.setItem('forma.tutorialDone', '1');
+  });
+  await page.reload();
+  const asked: any[] = [];
+  await page.route('https://api.anthropic.com/**', async (route: Route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    asked.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(reply('end_turn', [{ type: 'text', text: 'Die Platte ist fertig.' }])) });
+  });
+  await page.getByTestId('open-assistant').click();
+  await page.getByTestId('ai-example').first().click();
+  await expect(page.getByTestId('ai-pending')).toContainText('Platte 200 × 100 × 10 mm');
+  expect(asked).toHaveLength(0);
+  await page.getByTestId('ai-key').fill('sk-ant-test-123');
+  await page.getByTestId('ai-key-save').click();
+  await expect(page.getByTestId('ai-answer').last()).toHaveText('Die Platte ist fertig.');
+  expect(JSON.stringify(asked[0].messages)).toContain('Platte 200');
 });

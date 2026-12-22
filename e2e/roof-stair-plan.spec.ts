@@ -6,6 +6,8 @@ test('roof on a room, a stair with step rule check, floor plan as SVG', async ({
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -80,7 +82,9 @@ test('roof on a room, a stair with step rule check, floor plan as SVG', async ({
   await pitch.press('Enter');
   await page.getByTestId('roof-gable').click();
   await expect(history.locator('li', { hasText: 'Dach 1' })).toContainText('30°');
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-brick').click();
+  await page.getByTestId('material-close').click();
   await page.waitForTimeout(300);
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await expect(history.locator('.has-error')).toHaveCount(0);

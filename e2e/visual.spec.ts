@@ -14,7 +14,7 @@ const part = {
   units: 'm',
   features: [
     { id: 'r1', type: 'rect', name: 'Rechteck 1', x: 0, y: 0, w: 0.2, h: 0.1 },
-    { id: 'p1', type: 'pushpull', name: 'Push/Pull 1', target: 'r1', distance: 0.02 },
+    { id: 'p1', type: 'pushpull', name: 'Hochziehen 1', target: 'r1', distance: 0.02 },
     { id: 'h1', type: 'hole', name: 'Bohrung 1', target: 'p1', point: { x: 0.03, y: 0.02, z: 0.03 }, normal: { x: 0, y: 1, z: 0 }, kind: 'counterbore', diameter: 0.0066, headDiameter: 0.011, headDepth: 0.0065, thread: 'M6' },
     { id: 'f1', type: 'fillet', name: 'Verrundung 1', target: 'p1', radius: 0.005, edges: 'vertical', mode: 'round' },
   ],
@@ -39,6 +39,8 @@ async function open(page: Page, doc: object | null, o: { ws: 'model' | 'arch'; t
   await page.evaluate(
     ([d, opt]) => {
       localStorage.clear();
+      localStorage.setItem('forma.pin', '1');
+      localStorage.setItem('forma.level', 'pro');
       localStorage.setItem('forma.lang', opt.lang ?? 'de');
       localStorage.setItem('forma.theme', opt.theme ?? 'dark');
       localStorage.setItem('forma.tutorialDone', '1');
@@ -83,7 +85,7 @@ test('visual: part', async ({ page }) => {
   await open(page, part, { ws: 'model' });
   const history = page.getByTestId('history');
   for (const [name, state] of [
-    ['Push/Pull 1', '08-part-body'],
+    ['Hochziehen 1', '08-part-body'],
     ['Bohrung 1', '09-part-hole'],
     ['Verrundung 1', '10-part-fillet'],
     ['Rechteck 1', '11-part-sketch'],
