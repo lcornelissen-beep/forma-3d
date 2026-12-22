@@ -38,6 +38,7 @@ export const Icon = {
   subd: () => <Svg><rect x="4" y="4" width="16" height="16" rx="1" strokeDasharray="2 2" /><rect x="6" y="6" width="12" height="12" rx="5" /></Svg>,
   zebra: () => <Svg><circle cx="12" cy="12" r="8" /><path d="M6 7c4 1 8 1 12 0M4.5 11c5 1.5 10 1.5 15 0M4.5 15c5 1.5 10 1.5 15 0M7 18.5c3.5 1 6.5 1 10 0" /></Svg>,
   drawing: () => <Svg><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M14 15h7M14 15v5" /><rect x="6" y="7" width="5" height="4" /><path d="M6 14h5" strokeDasharray="1.5 1.5" /></Svg>,
+  dim: () => <Svg><path d="M4 7v10M20 7v10" /><path d="M4 12h16" /><path d="M7 9.5L4 12l3 2.5M17 9.5l3 2.5-3 2.5" /><path d="M9 5h6" /></Svg>,
   measure: () => <Svg><path d="M3 17L17 3l4 4L7 21z" /><path d="M7 13l2 2M10 10l2 2M13 7l2 2" /></Svg>,
   trim: () => <Svg><path d="M3 12h6M15 12h6" /><path d="M9 12h6" strokeDasharray="1.5 2" /><circle cx="7" cy="18" r="2.5" /><circle cx="17" cy="18" r="2.5" /><path d="M8.5 16L15 6M15.5 16L9 6" /></Svg>,
   split: () => <Svg><path d="M4 9l6-3 6 3v4l-6 3-6-3z" /><path d="M8 17l6 3 6-3v-4" /><path d="M2 15l20-6" strokeDasharray="3 2" /></Svg>,

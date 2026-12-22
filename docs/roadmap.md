@@ -542,3 +542,11 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Getriebemotor: Lagerdeckel mit Radialwellendichtring und vier ISO 4762, Gussrippen, Ölstands- und Ölablassschraube DIN 908, Entlüftungsventil, Zwischengehäuse als Gusskonus, Flansch-Lagerschild mit Zentrierbund, B-Lagerschild, gezogene Lüfterhaube mit Ringgitter, Ringschraube DIN 580 ab Baugröße 100.
 - ISO 15552: Kolbenstange mit Gewindezapfen und Fasen, Führungsbuchse mit Abstreifer, Deckelschrauben mit Fase; Spannbuchsen der Zahnscheiben gedreht.
 - Bewegungsstudie: Zeitschritt bis 0,5 s pro Bild (große Maschinen laufen auch bei wenigen Bildern pro Sekunde in Echtzeit); stehende Teile werden auch während der Bewegung zusammengefasst, Teile mit Gelenk bleiben einzeln.
+
+## Technik 41 (Bemaßen und Skizzenanzeige wie SolidWorks, 22.12.)
+- Skizzen liegen nur noch ~0,2 % ihrer Größe über der Fläche (`sketchLift`, 0,05–3 mm statt fest 3–10 mm). Griffe sitzen genau auf den Ecken; Füllung und Umriss ohne Spalt, auch bei 80-mm-Teilen in der Perspektive.
+- Maße im Modell im Stil von SolidWorks: Maßhilfslinien, Maßlinie ≥ 26 px neben der Kante mit Pfeilen (innen, wenn Platz), Ø-Bezugslinie bei Kreisen. Gezeichnet als SVG in der Maßebene; nur freie Beschriftungen weichen einander aus.
+- Werkzeug „Bemaßen“ (Smart Dimension, Taste B, `tool.dim`): Kante oder Kreis anklicken → Maß ablegen → Wert tippen. Punkt + zweiter Punkt (Skizzenpunkt, Körperecke, Kantenmitte, Bohrungsmitte auf derselben Ebene) → Lagemaß waagrecht/senkrecht je nach Ablageort; der Wert verschiebt die Skizze. Abgelegte Maße werden gespeichert (`dims` an Rechteck/Linienzug/Kreis, `core/sketchDims.ts`), lassen sich ändern und mit × löschen.
+- Bohrungen rasten auch dann auf Skizzenecken ein, wenn die Skizze über dem Körper liegt (Treffer geht durch die Skizze auf den Körper).
+- Kontext-Aktionsleiste sitzt über den Maßlinien und fängt ausgeblendet keine Klicks mehr ab.
+- Test: e2e/smart-dimension.spec.ts.

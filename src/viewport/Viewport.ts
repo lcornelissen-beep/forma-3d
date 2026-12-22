@@ -32,7 +32,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { closestParamOnAxis, snapTo } from '../core/geometry';
 import { gripsOf, isFarCap, type Face } from '../core/draft';
 import { MIN_SIZE, elevationOf, faceAt, faceAxes, faceNormal3, faceToWorld, findFeature, isSketch, layerState, pushPullFor, sameFace, storeysOf, worldToFace, type SketchFace, type Vec2 } from '../core/model';
-import { dimensionsFor, type Dimension } from '../core/dimensions';
+import { dimensionsFor, placedDimensions, type Dimension } from '../core/dimensions';
+import { dimEdges, dimPoints, dimShape, dimSketch, type DimSketch, type SketchDim } from '../core/sketchDims';
 import { formatLength } from '../core/units';
 import { needsKernel, rebuild, type SolidShape } from '../core/rebuild';
 import { kernel } from '../kernel/client';
@@ -48,6 +49,9 @@ import {
   addPolylinePoint,
   cancelDraft,
   editDimension,
+  t as tr,
+  addSketchDimension,
+  removeSketchDimension,
   escapeDraft,
   finishDraft,
   moveGripTo,
@@ -187,6 +191,28 @@ const PALETTES: Record<'dark' | 'light', Palette> = {
   light: { bg: 0xeef0f4, gridMajor: 0xc2c7d0, gridMinor: 0xdde0e6, solid: 0xf4f5f7, edge: 0x2a2e36, accent: 0x2f6fed, hover: 0x6c9bf5, sketch: 0x2f6fed },
 };
 
+/** What the Smart Dimension tool can take: a sketch point, edge or circle, or a reference point (body corner, edge middle, point of another sketch) in the plane of the first pick. */
+type DimCand =
+  | { kind: 'pt'; sketchId: string; index: number; p: Vec2 }
+  | { kind: 'seg'; sketchId: string; index: number }
+  | { kind: 'circle'; sketchId: string }
+  | { kind: 'ref'; p: Vec2 };
+
+/** Two sketches on the same plane (same height, or the same side face). */
+function samePlane(a: DimSketch, b: DimSketch): boolean {
+  if (!a.face && !b.face) return Math.abs((a.elevation ?? 0) - (b.elevation ?? 0)) < 1e-6;
+  return !!a.face && !!b.face && JSON.stringify(a.face) === JSON.stringify(b.face);
+}
+
+/** Lift of a sketch drawing off its plane: about 0.2 % of its size, between 0.05 mm and 3 mm. */
+export function sketchLift(points: Vec2[]): number {
+  if (!points.length) return 0.003;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  return Math.min(0.003, Math.max(0.00005, size * 0.002));
+}
+
 /**
  * Snapping step from the zoom: the smallest round value (1 or 5 × 10ⁿ) that is still about 6 pixels on
  * screen, so points land on round numbers that match the grid you see, from 0.1 mm to 50 m.
@@ -293,6 +319,10 @@ export class Viewport {
   private pmiLabels: PmiLabels;
   private dims: { d: Dimension; el: HTMLElement }[] = [];
   private editingDim = false;
+  /** lines of the dimensions (SVG over the model) */
+  private dimSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  /** Smart Dimension tool: what is under the mouse, the first picked point, the dimension being placed */
+  private dimTool: { hover: DimCand | null; first: (DimCand & { kind: 'pt' }) | null; second: Vec2 | null; placing: { sketchId: string; dim: SketchDim } | null; editNew: boolean } = { hover: null, first: null, second: null, placing: null, editNew: false };
   private last: Partial<AppState> = {};
   private gizmo: HTMLCanvasElement;
   private gizmoQuat = new THREE.Quaternion(0, 0, 0, 0);
@@ -443,6 +473,7 @@ export class Viewport {
 
     this.dimLayer = document.createElement('div');
     this.dimLayer.className = 'dim-layer';
+    this.dimSvg.classList.add('dim-svg');
     container.appendChild(this.dimLayer);
     this.partLabels = new PartLabels(container);
     this.pmiLabels = new PmiLabels(container);
@@ -1499,6 +1530,9 @@ export class Viewport {
       const isHover = hover?.kind === 'sketch' && hover.id === sk.id;
       const color = isSel ? p.accent : isHover ? p.hover : p.sketch;
       const ud = { kind: 'sketch', id: sk.id, profileId: sk.id, fillable: sk.fillable, locked: layers.locked.has(sk.id), sel: isSel };
+      // lift off the face in proportion to the sketch size: a fixed 2–3 mm makes a 30 mm sketch look bigger than
+      // it is in perspective, and fill and outline drift apart
+      const lift = sketchLift(sk.points);
       if (sk.fillable) {
         const shape = new THREE.Shape(sk.points.map((q) => new THREE.Vector2(q.x, sk.face ? q.y : -q.y)));
         const fill = new THREE.Mesh(
@@ -1509,18 +1543,18 @@ export class Viewport {
           // face coordinates: x along u, y up, z along the outward normal
           const ax = faceAxes(sk.face);
           const m = new THREE.Matrix4().makeBasis(v3(ax.u), v3(ax.v), v3(ax.n));
-          m.setPosition(ax.o.x + ax.n.x * 0.002, ax.o.y + ax.n.y * 0.002, ax.o.z + ax.n.z * 0.002);
+          m.setPosition(ax.o.x + ax.n.x * lift * 0.6, ax.o.y + ax.n.y * lift * 0.6, ax.o.z + ax.n.z * lift * 0.6);
           fill.geometry.applyMatrix4(m);
         } else {
           fill.rotation.x = -Math.PI / 2;
-          fill.position.y = sk.elevation + 0.002;
+          fill.position.y = sk.elevation + lift * 0.6;
         }
         fill.userData = ud;
         this.model.add(fill);
       }
       const line = sk.face
-        ? this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, 0.003, sk.face)
-        : this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + 0.003);
+        ? this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, lift, sk.face)
+        : this.fatLine(sk.points, sk.closed, color, isSel || isHover ? 3 : 2, sk.elevation + lift);
       if (sk.construction) {
         // dashed, dash length from the size of the line so it reads the same on a bolt and on a house
         let span = 0;
@@ -1593,8 +1627,9 @@ export class Viewport {
       const active = index === this.hoverGrip || (s.draft?.kind === 'grip' && s.draft.index === index);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: active ? 0xffffff : p.accent, depthTest: false, sizeAttenuation: false }));
       sprite.scale.setScalar((active ? 0.018 : 0.013) * (s.inputMode === 'touch' ? 1.5 : 1));
-      if (sketch.face) sprite.position.copy(this.wp(q, 0.01, sketch.face));
-      else sprite.position.set(q.x, e + 0.01, q.y);
+      // exactly on the corner (drawn over everything, so no lift is needed)
+      if (sketch.face) sprite.position.copy(this.wp(q, 0, sketch.face));
+      else sprite.position.set(q.x, e, q.y);
       sprite.renderOrder = 20;
       this.gripGroup.add(sprite);
     });
@@ -1602,22 +1637,230 @@ export class Viewport {
 
   private buildDims(s: AppState) {
     if (this.editingDim) return;
-    this.dimLayer.replaceChildren();
+    this.dimLayer.replaceChildren(this.dimSvg);
     this.dims = [];
+    if (s.tool !== 'dim') this.dimTool = { hover: null, first: null, second: null, placing: null, editNew: false };
     const showFor = s.draft?.kind === 'grip' ? true : !s.draft;
-    if (!showFor || s.tool !== 'select' || s.selection.length !== 1) return;
+    if (!showFor || (s.tool !== 'select' && s.tool !== 'dim')) return this.positionDims();
     const doc = previewDoc(s);
-    if (inPlacedPart(doc, s.selection[0])) return;
-    for (const d of dimensionsFor(doc, s.selection[0])) {
+    const list: Dimension[] = [];
+    const sel = s.tool === 'select' && s.selection.length === 1 && !inPlacedPart(doc, s.selection[0]) ? s.selection[0] : null;
+    const selSketch = sel ? (() => { const f = findFeature(doc, sel); return isSketch(f) ? f.id : f && 'target' in f ? f.target : null; })() : null;
+    if (sel) list.push(...dimensionsFor(doc, sel));
+    // dimensions placed on open sketches stay visible, like in a SolidWorks sketch
+    for (const sk of rebuild(doc).sketches) if (sk.id !== selSketch) list.push(...placedDimensions(doc, sk.id));
+    const pl = this.dimTool.placing;
+    if (s.tool === 'dim' && pl) {
+      const f = dimSketch(doc, pl.sketchId);
+      const sh = f && dimShape(f, pl.dim);
+      if (f && sh) list.push({ featureId: f.id, ref: sh.ref, value: sh.value, at: sh.a, y: elevationOf(f), editable: false, line: sh, ...(sh.prefix ? { prefix: sh.prefix } : {}), ...(f.face ? { face: f.face } : {}) });
+    }
+    for (const d of list) {
+      const preview = s.tool === 'dim' && pl && d.featureId === pl.sketchId && d.stored === undefined && !d.editable;
       const el = document.createElement(d.editable ? 'button' : 'span');
-      el.className = `dim ${d.editable ? 'editable' : ''}`;
+      el.className = `dim ${d.editable ? 'editable' : ''} ${d.line ? 'dim-lined' : ''} ${preview ? 'dim-preview' : ''}`;
       el.textContent = `${d.prefix ? d.prefix + ' ' : ''}${formatLength(d.value, s.displayUnit, s.lang)}`;
-      el.dataset.testid = `dim-${d.ref.kind}${d.ref.kind === 'seg' ? '-' + d.ref.index : ''}`;
+      el.dataset.testid = preview ? 'dim-preview' : d.stored !== undefined ? `dim-placed-${d.stored}` : `dim-${d.ref.kind}${d.ref.kind === 'seg' ? '-' + d.ref.index : ''}`;
       if (d.editable) el.addEventListener('click', () => this.editDim(d, el, s));
       this.dimLayer.appendChild(el);
       this.dims.push({ d, el });
     }
+    // a dimension just placed with the tool opens for its value right away (SolidWorks "Modify" box)
+    if (this.dimTool.editNew) {
+      this.dimTool.editNew = false;
+      const last = [...this.dims].reverse().find((x) => x.d.stored !== undefined && x.d.featureId === this.lastPlacedSketch);
+      if (last) {
+        this.positionDims();
+        return this.editDim(last.d, last.el, s);
+      }
+    }
     this.positionDims();
+  }
+
+  private lastPlacedSketch = '';
+
+  /** Sketches the Smart Dimension tool works on: open sketches, and the profile of the selected body. */
+  private dimSketches(s: AppState): DimSketch[] {
+    const ids = new Set(rebuild(s.doc).sketches.map((k) => k.id));
+    const out: DimSketch[] = [];
+    for (const id of ids) {
+      const f = dimSketch(s.doc, id);
+      if (f) out.push(f);
+    }
+    return out;
+  }
+
+  private dimW(f: DimSketch, q: Vec2): THREE.Vector3 {
+    return f.face ? this.wp(q, 0, f.face) : new THREE.Vector3(q.x, elevationOf(f), q.y);
+  }
+
+  /** Mouse on the plane of a sketch, in its coordinates. */
+  private dimLocal(f: DimSketch): Vec2 | null {
+    const hit = new THREE.Vector3();
+    const plane = f.face
+      ? new THREE.Plane().setFromNormalAndCoplanarPoint(v3(faceNormal3(f.face)), this.wp({ x: 0, y: 0 }, 0, f.face))
+      : new THREE.Plane(new THREE.Vector3(0, 1, 0), -elevationOf(f));
+    if (!this.raycaster.ray.intersectPlane(plane, hit)) return null;
+    return f.face ? worldToFace(f.face, hit) : { x: hit.x, y: hit.z };
+  }
+
+  /** What the Smart Dimension tool would take under the mouse (points first, then edges and circles). */
+  private dimCandAt(s: AppState): DimCand | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const m = { x: ((this.mouse.x + 1) / 2) * r.width, y: ((1 - this.mouse.y) / 2) * r.height };
+    const near = (w: THREE.Vector3) => {
+      const q = this.toScreen(w);
+      return Math.hypot(q.x - m.x, q.y - m.y);
+    };
+    const segD = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const p = this.toScreen(a);
+      const q = this.toScreen(b);
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const t = Math.max(0, Math.min(1, ((m.x - p.x) * dx + (m.y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(p.x + t * dx - m.x, p.y + t * dy - m.y);
+    };
+    const first = this.dimTool.first;
+    const firstF = first ? dimSketch(s.doc, first.sketchId) : null;
+    let best: { c: DimCand; d: number } | null = null;
+    const take = (c: DimCand, d: number, lim: number) => {
+      if (d < lim && (!best || d < best.d)) best = { c, d };
+    };
+    const sketches = this.dimSketches(s);
+    // points (corners, centres, line ends)
+    for (const f of sketches) {
+      if (firstF && !samePlane(f, firstF)) continue;
+      dimPoints(f).forEach((p, index) => {
+        if (first && f.id === first.sketchId) {
+          if (index !== first.index) take({ kind: 'pt', sketchId: f.id, index, p }, near(this.dimW(f, p)), 10);
+          return;
+        }
+        take(first ? { kind: 'ref', p } : { kind: 'pt', sketchId: f.id, index, p }, near(this.dimW(f, p)), 10);
+      });
+    }
+    if (best) return (best as { c: DimCand }).c;
+    if (firstF) {
+      // corners and edge middles of the body face the sketch lies on
+      const n = firstF.face ? v3(faceNormal3(firstF.face)) : new THREE.Vector3(0, 1, 0);
+      const at = this.dimW(firstF, dimPoints(firstF)[0]);
+      if (this.solidCount < LARGE_MODEL)
+        for (const mesh of this.solidMeshes()) {
+          const eg = this.edgesOf(mesh);
+          if (!eg) continue;
+          const refs = planeRefs(eg.graph, [at.x, at.y, at.z], [n.x, n.y, n.z], 1e-5);
+          for (const c of [...refs.corners, ...refs.mids, ...refs.centers]) {
+            const w = new THREE.Vector3(c[0], c[1], c[2]);
+            const p = firstF.face ? worldToFace(firstF.face, w) : { x: w.x, y: w.z };
+            take({ kind: 'ref', p }, near(w), 12);
+          }
+        }
+      return best ? (best as { c: DimCand }).c : null;
+    }
+    // edges and circles
+    for (const f of sketches) {
+      if (f.type === 'circle') {
+        const c = { x: f.cx, y: f.cy };
+        let dmin = Infinity;
+        for (let i = 0; i < 48; i++) {
+          const a0 = (i / 48) * Math.PI * 2;
+          const a1 = ((i + 1) / 48) * Math.PI * 2;
+          dmin = Math.min(dmin, segD(this.dimW(f, { x: c.x + f.r * Math.cos(a0), y: c.y + f.r * Math.sin(a0) }), this.dimW(f, { x: c.x + f.r * Math.cos(a1), y: c.y + f.r * Math.sin(a1) })));
+        }
+        take({ kind: 'circle', sketchId: f.id }, dmin, 8);
+        continue;
+      }
+      dimEdges(f).forEach((e, index) => {
+        if (e) take({ kind: 'seg', sketchId: f.id, index }, segD(this.dimW(f, e[0]), this.dimW(f, e[1])), 8);
+      });
+    }
+    return best ? (best as { c: DimCand }).c : null;
+  }
+
+  /** Smart Dimension: mouse move. */
+  private dimMove(s: AppState) {
+    const pl = this.dimTool.placing;
+    if (pl) {
+      const f = dimSketch(s.doc, pl.sketchId);
+      const m = f && this.dimLocal(f);
+      if (f && m) {
+        const d = pl.dim;
+        if (d.kind === 'len' || d.kind === 'dia') {
+          const sh = dimShape(f, d);
+          if (sh) {
+            const base = d.kind === 'dia' ? { x: (sh.a.x + sh.b.x) / 2, y: (sh.a.y + sh.b.y) / 2 } : sh.a;
+            const off = (m.x - base.x) * sh.n.x + (m.y - base.y) * sh.n.y - (d.kind === 'dia' && f.type === 'circle' ? f.r : 0);
+            pl.dim = { ...d, off };
+          }
+        } else if (this.dimTool.first && this.dimTool.second) {
+          const P = this.dimTool.first.p;
+          const Q = this.dimTool.second;
+          const outX = Math.max(0, Math.min(P.x, Q.x) - m.x, m.x - Math.max(P.x, Q.x));
+          const outY = Math.max(0, Math.min(P.y, Q.y) - m.y, m.y - Math.max(P.y, Q.y));
+          // like SolidWorks: placed above or below → horizontal distance, to the side → vertical distance
+          const flatX = Math.abs(Q.x - P.x) < 1e-9;
+          const flatY = Math.abs(Q.y - P.y) < 1e-9;
+          const axis: 'x' | 'y' = flatX ? 'y' : flatY ? 'x' : outY >= outX ? 'x' : 'y';
+          pl.dim = { kind: 'dist', axis, pt: this.dimTool.first.index, to: axis === 'x' ? Q.x : Q.y, off: axis === 'x' ? m.y - P.y : m.x - P.x };
+        }
+      }
+      this.buildDims(s);
+      this.renderer.domElement.style.cursor = 'crosshair';
+      return;
+    }
+    const c = this.dimCandAt(s);
+    if (JSON.stringify(c) !== JSON.stringify(this.dimTool.hover)) {
+      this.dimTool.hover = c;
+      this.positionDims();
+    }
+    this.renderer.domElement.dataset.dimHover = c ? c.kind : '';
+    this.renderer.domElement.style.cursor = c ? 'pointer' : 'crosshair';
+  }
+
+  /** Smart Dimension: click. */
+  private dimClick(s: AppState) {
+    const t = this.dimTool;
+    if (t.placing) {
+      const { sketchId, dim } = t.placing;
+      this.dimTool = { hover: null, first: null, second: null, placing: null, editNew: false };
+      this.lastPlacedSketch = sketchId;
+      if (addSketchDimension(sketchId, dim)) {
+        // the value box opens once the button is up (else the release on the model takes its focus)
+        const open = () => {
+          window.removeEventListener('pointerup', open);
+          this.dimTool.editNew = true;
+          this.buildDims(getState());
+        };
+        window.addEventListener('pointerup', open);
+      }
+      setState({ hint: 'hint.dim.first' });
+      return;
+    }
+    const c = this.dimCandAt(s);
+    if (!c) return;
+    if (!t.first) {
+      if (c.kind === 'seg') t.placing = { sketchId: c.sketchId, dim: { kind: 'len', seg: c.index, off: 0 } };
+      else if (c.kind === 'circle') t.placing = { sketchId: c.sketchId, dim: { kind: 'dia', off: 0 } };
+      else if (c.kind === 'pt') {
+        t.first = c;
+        setState({ hint: 'hint.dim.second' });
+        this.positionDims();
+        return;
+      }
+      setState({ hint: 'hint.dim.place' });
+      this.dimMove(s);
+      return;
+    }
+    if (c.kind === 'pt') {
+      setState({ hint: 'hint.dim.sameSketch' });
+      return;
+    }
+    if (c.kind !== 'ref') return;
+    // mesh corners carry float noise: 0.1 µm is exact enough for a reference line
+    const r7 = (v: number) => Math.round(v * 1e7) / 1e7;
+    t.second = { x: r7(c.p.x), y: r7(c.p.y) };
+    t.placing = { sketchId: t.first.sketchId, dim: { kind: 'dist', axis: 'x', pt: t.first.index, to: t.second.x, off: 0 } };
+    setState({ hint: 'hint.dim.place' });
+    this.dimMove(s);
   }
 
   private editDim(d: Dimension, el: HTMLElement, s: AppState) {
@@ -1628,6 +1871,25 @@ export class Viewport {
     input.dataset.testid = 'dim-input';
     el.replaceWith(input);
     this.dims = this.dims.map((x) => (x.el === el ? { d, el: input } : x));
+    // a placed dimension can be taken off again (the sketch keeps its size)
+    let del: HTMLButtonElement | null = null;
+    if (d.stored !== undefined) {
+      del = document.createElement('button');
+      del.className = 'dim-del';
+      del.textContent = '×';
+      del.title = tr('dim.remove');
+      del.setAttribute('aria-label', tr('dim.remove'));
+      del.dataset.testid = 'dim-remove';
+      del.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        done = true;
+        this.editingDim = false;
+        removeSketchDimension(d.featureId, d.stored!);
+        this.buildDims(getState());
+      });
+      this.dimLayer.appendChild(del);
+    }
     this.positionDims();
     input.focus();
     input.select();
@@ -1647,24 +1909,137 @@ export class Viewport {
     input.addEventListener('blur', () => finish(true));
   }
 
-  /** Dimension labels follow the model, stay inside the view and never cover each other. */
+  /**
+   * Dimension labels follow the model, stay inside the view and never cover each other. Sketch sizes are
+   * drawn like SolidWorks dimensions: extension lines from the edge, a dimension line beside it with arrows,
+   * the value on the line (at least 26 px off the edge, so nothing sits on the sketch lines).
+   */
   private positionDims() {
     const W = this.container.clientWidth;
     const H = this.container.clientHeight;
-    const boxes = this.dims.map(({ d, el }) => {
-      const p = this.toScreen(d.face ? this.wp(d.at, d.off ?? 0, d.face) : new THREE.Vector3(d.at.x, d.y, d.at.y));
+    const svg = this.dimSvg;
+    svg.setAttribute('width', String(W));
+    svg.setAttribute('height', String(H));
+    const parts: string[] = [];
+    const f2 = (v: number) => v.toFixed(1);
+    const arrow = (x: number, y: number, ux: number, uy: number) => {
+      // filled arrow head with its tip at (x, y), pointing along (ux, uy)
+      const l = 8;
+      const w = 3;
+      return `<path class="dim-arrow" d="M${f2(x)} ${f2(y)}L${f2(x - ux * l - uy * w)} ${f2(y - uy * l + ux * w)}L${f2(x - ux * l + uy * w)} ${f2(y - uy * l - ux * w)}Z"/>`;
+    };
+    const boxes: { el: HTMLElement; w: number; h: number; x: number; y: number; fixed: boolean }[] = [];
+    for (const { d, el } of this.dims) {
       const w = el.offsetWidth;
       const h = el.offsetHeight;
-      return { el, w, h, x: Math.min(Math.max(p.x, w / 2 + 4), W - w / 2 - 4), y: Math.min(Math.max(p.y, h / 2 + 4), H - h / 2 - 4) };
-    });
-    // simple collision step: a label that lands on an earlier one moves below it
+      const W3 = (q: Vec2) => (d.face ? this.wp(q, 0, d.face) : new THREE.Vector3(q.x, d.y, q.y));
+      const L = d.line;
+      let x: number;
+      let y: number;
+      if (L) {
+        const pa = this.toScreen(W3(L.a));
+        const pb = this.toScreen(W3(L.b));
+        const len = Math.hypot(L.b.x - L.a.x, L.b.y - L.a.y);
+        const probe = Math.max(len * 0.1, 1e-4);
+        const pn = this.toScreen(W3({ x: L.a.x + L.n.x * probe, y: L.a.y + L.n.y * probe }));
+        let nx = pn.x - pa.x;
+        let ny = pn.y - pa.y;
+        let nl = Math.hypot(nx, ny);
+        if (nl < 1e-6) {
+          nx = -(pb.y - pa.y);
+          ny = pb.x - pa.x;
+          nl = Math.hypot(nx, ny) || 1;
+        }
+        nx /= nl;
+        ny /= nl;
+        const po = this.toScreen(W3({ x: L.a.x + L.n.x * L.off, y: L.a.y + L.n.y * L.off }));
+        const sign = L.off < 0 ? -1 : 1;
+        const cls = el.classList.contains('dim-preview') ? 'dim-line preview' : 'dim-line';
+        if (L.leader) {
+          // diameter: line across the circle with arrows on it, carried on outside to the value
+          const ux = (pb.x - pa.x) / (Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1);
+          const uy = (pb.y - pa.y) / (Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1);
+          const ext = Math.max(26, Math.abs(Math.hypot(po.x - pa.x, po.y - pa.y) * (L.off / (Math.abs(L.off) || 1))));
+          const ex = pb.x + ux * ext;
+          const ey = pb.y + uy * ext;
+          parts.push(`<g class="${cls}"><path d="M${f2(pa.x)} ${f2(pa.y)}L${f2(ex)} ${f2(ey)}"/>${arrow(pa.x, pa.y, -ux, -uy)}${arrow(pb.x, pb.y, ux, uy)}</g>`);
+          x = ex + ux * (w / 2 + 2);
+          y = ey + uy * (h / 2 + 2);
+        } else {
+          const offPx = sign * Math.max(26, Math.hypot(po.x - pa.x, po.y - pa.y));
+          const ax = pa.x + nx * offPx;
+          const ay = pa.y + ny * offPx;
+          const bx = pb.x + nx * offPx;
+          const by = pb.y + ny * offPx;
+          const gap = 4 * sign;
+          const over = 6 * sign;
+          const dl = Math.hypot(bx - ax, by - ay);
+          if (dl > 1) {
+            const ux = (bx - ax) / dl;
+            const uy = (by - ay) / dl;
+            // arrows inside when there is room, else outside pointing in
+            const inside = dl > 36;
+            const heads = inside ? arrow(ax, ay, -ux, -uy) + arrow(bx, by, ux, uy) : arrow(ax, ay, ux, uy) + arrow(bx, by, -ux, -uy);
+            const tails = inside ? '' : `<path d="M${f2(ax - ux * 14)} ${f2(ay - uy * 14)}L${f2(ax)} ${f2(ay)}M${f2(bx)} ${f2(by)}L${f2(bx + ux * 14)} ${f2(by + uy * 14)}"/>`;
+            parts.push(
+              `<g class="${cls}"><path d="M${f2(pa.x + nx * gap)} ${f2(pa.y + ny * gap)}L${f2(ax + nx * over)} ${f2(ay + ny * over)}M${f2(pb.x + nx * gap)} ${f2(pb.y + ny * gap)}L${f2(bx + nx * over)} ${f2(by + ny * over)}M${f2(ax)} ${f2(ay)}L${f2(bx)} ${f2(by)}"/>${tails}${heads}</g>`,
+            );
+          }
+          x = (ax + bx) / 2;
+          y = (ay + by) / 2;
+        }
+      } else {
+        const p = this.toScreen(d.face ? this.wp(d.at, d.off ?? 0, d.face) : new THREE.Vector3(d.at.x, d.y, d.at.y));
+        x = p.x;
+        y = p.y;
+      }
+      boxes.push({ el, w, h, x: Math.min(Math.max(x, w / 2 + 4), W - w / 2 - 4), y: Math.min(Math.max(y, h / 2 + 4), H - h / 2 - 4), fixed: !!L });
+    }
+    // Smart Dimension tool: what a click would take
+    const s = getState();
+    if (s.tool === 'dim') {
+      const hv = this.dimTool.hover;
+      const mark = (w: THREE.Vector3, cls: string) => {
+        const q = this.toScreen(w);
+        parts.push(`<circle class="${cls}" cx="${f2(q.x)}" cy="${f2(q.y)}" r="5"/>`);
+      };
+      const first = this.dimTool.first;
+      const ff = first ? dimSketch(s.doc, first.sketchId) : null;
+      if (first && ff) mark(this.dimW(ff, first.p), 'dim-pick');
+      if (hv) {
+        const f = hv.kind === 'ref' ? ff : dimSketch(s.doc, hv.sketchId);
+        if (f) {
+          if (hv.kind === 'pt' || hv.kind === 'ref') mark(this.dimW(f, hv.p), 'dim-hover');
+          else if (hv.kind === 'seg') {
+            const e = dimEdges(f)[hv.index];
+            if (e) {
+              const p = this.toScreen(this.dimW(f, e[0]));
+              const q = this.toScreen(this.dimW(f, e[1]));
+              parts.push(`<path class="dim-hover-line" d="M${f2(p.x)} ${f2(p.y)}L${f2(q.x)} ${f2(q.y)}"/>`);
+            }
+          } else if (f.type === 'circle') {
+            const pts = Array.from({ length: 49 }, (_, i) => this.toScreen(this.dimW(f, { x: f.cx + f.r * Math.cos((i / 48) * Math.PI * 2), y: f.cy + f.r * Math.sin((i / 48) * Math.PI * 2) })));
+            parts.push(`<path class="dim-hover-line" d="${pts.map((q, i) => `${i ? 'L' : 'M'}${f2(q.x)} ${f2(q.y)}`).join('')}"/>`);
+          }
+        }
+      }
+    }
+    svg.innerHTML = parts.join('');
+    // simple collision step for free labels: a label that lands on an earlier one moves below it
     const placed: typeof boxes = [];
     for (const b of [...boxes].sort((a, c) => a.y - c.y)) {
-      for (const o of placed)
-        if (Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 && Math.abs(o.y - b.y) < (o.h + b.h) / 2 + 2) b.y = o.y + (o.h + b.h) / 2 + 2;
+      if (!b.fixed)
+        for (const o of placed)
+          if (Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 && Math.abs(o.y - b.y) < (o.h + b.h) / 2 + 2) b.y = o.y + (o.h + b.h) / 2 + 2;
       placed.push(b);
     }
     for (const b of boxes) b.el.style.transform = `translate(${Math.round(b.x)}px, ${Math.round(b.y)}px) translate(-50%, -50%)`;
+    const del = this.dimLayer.querySelector<HTMLElement>('.dim-del');
+    const input = this.dimLayer.querySelector<HTMLElement>('.dim-input');
+    if (del && input) {
+      const bi = boxes.find((b) => b.el === input);
+      if (bi) del.style.transform = `translate(${Math.round(bi.x + bi.w / 2 + 14)}px, ${Math.round(bi.y)}px) translate(-50%, -50%)`;
+    }
   }
 
   /** Index into this.cageGrips of the cage point under the mouse, or -1 (nearest to the camera wins). */
@@ -1907,8 +2282,14 @@ export class Viewport {
 
   /** Where a hole goes: a face of a body under the mouse, or the center of a circle sketched on one. */
   private holeTarget(s: AppState): { body: string; point: THREE.Vector3; normal: THREE.Vector3 } | null {
-    const hit = this.pick();
+    let hit = this.pick();
     if (!hit) return null;
+    if (hit.kind === 'sketch' && findFeature(s.doc, hit.profileId)?.type !== 'circle') {
+      // a rectangle or line sketched on the face: the hole goes into the body below, onto the sketch corners
+      const skip = hit.profileId;
+      hit = this.pick((id) => id !== skip);
+      if (!hit || hit.kind === 'sketch') return null;
+    }
     if (hit.kind === 'sketch') {
       const f = findFeature(s.doc, hit.profileId);
       if (f?.type !== 'circle') return null;
@@ -2499,6 +2880,10 @@ export class Viewport {
         return;
       }
     }
+    if (s.tool === 'dim') {
+      this.dimMove(s);
+      return;
+    }
     if (s.tool === 'measure') {
       delete this.renderer.domElement.dataset.hoverSub;
       this.showMeasureHover(e, s);
@@ -2643,6 +3028,10 @@ export class Viewport {
       return;
     }
 
+    if (s.tool === 'dim') {
+      this.dimClick(s);
+      return;
+    }
     if (s.tool === 'measure') {
       const m = this.measurePick(e, s);
       if (m) addMeasurePick(m);
@@ -3486,7 +3875,7 @@ export class Viewport {
       return;
     }
     this.renderer.render(this.scene, this.camera);
-    if (this.dims.length) this.positionDims();
+    if (this.dims.length || this.dimTool.hover || this.dimTool.first) this.positionDims();
     if (this.partLabels.count) {
       // meshes from the CAD kernel arrive later, and the exploded view moves parts
       if (this.frameNo % 20 === 0) this.measureLabels();

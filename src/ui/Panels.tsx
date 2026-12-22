@@ -50,6 +50,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; cmd: string; label: Mess
   { id: 'door', icon: Icon.door, cmd: 'tool.door', label: 'tool.door', only: 'arch' },
   { id: 'window', icon: Icon.window, cmd: 'tool.window', label: 'tool.window', only: 'arch' },
   { id: 'stair', icon: Icon.stair, cmd: 'tool.stair', label: 'tool.stair', only: 'arch' },
+  { id: 'dim', icon: Icon.dim, cmd: 'tool.dim', label: 'tool.dim', only: 'model' },
   { id: 'measure', icon: Icon.measure, cmd: 'tool.measure', label: 'tool.measure' },
 ];
 
@@ -333,6 +334,7 @@ export function HintBar() {
     trim: ['hint.trim', 'hint.trim'],
     hole: ['hint.hole', 'hint.hole'],
     measure: ['hint.measure.first', 'hint.measure.second'],
+    dim: ['hint.dim.first', 'hint.dim.second'],
   };
   const wallMode = useStore((s) => s.wallMode);
   const inputMode = useStore((s) => s.inputMode);
@@ -3475,8 +3477,8 @@ export function ActionBar() {
   const w = ref.current?.offsetWidth ?? ids.length * 40;
   const cx = (rect.x0 + rect.x1) / 2;
   const left = Math.min(Math.max(cx - w / 2, 8), window.innerWidth - w - 8);
-  // above the selection; under the top bar there is no room → below it
-  const above = rect.y0 - 52;
+  // above the selection and clear of its dimension lines (they sit ~26 px outside the edge); under the top bar there is no room → below it
+  const above = rect.y0 - 92;
   const top = above > 64 ? above : Math.min(rect.y1 + 12, window.innerHeight - 140);
   const items = ids.map((id) => commands.find((c) => c.id === id)!).filter(Boolean);
   return (
