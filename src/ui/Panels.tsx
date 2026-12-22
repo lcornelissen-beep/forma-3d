@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { useT } from './useT';
 import { useDock } from './dock';
 import { allRoofFaces, roofFaceName, roofFacesText, type RoofFace } from '../core/roofFaces';
-import { commands, flyToView, openRecent, groupedCommands, runCommand, searchCommands } from '../app/commands';
+import { commands, flyToView, openAutosave, openRecent, groupedCommands, runCommand, searchCommands } from '../app/commands';
 import { comboFromEvent, isCustom, keyOf, resetKeys, setKey, useKeys } from '../app/keys';
 import { tbDims, tbItem, tbParams } from '../core/toolbox/catalog';
 import { METRIC_COARSE, THREAD_SIZES, threadEnds, threadSizeFor } from '../core/threads';
@@ -27,6 +27,7 @@ import { formatArea, formatVolume, formatLength, parseLength } from '../core/uni
 import { dinK } from '../core/sheetmetal';
 import { SECTIONS, cutList, sectionById, sectionLabel, type SectionKind } from '../core/frames';
 import { distanceBetween } from '../viewport/subpick';
+import { type AutosaveEntry, closedAutosaves } from '../io/autosave';
 import { recentList } from '../io/recent';
 import { evalVariables } from '../core/variables';
 import { ENGINEERING, MATERIALS, MATERIAL_GROUPS, finishesFor, materialById, splitMaterial } from '../core/materials';
@@ -2836,6 +2837,15 @@ function StartCard() {
   const t = useT();
   const lang = useStore((s) => s.lang);
   const recent = useMemo(() => recentList(), []);
+  // models of closed tabs that were never saved to a file
+  const [unsaved, setUnsaved] = useState<AutosaveEntry[]>([]);
+  useEffect(() => {
+    let on = true;
+    void closedAutosaves().then((list) => on && setUnsaved(list.filter((e) => !recentList().some((r) => r.name === `${e.name}.forma` && r.at >= e.at)).slice(0, 5)));
+    return () => {
+      on = false;
+    };
+  }, []);
   const when = (at: number) => new Date(at).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' });
   return (
     <div className="start-card" data-testid="start-card">
@@ -2855,6 +2865,21 @@ function StartCard() {
                 <button onClick={() => void openRecent(r)} data-testid={`start-recent-${i}`}>
                   <span>{r.name.replace(/\.forma$/, '')}</span>
                   <small>{when(r.at)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {unsaved.length > 0 && (
+        <>
+          <div className="start-sub">{t('start.autosaved')}</div>
+          <ul className="start-recent">
+            {unsaved.map((e, i) => (
+              <li key={e.id}>
+                <button onClick={() => void openAutosave(e)} data-testid={`start-autosaved-${i}`}>
+                  <span>{e.name || t('app.untitled')}</span>
+                  <small>{when(e.at)}</small>
                 </button>
               </li>
             ))}

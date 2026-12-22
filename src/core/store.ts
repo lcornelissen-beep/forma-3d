@@ -14,13 +14,15 @@ import { applyDraft, niceRound, pointAtDistance, rectWithTypedSize, type Draft }
 import { axisOf, faceLoops, mirrorSketch } from './sketchOps';
 import { type SavedView, type ExtThread, type Part, updateFeature, MIN_SIZE, emptyDocument, newId, nextName, removeFeatures, isSketch, layersOf, storeysOf, GROUND_STOREY, type Storey, layerState as layerStateOf, DEFAULT_LAYER, type Feature, type FormaDocument, type Layer, type Variable, type Vec2, type SketchFace, type HoleFeature, type HoleKind, type ImportFeature, normalizeHistory, moveFeature, elevationOf, findFeature, pushPullFor, type Mate, type SheetInfo, type RoofFeature, type WallFeature, type DormerFeature } from './model';
 import { dist, endTangent, outlineOf, tangentBulge } from './sketch';
-import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
+import { deserialize, serialize } from './persistence';
+import { followBodies } from './follow';
 import { parseDims, parseLength, type LengthUnit } from './units';
 import type { MeasurePick } from './measure';
 import { applyDimension, type DimRef } from './dimensions';
 import { rebuild } from './rebuild';
 import { unfoldPoint } from './sheetmetal';
 import { SECTIONS } from './frames';
+import { claimAutosave, keepAutosave, newAutosave, quickAutosave } from '../io/autosave';
 import { importDxf, type ImportedSketch } from '../io/dxf';
 import { expandChain, nearestSegment, wallGeometry } from './walls';
 import { defaultStair } from './arch';
@@ -214,7 +216,7 @@ export interface AppState {
   /** technical drawing sheet shown in the drawing dialog */
   /** tolerance frame or datum waiting to be placed on the drawing by a click */
   sheetPlace: { kind: 'gdt'; sym: import('./model').GdtSym; value: number; datum?: string } | { kind: 'datum'; letter: string } | null;
-  drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean; snaps?: import('../io/drawing').SheetResult['snaps']; page?: number; pages?: string[] } | null;
+  drawingSheet: { svg: string; scale: string; kind?: 'arch'; section?: boolean; snaps?: import('../io/drawing').SheetResult['snaps']; page?: number; pages?: string[]; lostDims?: number } | null;
   /** architect's PDF plan waiting in the import dialog */
   pdfPlan: { name: string; data: ArrayBuffer } | null;
   /** exploded view of the assembly, 0 = assembled … 1 = fully exploded */
@@ -464,22 +466,30 @@ export function toast(text: string, kind: Toast['kind'] = 'info') {
   setState({ toast: { id: ++toastId, text, kind } });
 }
 
-/** the last autosave did not fit: warned once, until one works again */
+/** the last autosave did not fit anywhere: warned once, until one works again */
 let autosaveFailed = false;
 
 function autosave(doc: FormaDocument) {
-  try {
-    localStorage.setItem(AUTOSAVE_KEY, serialize(doc));
-    autosaveFailed = false;
-  } catch {
+  void keepAutosave(serialize(doc), doc.name, doc.features.length).then((ok) => {
     // storage full or unavailable: saving to a file still works, so say it
-    if (!autosaveFailed) toast(t('toast.autosaveFailed'), 'error');
-    autosaveFailed = true;
-  }
+    if (!ok && !autosaveFailed) toast(t('toast.autosaveFailed'), 'error');
+    autosaveFailed = !ok;
+  });
 }
 
 /** Every model change goes through here: one undo step per commit. */
 export function commit(doc: FormaDocument, extra: Partial<AppState> = {}) {
+  // holes, picked edges, sketches on faces and drawing dimensions go along with the changed body
+  apply(followBodies(state.doc, doc).doc, extra);
+}
+
+/** Puts another model on screen (opened, shared or empty). It gets its own autosave; the one before keeps its own. */
+export function openDocument(doc: FormaDocument, extra: Partial<AppState> = {}) {
+  newAutosave();
+  apply(doc, { selection: [], draft: null, fitRequest: state.fitRequest + 1, ...extra });
+}
+
+function apply(doc: FormaDocument, extra: Partial<AppState>) {
   doc = normalizeHistory(state.doc, doc);
   // lasting mates: parts follow the faces they are mated to
   if (doc.mates?.length) doc = solveMates(doc).doc;
@@ -688,7 +698,8 @@ export function draftContext() {
 /** Preview document while dragging; same function that is used for commit. */
 export function previewDoc(s: AppState = state): FormaDocument {
   if (!s.draft) return s.doc;
-  return applyDraft(s.doc, s.draft, { newId: () => 'preview', rectName: '', pushPullName: '', polylineName: '', circleName: '' }) ?? s.doc;
+  const doc = applyDraft(s.doc, s.draft, { newId: () => 'preview', rectName: '', pushPullName: '', polylineName: '', circleName: '' });
+  return doc ? followBodies(s.doc, doc).doc : s.doc;
 }
 
 export function cancelDraft() {
@@ -1018,13 +1029,13 @@ export function convertEntities(): boolean {
 /** Replaces the model with an empty part (one undo step brings the old one back). Keeps the units. */
 export function newProject() {
   const fresh = emptyDocument(t('app.untitled'));
-  commit({ ...fresh, units: state.doc.units }, { selection: [], subSel: [], draft: null, fitRequest: state.fitRequest + 1 });
+  openDocument({ ...fresh, units: state.doc.units });
 }
 
 export function loadDocumentText(text: string, fileName: string): boolean {
   try {
     const doc = deserialize(text);
-    commit(doc, { selection: [], draft: null, fitRequest: state.fitRequest + 1 });
+    openDocument(doc);
     toast(t('toast.opened', { name: fileName }));
     return true;
   } catch (e) {
@@ -1033,17 +1044,25 @@ export function loadDocumentText(text: string, fileName: string): boolean {
   }
 }
 
-export function restoreAutosave() {
-  try {
-    const raw = localStorage.getItem(AUTOSAVE_KEY);
+/** Brings back the model this tab had last (or the newest one, in a new tab). */
+export async function restoreAutosave() {
+  const small = quickAutosave();
+  const show = (raw: string | null, elsewhere: boolean) => {
     if (!raw) return;
-    const doc = deserialize(raw);
-    if (!doc.features.length) return;
-    setState({ doc, fitRequest: state.fitRequest + 1 });
-    toast(t('toast.recovered'));
-  } catch {
-    /* ignore broken autosave */
-  }
+    try {
+      const doc = deserialize(raw);
+      if (!doc.features.length) return;
+      setState({ doc, fitRequest: state.fitRequest + 1 });
+      toast(t(elsewhere ? 'toast.openElsewhere' : 'toast.recovered'));
+    } catch {
+      /* ignore broken autosave */
+    }
+  };
+  if (small !== null) show(small, false);
+  const saved = await claimAutosave(small);
+  // something was drawn or opened in the meantime: that stays
+  if (small === null && !state.past.length && !state.doc.features.length) show(saved.data, saved.elsewhere);
+  else if (small !== null && saved.elsewhere && state.doc.features.length) toast(t('toast.openElsewhere'));
 }
 
 export function setTheme(theme: Theme) {
@@ -1679,6 +1698,7 @@ export function applyFix(featureId: string, code: string): boolean {
   const fix = fixFor(state.doc, featureId, code);
   if (fix.patch) editFeature(featureId, fix.patch);
   else toggleSuppress([featureId]);
+  if (fix.key === 'fix.edges') setState({ selection: [featureId], tool: 'select', edgePick: featureId, hint: 'hint.pickEdges' });
   return true;
 }
 

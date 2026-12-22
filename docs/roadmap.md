@@ -542,3 +542,10 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Getriebemotor: Lagerdeckel mit Radialwellendichtring und vier ISO 4762, Gussrippen, Ölstands- und Ölablassschraube DIN 908, Entlüftungsventil, Zwischengehäuse als Gusskonus, Flansch-Lagerschild mit Zentrierbund, B-Lagerschild, gezogene Lüfterhaube mit Ringgitter, Ringschraube DIN 580 ab Baugröße 100.
 - ISO 15552: Kolbenstange mit Gewindezapfen und Fasen, Führungsbuchse mit Abstreifer, Deckelschrauben mit Fase; Spannbuchsen der Zahnscheiben gedreht.
 - Bewegungsstudie: Zeitschritt bis 0,5 s pro Bild (große Maschinen laufen auch bei wenigen Bildern pro Sekunde in Echtzeit); stehende Teile werden auch während der Bewegung zusammengefasst, Teile mit Gelenk bleiben einzeln.
+
+## Technik 42 (Sicherung und mitwandernde Bezüge, 22.12.)
+- Sicherung (`src/io/autosave.ts`): jeder Tab sichert sein Modell in einen eigenen IndexedDB-Eintrag (auch weit über 5 MB), kleine Modelle zusätzlich sofort in `localStorage`. Ist ein Modell in zwei Tabs offen, sagt FORMA es und sichert getrennt. Öffnen, Teilen-Link und „Neues Teil“ (`openDocument()`) beginnen einen neuen Eintrag; der alte steht auf der Startkarte unter „Automatisch gesichert“ (die 12 neuesten).
+- Bezüge (`src/core/follow.ts`, aufgerufen in `commit()` und in der Vorschau): ändert sich ein Körper, wandern Bohrungen, einzeln gewählte Kanten, Skizzen auf Flächen, verschobene Flächen, Gewinde, 3D-Toleranzen und Handmaße/Symbole der Zeichnung mit. Regel: Mitte bleibt Mitte, sonst bleibt der Abstand zur näheren Kante; gleichmäßige Reihen bleiben zusammen; auf runden Teilen zählt die Lage zur Achse. Beim Öffnen und Rückgängigmachen wird nichts verschoben.
+- Verlorene Bezüge: Fehler `edge-lost` (Kante gibt es nicht mehr, mit Knopf „Kanten neu wählen“), Handmaße ohne Kante sind auf dem Blatt rot.
+- Grenzen: Körper aus Drehen, Austragen, Loft, Blech und Import haben keine mitwandernden Bezüge; Handmaße an Verrundungsenden wandern nicht mit und werden rot; in der Schnittansicht wird nichts als verloren markiert.
+- Test: follow.test.ts, autosave.test.ts, occ.test.ts, e2e/follow-and-autosave.spec.ts.

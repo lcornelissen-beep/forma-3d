@@ -185,6 +185,7 @@ function DrawingDialog() {
     <div className="overlay overlay-top" onMouseDown={close}>
       <div className="dialog drawing-dialog" role="dialog" aria-label={t('drawing.title')} onMouseDown={(e) => e.stopPropagation()} data-testid="drawing-dialog">
         <h2>{t(sheet.kind === 'arch' ? 'drawing.archTitle' : 'drawing.title')} <span className="muted small" data-testid="drawing-scale">{t('drawing.scale', { s: sheet.scale })}</span></h2>
+        {!!sheet.lostDims && <p className="small" role="alert" data-testid="drawing-lost">{t('drawing.dim.lost')}</p>}
         {sheet.kind === 'arch' ? (
           <img className="drawing-sheet" src={url} alt={t('drawing.title')} />
         ) : (
@@ -716,7 +717,7 @@ export function App() {
   const photo = useStore((s) => s.photo);
   const panelsHidden = useStore((s) => s.panelsHidden);
   useEffect(() => {
-    restoreAutosave();
+    void restoreAutosave();
     void openSharedFromUrl();
     const onHash = () => void openSharedFromUrl();
     window.addEventListener('hashchange', onHash);

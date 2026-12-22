@@ -12,7 +12,7 @@ Viewport (Three.js)  ◄── rebuild(previewDoc) ◄──  Dokument (Feature-
 - **Dokument** (`FormaDocument`): reine, serialisierbare Feature-Liste (`rect`, `pushpull`, später mehr). Das ist das Dateiformat.
 - **Rebuild** (`rebuild()`): rechnet die History in Formen um. Wirft nie; Fehler werden pro Feature gemeldet und in der Zeitleiste angezeigt.
 - **Draft** (`applyDraft()`): eine laufende Interaktion (Ziehen) wird als Funktion `Dokument → Dokument` beschrieben. Dieselbe Funktion erzeugt die Live-Vorschau und den Commit. So kann die Vorschau nie vom Ergebnis abweichen.
-- **Store**: kleiner eigener Store mit `useSyncExternalStore`. Undo/Redo über unveränderliche Snapshots (bis 200 Schritte). Autosave in `localStorage` nach jedem Commit.
+- **Store**: kleiner eigener Store mit `useSyncExternalStore`. Undo/Redo über unveränderliche Snapshots (bis 200 Schritte). Autosave nach jedem Commit: je Tab ein eigener Eintrag in IndexedDB (`src/io/autosave.ts`), kleine Modelle zusätzlich sofort in `localStorage`.
 - **Viewport**: liest den Store, baut Szene neu, übersetzt Maus in Drafts (Raycasting, Einrasten, Achsprojektion).
 - **Befehlsregister**: eine Liste für Palette, Shortcuts und Buttons, mit Synonymen.
 

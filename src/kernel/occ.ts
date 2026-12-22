@@ -22,7 +22,7 @@ export interface MeshData {
 
 export interface KernelError {
   featureId: string;
-  code: 'fillet-radius' | 'shell-thickness' | 'split-plane' | 'face-move' | 'mold-geometry' | 'kernel';
+  code: 'fillet-radius' | 'edge-lost' | 'shell-thickness' | 'split-plane' | 'face-move' | 'mold-geometry' | 'kernel';
 }
 
 export interface BodyResult {
@@ -469,13 +469,13 @@ export async function inspectImport(r: R, imp: NonNullable<BodySpec['imported']>
  * Reach around each picked point that only takes in the edge nearest to it (world → OCC: x, −z, y). The point may
  * lie up to 10 mm off its edge (coarse display mesh, small changes); on thin plates other edges are closer than that.
  */
-function nearestEdges(r: R, shape: Shape, points: { x: number; y: number; z: number }[]): { at: [number, number, number]; reach: number }[] {
+function nearestEdges(r: R, shape: Shape, points: { x: number; y: number; z: number }[]): { at: [number, number, number]; reach: number; lost: boolean }[] {
   const edges = shape.edges;
   return points.map((p) => {
     const at: [number, number, number] = [p.x, -p.z, p.y];
     const vertex = r.makeVertex(at);
     const nearest = Math.min(...edges.map((e) => r.measureDistanceBetween(e, vertex)));
-    return { at, reach: Math.min(0.01, nearest + 1e-6) };
+    return { at, reach: Math.min(0.01, nearest + 1e-6), lost: nearest > 0.01 };
   });
 }
 
@@ -584,7 +584,11 @@ export function buildShape(r: R, spec: BodySpec, opts: { cosmeticThreads?: boole
   for (const f of spec.fillets) {
     if (f.edges !== 'picked' || !f.points?.length) continue;
     try {
-      const picks = nearestEdges(r, shape, f.points);
+      const all = nearestEdges(r, shape, f.points);
+      const picks = all.filter((k) => !k.lost);
+      // the edge is gone (e.g. its body was changed a lot): say so instead of blaming the radius
+      if (picks.length < all.length) errors.push({ featureId: f.id, code: 'edge-lost' });
+      if (!picks.length) continue;
       const filter = (e: Replicad.EdgeFinder) => e.either(picks.map((k) => (g: Replicad.EdgeFinder) => g.withinDistance(k.reach, k.at)));
       shape = (f.mode === 'round' ? shape.fillet(f.radius2 ? [f.radius, f.radius2] : f.radius, filter) : shape.chamfer(f.radius, filter)) as Shape;
     } catch {
