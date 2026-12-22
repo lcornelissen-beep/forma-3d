@@ -8,7 +8,7 @@ import { niceRound } from './draft';
 
 export interface Fix {
   /** i18n key of the button text */
-  key: 'fix.upto' | 'fix.flange' | 'fix.guide' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
+  key: 'fix.upto' | 'fix.flange' | 'fix.guide' | 'fix.twist' | 'fix.thickness' | 'fix.radius' | 'fix.edges' | 'fix.split' | 'fix.count' | 'fix.height' | 'fix.hole' | 'fix.suppress';
   /** length shown in the button (m) */
   length?: number;
   count?: number;
@@ -58,6 +58,7 @@ export function fixFor(doc: FormaDocument, featureId: string, code: RebuildError
     const v = f.radius > 0 ? Math.min(niceBelow(f.radius / 2), round(f.radius * 0.6)) : niceBelow(minDim * 0.1) || 0.001;
     if (v > 0) return { key: 'fix.radius', length: v, patch: { radius: v, ...(f.radius2 ? { radius2: Math.min(niceBelow(f.radius2 / 2), round(f.radius2 * 0.6)) } : {}) } };
   }
+  if (f.type === 'fillet' && code === 'edge-lost') return { key: 'fix.edges', patch: { points: [] } };
   if (f.type === 'split' && code === 'split-plane' && box) {
     const mid = f.axis === 'x' ? (box.x0 + box.x1) / 2 : f.axis === 'y' ? (box.y0 + box.y1) / 2 : (box.z0 + box.z1) / 2;
     return { key: 'fix.split', patch: { offset: round(mid), ...(f.gap !== undefined && !(f.gap >= 0) ? { gap: 0 } : {}) } };

@@ -11,6 +11,7 @@ import { addKit } from '../core/machineKit';
 import { translate, type MessageKey } from '../i18n';
 import { saveFile } from './files';
 import { questionWords } from '../ui/help';
+import { type AutosaveEntry, dropAutosave, readAutosave } from '../io/autosave';
 import { type RecentEntry, recentList, rememberRecent } from '../io/recent';
 import { listVersions, saveVersion } from '../io/versions';
 import { openMacros } from './macros';
@@ -221,6 +222,13 @@ export async function openRecent(r: RecentEntry) {
   store.loadDocumentText(text, r.name);
 }
 
+/** Opens the automatic save of a tab that was closed. */
+export async function openAutosave(e: AutosaveEntry) {
+  const data = await readAutosave(e.id);
+  if (data === null) return store.toast(store.t('start.recentGone', { name: e.name || 'forma' }), 'error');
+  if (store.loadDocumentText(data, e.name || 'forma')) void dropAutosave(e.id);
+}
+
 /** Copies a link that contains the whole model (nothing is uploaded). */
 /** Saves the current model as the next numbered version (same as the Save button in the Versions list). */
 export async function saveVersionNow() {
@@ -258,7 +266,7 @@ export async function openSharedFromUrl() {
   history.replaceState(null, '', location.pathname + location.search);
   try {
     const doc = await decodeDoc(code);
-    store.commit(doc, { selection: [], draft: null, fitRequest: store.getState().fitRequest + 1 });
+    store.openDocument(doc);
     store.toast(store.t('share.opened', { name: doc.name }));
   } catch (e) {
     store.toast(store.t((e as Error).message), 'error');
@@ -590,6 +598,7 @@ export function refreshDrawing(page?: number) {
       svg: sheet.svg,
       scale: sheet.scaleLabel,
       snaps: sheet.snaps,
+      ...(sheet.lostDims ? { lostDims: sheet.lostDims } : {}),
       ...(lastDrawing.section ? { section: true } : {}),
       ...(n > 1 ? { page: i, pages: lastDrawing.pages.map((p) => p.name) } : {}),
     },

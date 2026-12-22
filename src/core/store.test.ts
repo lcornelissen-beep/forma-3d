@@ -149,3 +149,34 @@ describe('store: arcs, grips, presets', () => {
     expect(mem.get('forma.nav')).toBe('solidworks');
   });
 });
+
+describe('store: autosave', () => {
+  it('says so once when the browser storage is full', async () => {
+    const storage = globalThis.localStorage;
+    vi.stubGlobal('localStorage', { ...storage, setItem: () => { throw new Error('QuotaExceededError'); } });
+    store.commit(store.getState().doc);
+    await vi.waitFor(() => expect(store.getState().toast).toMatchObject({ kind: 'error', text: expect.stringContaining('Strg+S') }));
+    store.setState({ toast: null });
+    store.commit(store.getState().doc);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.getState().toast).toBeNull();
+    vi.stubGlobal('localStorage', storage);
+    store.commit(store.getState().doc);
+    expect(mem.has('forma.autosave.v1')).toBe(true);
+  });
+
+  it('opening another state of the same model leaves its holes where the file has them', () => {
+    const plate = (w: number) => ({ ...store.getState().doc, features: [
+      { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w, h: 0.06 },
+      { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.01 },
+      { id: 'h', type: 'hole', name: 'H', target: 'p', point: { x: 0.09, y: 0.01, z: 0.01 }, normal: { x: 0, y: 1, z: 0 }, kind: 'simple', diameter: 0.005 },
+    ] as import('./model').Feature[] });
+    const x = () => (store.getState().doc.features.find((f) => f.id === 'h') as { point: { x: number } }).point.x;
+    store.loadDocumentText(JSON.stringify(plate(0.1)), 'a');
+    store.loadDocumentText(JSON.stringify(plate(0.14)), 'b');
+    expect(x()).toBe(0.09);
+    store.undo();
+    store.editFeature('r', { w: 0.14 });
+    expect(x()).toBeCloseTo(0.13, 9);
+  });
+});

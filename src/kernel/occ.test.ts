@@ -440,6 +440,30 @@ describe('single picked edges', () => {
     expect(h.errors).toEqual([]);
     expect(volume(h.mesh!)).toBeLessThan(24 - Math.PI * 0.25 - 0.01);
   });
+  it('thin plate: one picked edge rounds one edge, not its neighbours within 10 mm', () => {
+    // 100 × 60 × 8 mm, top edge at the front; the bottom edge is only 8 mm away
+    const thin: FormaDocument = {
+      ...emptyDocument(),
+      features: [
+        { id: 'r', type: 'rect', name: 'R', x: 0, y: 0, w: 0.1, h: 0.06 },
+        { id: 'p', type: 'pushpull', name: 'P', target: 'r', distance: 0.008 },
+        { id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.002, edges: 'picked', mode: 'round', points: [{ x: 0.05, y: 0.008, z: 0.06 }] },
+      ],
+    };
+    const [spec] = allBodySpecs(thin);
+    const removed = (1 - Math.PI / 4) * 2 ** 2 * 100; // mm³
+    expect(bodyProps(replicad, spec).volume * 1e9).toBeCloseTo(48000 - removed, 1);
+  });
+  it('an edge that is gone is reported; the ones that are left are still rounded', () => {
+    const gone = { x: 9, y: 1, z: 0 };
+    const build = (points: { x: number; y: number; z: number }[]) => buildBody(replicad, allBodySpecs(plate([{ id: 'f', type: 'fillet', name: 'F', target: 'p', radius: 0.5, edges: 'picked', mode: 'round', points }]))[0]);
+    const all = build([gone]);
+    expect(all.errors).toEqual([{ featureId: 'f', code: 'edge-lost' }]);
+    expect(volume(all.mesh!)).toBeCloseTo(24, 3);
+    const some = build([gone, { x: 4, y: 1, z: 0 }]);
+    expect(some.errors).toEqual([{ featureId: 'f', code: 'edge-lost' }]);
+    expect(volume(some.mesh!)).toBeCloseTo(24 - (1 - Math.PI / 4) * 0.25 * 2, 2);
+  });
   it('hole wizard: plain, countersink, counterbore, from the top and from a side', () => {
     const top = { x: 2, y: 2, z: 1.5 };
     const up = { x: 0, y: 1, z: 0 };

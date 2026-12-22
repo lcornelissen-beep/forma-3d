@@ -61,6 +61,8 @@ export interface SheetResult {
   /** paper : model, e.g. 1/20 */
   scale: number;
   scaleLabel: string;
+  /** hand-set dimensions whose edge or hole is gone (drawn red) */
+  lostDims?: number;
 }
 
 const W = 420;
@@ -577,6 +579,9 @@ export function sheetNote(n: SheetNote, v: ProjectedView, s: number, ox: number,
   return `<g class="gdt" data-gdt="${n.sym}" stroke="#000" stroke-width="0.25" fill="none">${out.join('')}</g>`;
 }
 
+/** colour of dimensions that lost their edge (on the white sheet) */
+const LOST = '#c62828';
+
 /** Hand-set dimension on the sheet: view placement (origin, scale) turns view mm into paper mm. */
 export function sheetDim(d: SheetDim, v: ProjectedView, s: number, ox: number, oy: number, lang: 'de' | 'en'): string {
   const P = (p: [number, number]) => [ox + (p[0] - v.box[0]) * s, oy + (p[1] - v.box[1]) * s] as const;
@@ -663,9 +668,16 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   // dimensions set by hand, and the points they can snap to
   const placed = { front: [front, fx, fyAligned], top: [top, tx, ty], left: [left, lx, ly] } as const;
   const onPage = (x: { sheet?: number }) => (x.sheet ?? 0) === (meta.page?.index ?? 0);
+  let lostDims = 0;
   for (const d of (meta.info?.dims ?? []).filter(onPage)) {
     const [v, x, y] = placed[d.view];
-    parts.push(sheetDim(d, v, scale, x, y, meta.lang));
+    // an end that lies on nothing any more (its edge or hole is gone) makes the dimension wrong: show it
+    // (a section shows less than the view the dimension was set in, so nothing is claimed there)
+    const pts = v.view === 'section' ? [] : viewSnaps(v);
+    const lost = pts.length > 0 && [d.a, d.b].some((p) => !pts.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05));
+    if (lost) lostDims++;
+    const svg = sheetDim(d, v, scale, x, y, meta.lang);
+    parts.push(lost ? `<g class="lost">${svg.replace(/#000/g, LOST)}</g>` : svg);
   }
   for (const n of (meta.info?.notes ?? []).filter(onPage)) {
     const [v, x, y] = placed[n.view];
@@ -805,7 +817,7 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
   const svg =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" data-scale="${esc(scaleLabel(scale))}">` +
-    `<style>text{font-family:"Helvetica Neue",Arial,sans-serif;fill:#000;stroke:none}.label{font-size:3.5px}.dim{font-size:3.5px}.small{font-size:2.5px}.mid{font-size:3.5px}.big{font-size:5px;font-weight:600}</style>` +
+    `<style>text{font-family:"Helvetica Neue",Arial,sans-serif;fill:#000;stroke:none}.label{font-size:3.5px}.dim{font-size:3.5px}.small{font-size:2.5px}.mid{font-size:3.5px}.big{font-size:5px;font-weight:600}.lost text{fill:${LOST}}</style>` +
     `<defs>${hatchPattern('hatch', scale)}</defs>` +
     `<rect width="${W}" height="${H}" fill="#fff"/>` +
     `<rect x="${FRAME.x0}" y="${FRAME.y0}" width="${FRAME.x1 - FRAME.x0}" height="${FRAME.y1 - FRAME.y0}" fill="none" stroke="#000" stroke-width="0.7"/>` +
@@ -814,5 +826,5 @@ export function buildSheet(views: ProjectedView[], meta: SheetMeta): SheetResult
     title +
     note +
     `</svg>`;
-  return { svg, scale, scaleLabel: scaleLabel(scale), snaps };
+  return { svg, scale, scaleLabel: scaleLabel(scale), snaps, lostDims };
 }

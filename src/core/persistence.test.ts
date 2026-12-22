@@ -21,6 +21,7 @@ const all: Feature[] = [
   { id: 'lo', type: 'loft', name: 'LO', target: 'r', tool: 'c' },
   { id: 'sw', type: 'sweep', name: 'SW', target: 'c', path: 'l' },
   { id: 'h', type: 'hole', name: 'H', target: 'p', point: { x: 0.5, y: 1, z: 0.5 }, normal: { x: 0, y: 1, z: 0 }, kind: 'countersink', diameter: 0.0066, headDiameter: 0.013, angle: 90 },
+  { id: 'fp', type: 'fillet', name: 'FP', target: 'p', radius: 0.1, edges: 'picked', mode: 'round', points: [{ x: 0.5, y: 1, z: 0 }] },
 ];
 
 describe('file format', () => {

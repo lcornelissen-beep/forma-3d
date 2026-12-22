@@ -68,4 +68,10 @@ test('round single picked edges of a box', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('pick-edges')).not.toHaveClass(/on/);
   await page.screenshot({ path: 'test-results/99-edge-fillet.png' });
+
+  // the model is still there after a reload
+  await page.reload();
+  await expect(history).toContainText('Verrundung 1');
+  await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
+  await expect(history.locator('.has-error')).toHaveCount(0);
 });
