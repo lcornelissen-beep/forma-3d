@@ -1,4 +1,5 @@
 import type { SketchConstraint } from './constraints';
+import type { SketchDim } from './sketchDims';
 import type { LengthUnit } from './units';
 
 /** SubD cage points moved by hand: vertex index → offset (x, height, plan y) in m. */
@@ -28,6 +29,8 @@ export interface RectFeature {
   cornerRadius?: number;
   /** layer id; missing = default layer '0' */
   layer?: string;
+  /** dimensions placed on the sketch (Smart Dimension), they drive it */
+  dims?: SketchDim[];
 }
 
 /** Extrudes a closed sketch (rectangle, closed polyline, circle) along world Y. Negative distance extrudes downwards. */
@@ -114,6 +117,8 @@ export interface PolylineFeature {
   construction?: boolean;
   /** sketch relations (horizontal, length, parallel …), kept true by the solver */
   constraints?: SketchConstraint[];
+  /** dimensions placed on the sketch (Smart Dimension), they drive it */
+  dims?: SketchDim[];
   /** layer id; missing = default layer '0' */
   layer?: string;
   /**
@@ -140,6 +145,8 @@ export interface CircleFeature {
   layer?: string;
   /** ISO 286 fit of the round pocket (H…) or round body (h, g, f …) in drawings */
   fit?: import('./fits').Fit;
+  /** dimensions placed on the sketch (Smart Dimension), they drive it */
+  dims?: SketchDim[];
 }
 
 /** Rounds or chamfers edges of the body created by a push/pull (computed by the CAD kernel). */

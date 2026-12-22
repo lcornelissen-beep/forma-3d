@@ -129,6 +129,7 @@ const PICTURES: Record<string, () => ReactNode[]> = {
   'pick.vertex': () => [...cube(), circ(...iso(9, 17, 9), 3, 'a2')],
   selectAll: () => [...box(-22, 0, -4, 10, 10, 10, 'a'), ...box(0, 0, -10, 10, 16, 10, 'a'), <rect key={key()} x="5" y="5" width="54" height="38" className="nd" />],
   delete: () => [...cube(), line([[14, 8], [50, 42]], 'lr'), line([[50, 8], [14, 42]], 'lr')],
+  'tool.dim': () => [poly([[14, 20], [50, 20], [50, 40], [14, 40]], 'pl'), line([[14, 17], [14, 6]], 'l'), line([[50, 17], [50, 6]], 'l'), ...arrow(32, 9, 14, 9), ...arrow(32, 9, 50, 9), text(25, 34, '50', 'txa')],
   'tool.measure': () => [...plate(), ...arrow(...iso(0, 0, 21), ...iso(-13, 0, 21)), ...arrow(...iso(0, 0, 21), ...iso(13, 0, 21)), text(17, 14, '120', 'txa')],
   massProps: () => [...cube(), circ(32, 22, 5, 'hole'), path('M32 17A5 5 0 0137 22H27A5 5 0 0132 27Z', 'a2'), text(53, 42, 'kg', 'txa')],
   'tool.wall': () => [...box(-18, -4, -2, 36, 20, 5, 'a')],

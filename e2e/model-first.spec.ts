@@ -132,6 +132,8 @@ test.describe('phone', () => {
     await expect(sheet).toHaveAttribute('data-stop', '1');
     const before = await at(page, 0.05, 0.02, 0.03);
     const pull = async (dy: number) => {
+      // wait until the sheet has come to rest, the grip moves with it
+      await page.getByTestId('sheet-grip').click({ trial: true });
       const g = (await page.getByTestId('sheet-grip').boundingBox())!;
       const [x, y] = [g.x + g.width / 2, g.y + g.height / 2];
       await page.mouse.move(x, y);

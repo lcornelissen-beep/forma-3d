@@ -20,6 +20,7 @@ import { AUTOSAVE_KEY, deserialize, serialize } from './persistence';
 import { parseDims, parseLength, type LengthUnit } from './units';
 import type { MeasurePick } from './measure';
 import { applyDimension, type DimRef } from './dimensions';
+import { dimShape, dimSketch, withSketchDim, type SketchDim } from './sketchDims';
 import { rebuild } from './rebuild';
 import { unfoldPoint } from './sheetmetal';
 import { SECTIONS } from './frames';
@@ -30,7 +31,7 @@ import { defaultDormer, dormerSides, roofFaceSize } from './dormer';
 import { splitMaterial } from './materials';
 import { applyParams, evalVariables, usesVariables } from './variables';
 
-export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole' | 'measure';
+export type Tool = 'select' | 'line' | 'rect' | 'circle' | 'pushpull' | 'offset' | 'door' | 'window' | 'stair' | 'trim' | 'hole' | 'measure' | 'dim';
 export type Theme = 'dark' | 'light';
 export type SegmentMode = 'line' | 'arc';
 export type NavPreset = 'forma' | 'solidworks' | 'fusion' | 'autocad' | 'blender' | 'sketchup';
@@ -597,7 +598,7 @@ export interface SketchOn {
   body?: string;
 }
 
-const SKETCH_TOOLS: Tool[] = ['line', 'rect', 'circle', 'trim', 'offset'];
+const SKETCH_TOOLS: Tool[] = ['line', 'rect', 'circle', 'trim', 'offset', 'dim'];
 
 /**
  * Main plane a sketch is drawn on, as a sketch face (top without angle = none, drawn in plan at its height).
@@ -671,12 +672,12 @@ export function extrudeSketch(sketchId: string, distance: number): boolean {
 export function setTool(tool: Tool, segmentMode: SegmentMode = 'line', wallMode = false, splineMode = false, roomMode = false) {
   // a tool of the other workspace (shortcut or command) switches over to it
   if (wallMode || roomMode || tool === 'door' || tool === 'window' || tool === 'stair') setWorkspace('arch');
-  else if (tool === 'hole' || splineMode) setWorkspace('model');
+  else if (tool === 'hole' || tool === 'dim' || splineMode) setWorkspace('model');
   if (state.quick?.kind === 'fillet' && state.edgePick) setState({ edgePick: null });
   // leaving the sketch tools ends sketch mode (and gives the plane choice back to "face under the mouse")
   const endSketch = state.sketchOn && (!SKETCH_TOOLS.includes(tool) || wallMode || roomMode);
   setState({
-    tool, subSel: [], measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode,
+    tool, subSel: [], measure: [], draft: null, snap: null, hint: tool === 'measure' ? 'hint.measure.first' : tool === 'dim' ? 'hint.dim.first' : null, quick: null, segmentMode, contextMenu: null, wallMode: tool === 'line' && wallMode, splineMode: tool === 'line' && !wallMode && splineMode, roomMode: tool === 'rect' && roomMode,
     ...(endSketch ? { sketchOn: null, ...(state.sketchOn?.plane ? { workPlane: 'auto' as const, planeOffset: 0, planeAngle: 0 } : {}) } : {}),
   });
 }
@@ -1166,6 +1167,32 @@ export function setTutorialStep(step: number | null, id?: string) {
 }
 
 /** Typed value on a dimension label in the viewport. */
+/** Smart Dimension: puts a dimension on a sketch (one undo step); `text` = typed value that drives the sketch. */
+export function addSketchDimension(sketchId: string, dim: SketchDim, text?: string): boolean {
+  let doc = withSketchDim(state.doc, sketchId, dim);
+  if (!doc) return false;
+  if (text && text.trim()) {
+    const f = dimSketch(doc, sketchId);
+    const sh = f && dimShape(f, dim);
+    const v = parseLength(text, state.displayUnit);
+    const next = sh && v !== null ? applyDimension(doc, sketchId, sh.ref, v) : null;
+    if (!next) {
+      toast(t('props.invalid'), 'error');
+      return false;
+    }
+    doc = next;
+  }
+  commit(doc, { editedParameter: true });
+  return true;
+}
+
+/** Removes a placed dimension (the sketch keeps its size). */
+export function removeSketchDimension(sketchId: string, index: number) {
+  const f = dimSketch(state.doc, sketchId);
+  if (!f?.dims?.[index]) return;
+  commit(updateFeature(state.doc, sketchId, { dims: f.dims.filter((_, i) => i !== index) } as never));
+}
+
 export function editDimension(featureId: string, ref: DimRef, text: string): boolean {
   const v = parseLength(text, state.displayUnit);
   const doc = v === null ? null : applyDimension(state.doc, featureId, ref, v);

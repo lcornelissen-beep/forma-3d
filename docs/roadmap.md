@@ -552,7 +552,15 @@ Die Punkte unten gehen in diesen Phasen auf.
 - ISO 15552: Kolbenstange mit Gewindezapfen und Fasen, Führungsbuchse mit Abstreifer, Deckelschrauben mit Fase; Spannbuchsen der Zahnscheiben gedreht.
 - Bewegungsstudie: Zeitschritt bis 0,5 s pro Bild (große Maschinen laufen auch bei wenigen Bildern pro Sekunde in Echtzeit); stehende Teile werden auch während der Bewegung zusammengefasst, Teile mit Gelenk bleiben einzeln.
 
-## Technik 41 (Alle Schwachstellen und die drei Konzepte aus dem Test, 22.12.)
+## Technik 41 (Bemaßen und Skizzenanzeige wie SolidWorks, 22.12.)
+- Skizzen liegen nur noch ~0,2 % ihrer Größe über der Fläche (`sketchLift`, 0,05–3 mm statt fest 3–10 mm). Griffe sitzen genau auf den Ecken; Füllung und Umriss ohne Spalt, auch bei 80-mm-Teilen in der Perspektive.
+- Maße im Modell im Stil von SolidWorks: Maßhilfslinien, Maßlinie ≥ 26 px neben der Kante mit Pfeilen (innen, wenn Platz), Ø-Bezugslinie bei Kreisen. Gezeichnet als SVG in der Maßebene; nur freie Beschriftungen weichen einander aus.
+- Werkzeug „Bemaßen“ (Smart Dimension, Taste B, `tool.dim`): Kante oder Kreis anklicken → Maß ablegen → Wert tippen. Punkt + zweiter Punkt (Skizzenpunkt, Körperecke, Kantenmitte, Bohrungsmitte auf derselben Ebene) → Lagemaß waagrecht/senkrecht je nach Ablageort; der Wert verschiebt die Skizze. Abgelegte Maße werden gespeichert (`dims` an Rechteck/Linienzug/Kreis, `core/sketchDims.ts`), lassen sich ändern und mit × löschen.
+- Bohrungen rasten auch dann auf Skizzenecken ein, wenn die Skizze über dem Körper liegt (Treffer geht durch die Skizze auf den Körper).
+- Kontext-Aktionsleiste sitzt über den Maßlinien und fängt ausgeblendet keine Klicks mehr ab.
+- Test: e2e/smart-dimension.spec.ts.
+
+## Technik 42 (Alle Schwachstellen und die drei Konzepte aus dem Test, 22.12.)
 - **Modell ist die Oberfläche:** Seitenleisten sind zu und öffnen über Reiter (`SideTab`), Anheften bleibt gemerkt (`forma.pin`). Klick auf eine Fläche zeigt dort Maß (`core/faceDim.ts`), Ziehpfeil (`FaceArrow`, beginnt neben dem Klickpunkt, damit Teile weiter direkt verschoben werden können) und die drei wahrscheinlichsten Werkzeuge. Maße stehen am Mauszeiger mit zwei Feldern, Tab wechselt.
 - **Einfach und Profi:** Schalter in der Werkzeugleiste (`state.level`). Neue Nutzer starten in Einfach, bestehende in Profi. Alltagsnamen überall, im Profi-Modus steht der Fachbegriff dabei (`term.<befehl>` in i18n). Neue Befehle brauchen `cat.<befehl>` und ein Bild in `ui/pictures.tsx` (geprüft in `ui/catalog.test.ts`).
 - **Bühne statt leerer Raum:** `viewport/stage.ts` malt Studioboden, Wiese mit Himmel oder Halle mit 1-m-Raster ohne Tiefe hinter das Modell. Automatisch nur mit Grafikkarte, nach 60 langsamen Bildern schaltet sie sich ab; Befehl `stage`, Schlüssel `forma.stage`. Blanke Metalle zeigen Schliff, Fräsbahnen oder Strahlkorn (`machinedLook`). Tiefenschatten: Streifen auf flachen Böden behoben (Abtastung auf Pixelmitten).

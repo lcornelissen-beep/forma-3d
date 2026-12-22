@@ -64,6 +64,7 @@ const TOOLS: { id: Tool; icon: () => React.JSX.Element; cmd: string; label: Mess
   { id: 'door', icon: Icon.door, cmd: 'tool.door', label: 'tool.door', only: 'arch' },
   { id: 'window', icon: Icon.window, cmd: 'tool.window', label: 'tool.window', only: 'arch' },
   { id: 'stair', icon: Icon.stair, cmd: 'tool.stair', label: 'tool.stair', only: 'arch' },
+  { id: 'dim', icon: Icon.dim, cmd: 'tool.dim', label: 'tool.dim', only: 'model' },
   { id: 'measure', icon: Icon.measure, cmd: 'tool.measure', label: 'tool.measure' },
 ];
 
@@ -349,6 +350,7 @@ export function HintBar() {
     trim: ['hint.trim', 'hint.trim'],
     hole: ['hint.hole', 'hint.hole'],
     measure: ['hint.measure.first', 'hint.measure.second'],
+    dim: ['hint.dim.first', 'hint.dim.second'],
   };
   const wallMode = useStore((s) => s.wallMode);
   const inputMode = useStore((s) => s.inputMode);
@@ -3625,6 +3627,7 @@ export function ActionBar() {
   useEffect(() => setAll(false), [selection]);
   const ref = useRef<HTMLDivElement>(null);
   // like SolidWorks' context toolbar: fades out as the mouse moves away, comes back when it nears
+  const sheetPx = useStore((x) => x.sheetPx);
   const [fade, setFade] = useState(1);
   // where the body was clicked: the bar stays in full view while the mouse is there
   const click = useRef<{ x: number; y: number } | null>(null);
@@ -3640,7 +3643,7 @@ export function ActionBar() {
         const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
         const c = click.current;
         const d = Math.min(Math.hypot(dx, dy), c ? Math.hypot(c.x - e.clientX, c.y - e.clientY) : Infinity);
-        setFade(Math.max(0, Math.min(1, 1 - (d - 60) / 140)));
+        setFade(d > 180 ? 0 : 1); // there or gone: half faded text cannot be read
       });
     };
     window.addEventListener('pointermove', onMove);
@@ -3664,13 +3667,15 @@ export function ActionBar() {
   const w = width || ids.length * 40;
   const cx = (rect.x0 + rect.x1) / 2;
   const left = Math.min(Math.max(cx - w / 2, 8), window.innerWidth - w - 8);
-  // above the selection; under the top bar there is no room → below it
-  const above = rect.y0 - 52;
-  let top = above > 64 ? above : Math.min(rect.y1 + 12, window.innerHeight - 140);
+  // above the selection and clear of its dimension lines (they sit ~26 px outside the edge); under the top bar there is no room → below it
+  // on a phone the property sheet takes the lower part, the bar stays above it
+  const lowest = window.innerHeight - 140 - (phone ? sheetPx : 0);
+  const above = [rect.y0 - 92, rect.y0 - 52].find((y) => y > 64);
+  let top = Math.min(above ?? rect.y1 + 12, lowest);
   // on a big body its edge is far from the mouse: the bar comes to the click, below it (the pull arrow is there too)
   const at = byClick ? pointerAt() : null;
   const near = click.current ?? at;
-  if (near && !phone && Math.max(top - near.y, near.y - top - 44) > 180) top = Math.min(near.y + 40, window.innerHeight - 140);
+  if (near && !phone && Math.max(top - near.y, near.y - top - 44) > 180) top = Math.min(near.y + 40, lowest);
   // the size of the clicked face, the three likeliest tools with their name, the rest behind the dots
   const dim = selection.length === 1 ? faceDim(doc, selection[0], lastFace?.body === selection[0] ? lastFace.pull?.face : undefined) : null;
   const main = ids.filter((id) => id !== 'delete').slice(0, 3);

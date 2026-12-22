@@ -193,6 +193,18 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .dim.editable { cursor: text; }
 .dim.editable:hover { border-color: var(--accent); color: var(--accent); }
 .dim-input { width: 84px; outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.dim-svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.dim-svg .dim-line { stroke: var(--text); stroke-width: 1; fill: none; opacity: 0.85; }
+.dim-svg .dim-line .dim-arrow { fill: var(--text); stroke: none; }
+.dim-svg .dim-line.preview { stroke: var(--accent); opacity: 1; }
+.dim-svg .dim-line.preview .dim-arrow { fill: var(--accent); }
+.dim-svg .dim-hover, .dim-svg .dim-pick { fill: var(--accent); stroke: var(--surface-solid); stroke-width: 2; }
+.dim-svg .dim-pick { fill: var(--warning); }
+.dim-svg .dim-hover-line { stroke: var(--accent); stroke-width: 4; fill: none; stroke-linecap: round; opacity: 0.8; }
+.dim.dim-lined { padding: 2px 5px; box-shadow: none; }
+.dim.dim-preview { border-color: var(--accent); color: var(--accent); pointer-events: none; }
+.dim-del { position: absolute; left: 0; top: 0; pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-solid); color: var(--danger); font-size: var(--text-s); line-height: 1; cursor: pointer; }
+.dim-del:hover { border-color: var(--danger); }
 .kernel-pending { position: absolute; top: calc(100% + 54px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: var(--text-xs); color: var(--text-muted); padding: 2px var(--space-3); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); animation: pulse 1.2s var(--ease) infinite alternate; }
 @keyframes pulse { from { opacity: 0.4; } }
 .field .chips { margin-top: 0; }
