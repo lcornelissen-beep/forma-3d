@@ -19,6 +19,8 @@ test('a line becomes a mitred steel frame with a cut list; section and joints ca
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');

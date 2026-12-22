@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { materialById, type MaterialDef } from '../core/materials';
+import { isMetal, materialById, splitMaterial, type MaterialDef } from '../core/materials';
 
 const textures = new Map<string, THREE.Texture>();
 
@@ -62,6 +62,77 @@ function patternTexture(def: MaterialDef): THREE.Texture | null {
   return tex;
 }
 
+/** Real size of one repeat of a machining pattern in metres. */
+const MACHINED = { brushed: 0.08, milled: 0.05, blasted: 0.02 } as const;
+type Machined = keyof typeof MACHINED;
+
+/** Traces of the machining on a metal: grinding lines along the length, arcs of the milling cutter, a blasted grain. */
+export function machinedLook(materialId: string | undefined): Machined | null {
+  if (!isMetal(materialById(materialId))) return null;
+  switch (splitMaterial(materialId).finish) {
+    case undefined:
+    case 'ground':
+    case 'brushed':
+      return 'brushed';
+    case 'milled':
+      return 'milled';
+    case 'bead-blasted':
+    case 'sand-blasted':
+      return 'blasted';
+    default:
+      return null; // polished, plated, painted: the coat covers the traces
+  }
+}
+
+/** Grey map for roughness and relief, tiles without a seam; far away the mipmaps melt it into an even sheen. */
+function machinedTexture(kind: Machined): THREE.Texture | null {
+  const key = `machined-${kind}`;
+  const have = textures.get(key);
+  if (have) return have;
+  if (typeof document === 'undefined') return null;
+  const n = 512;
+  const rnd = mulberry(kind.length);
+  const data = new Uint8Array(n * n * 4);
+  const put = (x: number, y: number, v: number) => {
+    const i = (y * n + x) * 4;
+    data[i] = data[i + 1] = data[i + 2] = Math.max(0, Math.min(255, v));
+    data[i + 3] = 255;
+  };
+  if (kind === 'brushed') {
+    for (let y = 0; y < n; y++) {
+      const line = 190 + (rnd() - 0.5) * 70;
+      const phase = rnd() * Math.PI * 2;
+      const phase2 = rnd() * Math.PI * 2;
+      for (let x = 0; x < n; x++) {
+        const a = (x / n) * Math.PI * 2;
+        put(x, y, line + 18 * Math.sin(a + phase) + 12 * Math.sin(a * 3 + phase2) + (rnd() - 0.5) * 10);
+      }
+    }
+  } else if (kind === 'milled') {
+    // four overlapping passes of the cutter per repeat, each leaving arcs one feed apart
+    const lane = n / 4;
+    const radius = lane * 0.72;
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const across = (y % lane) - lane / 2;
+        const arc = x + Math.sqrt(Math.max(0, radius * radius - across * across));
+        const groove = Math.cos((arc / (n / 32)) * Math.PI * 2);
+        const seam = Math.abs(across) > lane / 2 - 2 ? -26 : 0;
+        put(x, y, 192 + groove * 34 + seam + (rnd() - 0.5) * 10);
+      }
+  } else for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) put(x, y, 160 + rnd() * 90);
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.repeat.setScalar(1 / MACHINED[kind]);
+  tex.needsUpdate = true;
+  textures.set(key, tex);
+  return tex;
+}
+
 function mulberry(seed: number) {
   return () => {
     seed |= 0;
@@ -86,7 +157,13 @@ export function bodyMaterial(materialId: string | undefined, look: MaterialLook,
   const def = materialById(materialId);
   const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
   if (!def)
-    return new THREE.MeshStandardMaterial({ color: state === 'selected' ? look.accent : state === 'hover' ? look.hover : look.base, roughness: 0.55, metalness: 0, ...common });
+    // selected and hovered bodies are tinted, not painted over: the shape stays readable
+    return new THREE.MeshStandardMaterial({
+      color: new THREE.Color(look.base).lerp(new THREE.Color(state === 'selected' ? look.accent : look.hover), state === 'selected' ? 0.3 : state === 'hover' ? 0.2 : 0),
+      roughness: 0.42,
+      metalness: 0,
+      ...common,
+    });
   const tex = patternTexture(def);
   const m = new THREE.MeshStandardMaterial({
     color: def.color,
@@ -98,6 +175,13 @@ export function bodyMaterial(materialId: string | undefined, look: MaterialLook,
     ...common,
   });
   if (def.metalness > 0.5) m.envMapIntensity = 1;
+  const machined = machinedLook(materialId);
+  const traces = machined && machinedTexture(machined);
+  if (traces) {
+    m.roughnessMap = m.bumpMap = traces;
+    m.roughness = Math.min(1, def.roughness / 0.74); // the map takes a quarter off on average
+    m.bumpScale = machined === 'milled' ? 0.6 : 0.35;
+  }
   if (tex) {
     const t = tex.clone();
     t.needsUpdate = true;

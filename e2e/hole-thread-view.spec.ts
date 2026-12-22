@@ -8,7 +8,7 @@ const model = {
   units: 'mm',
   features: [
     { id: 'r', type: 'rect', name: 'Rechteck 1', x: 0, y: 0, w: 0.06, h: 0.04 },
-    { id: 'pp', type: 'pushpull', name: 'Push/Pull 1', target: 'r', distance: 0.02 },
+    { id: 'pp', type: 'pushpull', name: 'Hochziehen 1', target: 'r', distance: 0.02 },
     { id: 'h1', type: 'hole', name: 'Bohrung 1', target: 'pp', point: { x: 0.02, y: 0.02, z: 0.02 }, normal: { x: 0, y: 1, z: 0 }, kind: 'thread', diameter: 0.0068, thread: 'M8', depth: 0.016 },
     { id: 'h2', type: 'hole', name: 'Bohrung 2', target: 'pp', point: { x: 0.045, y: 0.02, z: 0.02 }, normal: { x: 0, y: 1, z: 0 }, kind: 'counterbore', diameter: 0.0066, headDiameter: 0.011, headDepth: 0.0064, thread: 'M6' },
   ],
@@ -19,6 +19,8 @@ test('tapped holes show a cosmetic thread; the hole window shows the screw', asy
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');

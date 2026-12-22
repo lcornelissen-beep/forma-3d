@@ -11,6 +11,8 @@ const ready = (async () => {
 })();
 
 export type KernelRequest =
+  /** only loads the kernel, so the first real body does not wait for it */
+  | { id: number; type: 'warm' }
   | { id: number; type: 'mesh'; key: string; spec: BodySpec }
   | { id: number; type: 'export'; specs: BodySpec[]; format: 'step' | 'stl' }
   | { id: number; type: 'project'; specs: BodySpec[]; views?: DrawingViewName[]; cut?: SectionCut }
@@ -22,6 +24,10 @@ self.onmessage = async (e: MessageEvent<KernelRequest>) => {
   const msg = e.data;
   try {
     await ready;
+    if (msg.type === 'warm') {
+      self.postMessage({ id: msg.id, ok: true });
+      return;
+    }
     if (msg.type === 'inspect') {
       self.postMessage({ id: msg.id, ok: true, data: await inspectImport(replicad, msg.imported) });
       return;

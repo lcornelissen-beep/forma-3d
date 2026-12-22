@@ -20,6 +20,8 @@ test('ellipse, mirror sketch about a line, outline of a face into a sketch', asy
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');

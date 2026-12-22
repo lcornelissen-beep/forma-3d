@@ -22,8 +22,11 @@ test('drawing takes hole sizes, a fit and hole positions from the model', async 
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'mm');
     localStorage.setItem('forma.autosave.v1', JSON.stringify(d));
   }, model);

@@ -5,8 +5,11 @@ test('two storeys with rooms, floor slab and ceiling', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });

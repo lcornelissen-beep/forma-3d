@@ -21,6 +21,8 @@ test('external thread on a shaft: size from the diameter, cosmetic then real; li
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');
@@ -83,6 +85,8 @@ test('a hex bolt from the library comes with its cosmetic thread', async ({ page
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');

@@ -27,10 +27,13 @@ test('rectangle → push/pull → typed size → edit in timeline', async ({ pag
   await page.keyboard.type('4;3');
   await page.screenshot({ path: 'test-results/02-typing.png' });
   await page.keyboard.press('Enter');
+  // a new user starts with closed side panels: open the timeline from its tab and keep it
+  await page.getByTestId('side-left').click();
+  await page.getByTestId('pin-left').click();
   await expect(page.getByTestId('history')).toContainText('Rechteck 1');
   await expect(page.getByTestId('history')).toContainText('4,00 m × 3,00 m');
 
-  // Push/Pull: click the rectangle, type height
+  // Hochziehen: click the rectangle, type height
   await page.keyboard.press('Escape');
   await page.keyboard.press('p');
   await page.mouse.move(cx - 60, cy + 60);
@@ -40,13 +43,13 @@ test('rectangle → push/pull → typed size → edit in timeline', async ({ pag
   await page.screenshot({ path: 'test-results/03-pulling.png' });
   await page.keyboard.type('2,5');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('history')).toContainText('Push/Pull 1');
+  await expect(page.getByTestId('history')).toContainText('Hochziehen 1');
   await expect(page.getByTestId('history')).toContainText('2,50 m');
 
   // Edit the height in the timeline / properties
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.getByTestId('history').getByText('Push/Pull 1').click();
+  await page.getByTestId('history').getByText('Hochziehen 1').click();
   const field = page.getByTestId('prop-distance');
   await field.click();
   await field.fill('3m + 50cm');

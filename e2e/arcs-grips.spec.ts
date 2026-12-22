@@ -5,6 +5,8 @@ test('tangent arc in a polyline, drag a grip, quick menu', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -42,7 +44,7 @@ test('tangent arc in a polyline, drag a grip, quick menu', async ({ page }) => {
   await click(cx - 100, cy);
   await page.keyboard.type('1,5');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
 
   // Select and drag a corner grip
   await page.keyboard.press('Escape');

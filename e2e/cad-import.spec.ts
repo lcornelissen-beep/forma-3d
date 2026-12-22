@@ -8,6 +8,8 @@ test('STEP import: a part from another CAD program becomes a body that can be dr
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');
@@ -30,8 +32,10 @@ test('STEP import: a part from another CAD program becomes a body that can be dr
     expect.closeTo(0.045, 3),
     expect.closeTo(0.05, 3),
   ]);
-  const before = await page.evaluate(() => (window as any).__forma.triangles() as number);
-  expect(before).toBeGreaterThan(50);
+  // the box shown until then has the same size, so wait for the real triangles
+  const triangles = () => page.evaluate(() => (window as any).__forma.triangles() as number);
+  await expect.poll(triangles, { timeout: 60_000 }).toBeGreaterThan(50);
+  const before = await triangles();
 
   // drill into the base plate from the top
   await page.getByRole('button', { name: 'Oben' }).click();

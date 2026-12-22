@@ -5,8 +5,11 @@ test('spline tool draws a smooth curve, a circle is swept along it into a pipe',
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -53,7 +56,9 @@ test('spline tool draws a smooth curve, a circle is swept along it into a pipe',
   await history.getByText('Kreis 1').click({ modifiers: ['Shift'] });
   await page.getByTestId('make-sweep').click();
   await expect(history).toContainText('Sweep 1');
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-aluminium').click();
+  await page.getByTestId('material-close').click();
   await page.waitForTimeout(300);
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await expect(history.locator('.has-error')).toHaveCount(0);

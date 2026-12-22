@@ -211,6 +211,7 @@ export const MATERIALS: MaterialDef[] = [
   { id: 'brass', color: 0xc8a54a, roughness: 0.3, metalness: 1, density: 8500 },
   { id: 'bronze', color: 0xb07a3c, roughness: 0.35, metalness: 1, density: 8800 },
   { id: 'pom', color: 0xf2f0ea, roughness: 0.45, metalness: 0, density: 1410 },
+  { id: 'glazeBlue', color: 0x1f5f8b, roughness: 0.16, metalness: 0, density: 2400 },
   { id: 'black', color: 0x2b2d31, roughness: 0.5, metalness: 0, density: 1050 },
   { id: 'glass', color: 0xbfd9e6, roughness: 0.05, metalness: 0, opacity: 0.35, density: 2500 },
   { id: 'grass', color: 0x5f8f3e, roughness: 0.95, metalness: 0, pattern: 'concrete', scale: 0.6, density: 1500 },

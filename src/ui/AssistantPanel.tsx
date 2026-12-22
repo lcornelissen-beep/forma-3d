@@ -7,7 +7,19 @@ import { askAboutDrawing } from '../ai/drawingAttach';
 import type { MessageKey } from '../i18n';
 import { Icon } from './icons';
 import { useT } from './useT';
+import plateImg from '../assets/help/ai-1.webp';
+import bracketImg from '../assets/help/ai-2.webp';
+import houseImg from '../assets/examples/house.webp';
+import machineImg from '../assets/examples/cell.webp';
 
+
+/** What the assistant can do, with the result of each task. */
+const AI_EXAMPLES: [MessageKey, string][] = [
+  ['ai.example3', plateImg],
+  ['ai.example2', bracketImg],
+  ['ai.example1', houseImg],
+  ['ai.example4', machineImg],
+];
 
 const ERROR_TEXT: Record<string, MessageKey> = {
   auth: 'ai.error.auth',
@@ -96,7 +108,7 @@ export function AssistantPanel() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+    if (entries.length) listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [entries, busy, live]);
   useEffect(() => {
     if (open && key) inputRef.current?.focus();
@@ -195,6 +207,12 @@ export function AssistantPanel() {
     setKey(k);
     setKeyDraft('');
     setEditingKey(false);
+    // the task that was picked before the key was there
+    const q = text.trim();
+    if (q) {
+      setText('');
+      void ask(q);
+    }
   };
   const removeKey = () => {
     try {
@@ -203,19 +221,22 @@ export function AssistantPanel() {
       /* ignore */
     }
     setKey('');
-    setEditingKey(false);
+    setEditingKey(true);
   };
   const newChat = clearChat;
 
+  const locked = !key && !account;
   const send = async (spoken?: string) => {
     const q = (spoken ?? text).trim();
-    if (!q || busy || (!key && !account)) return;
+    if (!q || busy) return;
+    if (locked) return setEditingKey(true);
     setText('');
     await ask(q);
   };
 
   const attachDrawing = async () => {
-    if (busy || reading || (!key && !account)) return;
+    if (busy || reading) return;
+    if (locked) return setEditingKey(true);
     setReading(true);
     try {
       const q = text.trim();
@@ -225,7 +246,13 @@ export function AssistantPanel() {
     }
   };
 
-  const showKeyForm = (!key && !account) || editingKey;
+  // without a key the examples come first; the key is asked for when one is picked
+  const showKeyForm = editingKey || (locked && !!claudeHost.denied);
+  const pick = (q: string) => {
+    if (!locked) return void ask(q);
+    setText(q);
+    setEditingKey(true);
+  };
   return (
     <aside className={`assistant floating${beside ? ' beside' : ''}`} role="complementary" aria-label={t('ai.title')} data-testid="assistant">
       <header className="assistant-head">
@@ -250,6 +277,7 @@ export function AssistantPanel() {
           }}
         >
           {claudeHost.denied && <p className="small" data-testid="ai-denied">{t('ai.deniedNote')}</p>}
+          {locked && text && <blockquote data-testid="ai-pending">{text}</blockquote>}
           <p>{t('ai.keyIntro')}</p>
           <input
             type="password"
@@ -263,7 +291,7 @@ export function AssistantPanel() {
           <p className="small">{t('ai.keyNote')}</p>
           <div className="dialog-actions">
             {key && <button type="button" className="btn" onClick={removeKey} data-testid="ai-key-remove">{t('ai.keyRemove')}</button>}
-            {key && <button type="button" className="btn" onClick={() => setEditingKey(false)}>{t('ai.cancel')}</button>}
+            <button type="button" className="btn" onClick={() => setEditingKey(false)} data-testid="ai-key-cancel">{t(locked ? 'ai.back' : 'ai.cancel')}</button>
             <a className="btn" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">{t('ai.keyGet')}</a>
             <button type="submit" className="btn primary" disabled={!keyDraft.trim()} data-testid="ai-key-save">{t('ai.keySave')}</button>
           </div>
@@ -274,14 +302,23 @@ export function AssistantPanel() {
             {!entries.length && (
               <div className="assistant-empty">
                 <p>{t('ai.empty')}</p>
-                <ul>
-                  {(['ai.example4', 'ai.example1', 'ai.example2', 'ai.example3'] as const).map((k) => (
+                <ul className="ai-examples">
+                  {AI_EXAMPLES.map(([k, picture]) => (
                     <li key={k}>
                       {/* one click sends it: nothing to type */}
-                      <button className="btn-link" onClick={() => void ask(t(k))} data-testid="ai-example">{t(k)}</button>
+                      <button onClick={() => pick(t(k))} data-testid="ai-example">
+                        <img src={picture} alt="" width={96} height={62} />
+                        <span>{t(k)}</span>
+                      </button>
                     </li>
                   ))}
                 </ul>
+                {locked && (
+                  <div className="ai-connect">
+                    <p>{t('ai.connectNote')}</p>
+                    <button className="btn" onClick={() => setEditingKey(true)} data-testid="ai-connect">{t('ai.connect')}</button>
+                  </div>
+                )}
               </div>
             )}
             {entries.map((e, i) =>

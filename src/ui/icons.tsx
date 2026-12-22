@@ -7,6 +7,9 @@ const Svg = ({ children }: { children: ReactNode }) => (
 );
 
 export const Icon = {
+  pin: () => <Svg><path d="M9 3h6l-1 6 4 4H6l4-4z" /><path d="M12 13v8" /></Svg>,
+  sliders: () => <Svg><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></Svg>,
+  more: () => <Svg><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></Svg>,
   select: () => <Svg><path d="M5 3l14 8-6 1.6L10 19z" /></Svg>,
   line: () => <Svg><path d="M4 18L10 8l5 6 5-9" /><circle cx="4" cy="18" r="1.2" /><circle cx="20" cy="5" r="1.2" /></Svg>,
   arc: () => <Svg><path d="M4 18a9 9 0 0116 -6" /><circle cx="4" cy="18" r="1.2" /><circle cx="20" cy="12" r="1.2" /></Svg>,
@@ -53,6 +56,7 @@ export const Icon = {
   grid: () => <Svg><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></Svg>,
   search: () => <Svg><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Svg>,
   sun: () => <Svg><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></Svg>,
+  contrast: () => <Svg><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 010 18z" fill="currentColor" /></Svg>,
   moon: () => <Svg><path d="M20 14.5A8 8 0 119.5 4a6.5 6.5 0 0010.5 10.5z" /></Svg>,
   mic: () => <Svg><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0M12 18v3" /></Svg>,
   speaker: () => <Svg><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11" /></Svg>,

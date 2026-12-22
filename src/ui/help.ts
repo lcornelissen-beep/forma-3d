@@ -12,16 +12,23 @@ export interface HelpTopic {
   text: MessageKey;
   /** related command to try it right away */
   command?: string;
+  /** three pictures from the app with a line each (help.strip.<name>.1 … 3), made by tools/help-pictures.mjs */
+  strip?: HelpStrip;
 }
+
+export const HELP_STRIPS = ['input', 'pull', 'hole', 'round', 'combine', 'pattern', 'house', 'turn', 'material'] as const;
+export type HelpStrip = (typeof HELP_STRIPS)[number];
 
 export const HELP_CATEGORIES: HelpCategory[] = ['basics', 'cad', 'arch', 'freeform', 'render', 'output'];
 
 export const HELP_TOPICS: HelpTopic[] = [
-  { id: 'input', cat: 'basics', title: 'help.input', text: 'help.inputText' },
+  { id: 'input', cat: 'basics', title: 'help.input', text: 'help.inputText', strip: 'input' },
   { id: 'interface', cat: 'basics', title: 'help.interface', text: 'help.interfaceText', command: 'togglePanels' },
+  { id: 'level', cat: 'basics', title: 'help.level.title', text: 'help.level.body', command: 'level' },
   { id: 'assistant', cat: 'basics', title: 'help.assistant', text: 'help.assistantText', command: 'assistant' },
   { id: 'share', cat: 'output', title: 'help.share', text: 'help.shareText', command: 'shareLink' },
   { id: 'faces', cat: 'basics', title: 'help.faces', text: 'help.facesText' },
+  { id: 'pull', cat: 'basics', title: 'help.pull.title', text: 'help.pull.body', command: 'tool.pushpull', strip: 'pull' },
   { id: 'dims', cat: 'basics', title: 'help.dims', text: 'help.dimsText' },
   { id: 'vars', cat: 'basics', title: 'help.vars', text: 'help.varsText', command: 'addVariable' },
   { id: 'layers', cat: 'basics', title: 'help.layers', text: 'help.layersText' },
@@ -32,23 +39,23 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'room', cat: 'arch', title: 'help.room', text: 'help.roomText', command: 'tool.room' },
   { id: 'sketchPlane', cat: 'basics', title: 'help.plane', text: 'help.planeText', command: 'plane.front' },
   { id: 'sideFaces', cat: 'basics', title: 'help.face', text: 'help.faceText', command: 'tool.rect' },
-  { id: 'hole', cat: 'cad', title: 'help.hole', text: 'help.holeText', command: 'tool.hole' },
+  { id: 'hole', cat: 'cad', title: 'help.hole', text: 'help.holeText', command: 'tool.hole', strip: 'hole' },
   { id: 'constraints', cat: 'cad', title: 'help.constraints', text: 'help.constraintsText' },
-  { id: 'cad', cat: 'cad', title: 'help.cad', text: 'help.cadText' },
-  { id: 'boolean', cat: 'cad', title: 'help.boolean', text: 'help.booleanText' },
-  { id: 'pattern', cat: 'cad', title: 'help.pattern', text: 'help.patternText' },
+  { id: 'cad', cat: 'cad', title: 'help.cad', text: 'help.cadText', strip: 'round' },
+  { id: 'boolean', cat: 'cad', title: 'help.boolean', text: 'help.booleanText', strip: 'combine' },
+  { id: 'pattern', cat: 'cad', title: 'help.pattern', text: 'help.patternText', strip: 'pattern' },
   { id: 'sheet', cat: 'cad', title: 'help.sheet', text: 'help.sheetText', command: 'sheetMetal' },
   { id: 'frame', cat: 'cad', title: 'help.frame', text: 'help.frameText', command: 'frame' },
   { id: 'fem', cat: 'cad', title: 'help.fem', text: 'help.femText', command: 'simulate' },
   { id: 'parts', cat: 'cad', title: 'help.parts', text: 'help.partsText', command: 'bom' },
-  { id: 'arch', cat: 'arch', title: 'help.arch', text: 'help.archText' },
+  { id: 'arch', cat: 'arch', title: 'help.arch', text: 'help.archText', strip: 'house' },
   { id: 'storeys', cat: 'arch', title: 'help.storeys', text: 'help.storeysText' },
   { id: 'arch2', cat: 'arch', title: 'help.arch2', text: 'help.arch2Text' },
   { id: 'section', cat: 'arch', title: 'help.section', text: 'help.sectionText', command: 'section' },
-  { id: 'freeform', cat: 'freeform', title: 'help.freeform', text: 'help.freeformText' },
+  { id: 'freeform', cat: 'freeform', title: 'help.freeform', text: 'help.freeformText', strip: 'turn' },
   { id: 'spline', cat: 'freeform', title: 'help.spline', text: 'help.splineText' },
   { id: 'subd', cat: 'freeform', title: 'help.subd', text: 'help.subdText', command: 'zebra' },
-  { id: 'render', cat: 'render', title: 'help.render', text: 'help.renderText', command: 'sun' },
+  { id: 'render', cat: 'render', title: 'help.render', text: 'help.renderText', command: 'sun', strip: 'material' },
   { id: 'photo', cat: 'render', title: 'help.photo', text: 'help.photoText', command: 'photo' },
   { id: 'tour', cat: 'render', title: 'help.tour', text: 'help.tourText', command: 'saveView' },
   { id: 'drawing', cat: 'output', title: 'help.drawing', text: 'help.drawingText', command: 'drawing' },

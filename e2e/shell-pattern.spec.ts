@@ -5,8 +5,11 @@ test('hollow a body, then copy it in a circle and mirror it', async ({ page }) =
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -39,10 +42,10 @@ test('hollow a body, then copy it in a circle and mirror it', async ({ page }) =
   await page.keyboard.press('p');
   await click(cx - 80, cy - 40);
   await type('1');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
 
   // Shell with 10 cm walls
   await page.getByTestId('make-shell').click();
@@ -52,7 +55,7 @@ test('hollow a body, then copy it in a circle and mirror it', async ({ page }) =
   await idle();
 
   // Circular pattern, 5 copies
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
   await page.getByTestId('make-circular').click();
   await expect(history).toContainText('Kreismuster 1');
   const count = page.getByTestId('prop-count');

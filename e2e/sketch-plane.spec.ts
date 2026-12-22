@@ -7,6 +7,8 @@ test('sketch plane: pick Vorne or Rechts like in SolidWorks, draw on it and extr
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -35,7 +37,7 @@ test('sketch plane: pick Vorne or Rechts like in SolidWorks, draw on it and extr
   await page.screenshot({ path: 'test-results/sketch-plane-front.png' });
   await page.keyboard.type('0.5');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   // drawn upright on the front plane: 2 m wide, 1 m high, 0.5 m deep (towards the viewer)
   await expect.poll(async () => (await size(page)).map((v) => Math.round(v * 100) / 100)).toEqual([2, 1, 0.5]);
 
@@ -52,7 +54,7 @@ test('sketch plane: pick Vorne or Rechts like in SolidWorks, draw on it and extr
   await expect(quick).toContainText('Wie hoch?');
   await page.keyboard.type('3');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
   // the cylinder runs along x: total width grows to 3 m (x 0..3)
   await expect.poll(async () => Math.round((await size(page))[0] * 100) / 100).toBe(3);
 

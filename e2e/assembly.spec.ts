@@ -6,8 +6,11 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -36,7 +39,7 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   await page.keyboard.press('p');
   await click(cx - 250, cy - 150);
   await type('3');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
 
   // Second rectangle drawn on the top face → elevation 3 m
   await page.keyboard.press('r');
@@ -50,21 +53,25 @@ test('assembly: parts, quantities, exploded view, bill of materials, parts list 
   await page.keyboard.press('p');
   await click(cx - 160, cy - 60);
   await type('2');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
   const size = () => page.evaluate(() => (window as any).__forma.modelSize() as number[]);
 
   // part 1: the lower block in oak
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-oak').click();
+  await page.getByTestId('material-close').click();
   await page.getByTestId('part-add').click();
   await expect(page.getByTestId('part-name-0')).toHaveValue('Bauteil 1');
   await page.getByTestId('part-name-0').fill('Sockel');
   await page.getByTestId('part-name-0').press('Enter');
   // part 2: the upper block in steel, four of them
-  await history.getByText('Push/Pull 2').click();
+  await history.getByText('Hochziehen 2').click();
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-steel').click();
+  await page.getByTestId('material-close').click();
   await page.getByTestId('part-add').click();
   await expect(page.getByTestId('part-name-1')).toHaveValue('Bauteil 2');
   await page.getByTestId('part-qty-1').fill('4');

@@ -1,6 +1,8 @@
 name: CI
 on:
+  # a branch with a pull request is checked by the pull request run
   push:
+    branches: [main]
   pull_request:
 jobs:
   test:
@@ -15,5 +17,32 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  # the browser tests need about two hours on one runner, so they are split over eight
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.shard }}/8
+      # pictures and page state of failed tests, to see what a slow runner did differently
+      - name: Page state of failed tests
+        if: failure()
+        run: find test-results -name error-context.md -print -exec head -c 6000 {} \;
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-tests-${{ github.event_name }}-${{ matrix.shard }}
+          path: |
+            test-results/**/test-failed-*.png
+            test-results/**/error-context.md
+          retention-days: 7

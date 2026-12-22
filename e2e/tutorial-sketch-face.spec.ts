@@ -5,6 +5,8 @@ test('tutorial "first part with a sketch on a face" walks through planes, push/p
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');
@@ -67,7 +69,7 @@ test('tutorial "first part with a sketch on a face" walks through planes, push/p
   await expect(page.getByTestId('action-sketch')).toBeVisible();
   await page.screenshot({ path: 'test-results/tut-sf-3.png' });
   await page.getByTestId('action-sketch').click();
-  await expect(page.getByTestId('sketch-on')).toHaveText('Fläche von Push/Pull 1');
+  await expect(page.getByTestId('sketch-on')).toHaveText('Fläche von Hochziehen 1');
   await expect(tut).toContainText('Schritt 4 von 6');
 
   // 4: a circle on the face

@@ -5,6 +5,8 @@ test('materials, glass windows, sun position and image export', async ({ page })
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -47,10 +49,14 @@ test('materials, glass windows, sun position and image export', async ({ page })
   // Brick walls, oak floor slab
   await page.keyboard.press('v');
   await history.getByText('Wand 1').click();
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-brick').click();
   await expect(page.getByTestId('material-brick')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('wall-add-floor').click();
+  // the window belongs to the wall; the new slab has its own
+  await page.getByTestId('material-open').click();
   await page.getByTestId('material-oak').click();
+  await page.getByTestId('material-close').click();
   await expect(history.locator('.has-error')).toHaveCount(0);
 
   // Afternoon sun

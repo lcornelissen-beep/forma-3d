@@ -6,8 +6,11 @@ test('SubD: smooth a pulled box, sharp rims, zebra analysis, STL export of the s
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -36,13 +39,13 @@ test('SubD: smooth a pulled box, sharp rims, zebra analysis, STL export of the s
   await page.keyboard.press('p');
   await click(cx - 80, cy - 60);
   await type('1,5');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
   const plain = await tris();
   expect(plain).toBeLessThan(20);
 
   await page.keyboard.press('v');
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
   await expect(page.getByTestId('subd-0')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('subd-3').click();
   await expect(page.getByTestId('subd-3')).toHaveAttribute('aria-pressed', 'true');
@@ -57,7 +60,7 @@ test('SubD: smooth a pulled box, sharp rims, zebra analysis, STL export of the s
   await page.getByTestId('subd-rings').press('Enter');
   // undo restores the previous step, the body stays smoothed
   await page.keyboard.press('Control+z');
-  if (!(await page.getByTestId('subd-rings').isVisible())) await history.getByText('Push/Pull 1').click();
+  if (!(await page.getByTestId('subd-rings').isVisible())) await history.getByText('Hochziehen 1').click();
   await expect(page.getByTestId('subd-rings')).toHaveValue('0');
   await expect(page.getByTestId('subd-3')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Iso' }).click();

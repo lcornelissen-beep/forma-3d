@@ -1,36 +1,40 @@
 import { MeasurePanel } from './MeasurePanel';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { rebuild } from '../core/rebuild';
 import { downloadDrawing, downloadDrawingDxf, exportBomCsv, openSharedFromUrl, printDrawing, refreshDrawing, registerViewport, runCommand } from '../app/commands';
-import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, updateSheetInfo, materialName } from '../core/store';
+import { stepHistory, activeElevation, escapeDraft, setPhoto, toast, toggleSegmentMode, getState, redo, restoreAutosave, setState, setTool, setPickFilter, undo, useStore, commit, isPhone, updateSheetInfo, materialName } from '../core/store';
 import { Viewport, type ViewName } from '../viewport/Viewport';
 import { hasCustomEnvironment, loadEnvironmentFile, PHOTO_ENVS, photoProgress } from '../viewport/photo';
 import { Icon } from './icons';
-import { PdfImportDialog } from './PdfImportDialog';
-import { AssistantPanel } from './AssistantPanel';
-import { SimulationPanel } from './SimulationPanel';
-import { PrintPanel } from './PrintPanel';
-import { CamPanel } from './CamPanel';
-import { MacroPanel } from './MacroPanel';
-import { MotionPanel } from './MotionPanel';
-import { WebPanel } from './WebPanel';
-import { FlowPanel } from './FlowPanel';
-import { CheckPanel } from './CheckPanel';
-import { CalcPanel } from './CalcPanel';
-import { MachineDialog } from './MachineDialog';
-import { SchematicDialog } from './SchematicDialog';
-import { PlantDialog } from './PlantDialog';
-import { RoofFrameDialog } from './RoofFrameDialog';
 import { AnalysisBar } from './AnalysisBar';
 import { ActionBar, CommandPalette, ContextMenu, HelpDialog, HintBar, HistoryPanel, PlaneBar, SelectBar, MeasureBox, QuickPanel, PropertiesPanel, ToastView, Toolbar, Tutorial } from './Panels';
 import { useT } from './useT';
-import { ToolboxDialog } from './ToolboxDialog';
+import { PhoneSheet, FaceArrow, OnDemand, SideTab } from './Shell';
+import { warmKernel } from '../app/warm';
 import { Tooltips } from './Tooltips';
 import { commandForCombo, comboFromEvent, keyOf, loadKeys, useKeys } from '../app/keys';
 import { describeChange } from '../core/undoNames';
 import type { MessageKey } from '../i18n';
 import { GDT_SYMS, type GdtSym, type SheetInfo, type SheetNote } from '../core/model';
 import { dimText, tolText, type SheetResult } from '../io/drawing';
+
+// rarely used windows are downloaded when they open for the first time
+const SimulationPanel = lazy(() => import('./SimulationPanel').then((m) => ({ default: m.SimulationPanel })));
+const PrintPanel = lazy(() => import('./PrintPanel').then((m) => ({ default: m.PrintPanel })));
+const CamPanel = lazy(() => import('./CamPanel').then((m) => ({ default: m.CamPanel })));
+const MacroPanel = lazy(() => import('./MacroPanel').then((m) => ({ default: m.MacroPanel })));
+const MotionPanel = lazy(() => import('./MotionPanel').then((m) => ({ default: m.MotionPanel })));
+const WebPanel = lazy(() => import('./WebPanel').then((m) => ({ default: m.WebPanel })));
+const FlowPanel = lazy(() => import('./FlowPanel').then((m) => ({ default: m.FlowPanel })));
+const CheckPanel = lazy(() => import('./CheckPanel').then((m) => ({ default: m.CheckPanel })));
+const CalcPanel = lazy(() => import('./CalcPanel').then((m) => ({ default: m.CalcPanel })));
+const MachineDialog = lazy(() => import('./MachineDialog').then((m) => ({ default: m.MachineDialog })));
+const SchematicDialog = lazy(() => import('./SchematicDialog').then((m) => ({ default: m.SchematicDialog })));
+const PlantDialog = lazy(() => import('./PlantDialog').then((m) => ({ default: m.PlantDialog })));
+const RoofFrameDialog = lazy(() => import('./RoofFrameDialog').then((m) => ({ default: m.RoofFrameDialog })));
+const ToolboxDialog = lazy(() => import('./ToolboxDialog').then((m) => ({ default: m.ToolboxDialog })));
+const PdfImportDialog = lazy(() => import('./PdfImportDialog').then((m) => ({ default: m.PdfImportDialog })));
+const AssistantPanel = lazy(() => import('./AssistantPanel').then((m) => ({ default: m.AssistantPanel })));
 
 function ViewportHost() {
   const ref = useRef<HTMLDivElement>(null);
@@ -49,13 +53,14 @@ function ViewportHost() {
 function TopBar() {
   const t = useT();
   useKeys();
-  const theme = useStore((s) => s.theme);
   const name = useStore((s) => s.doc.name);
   const unit = useStore((s) => s.displayUnit);
   const kernelPending = useStore((s) => s.kernelPending);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const photo = useStore((s) => s.photo);
+  const simple = useStore((s) => s.level === 'simple');
+  const arch = useStore((s) => s.workspace === 'arch');
   const views: { id: ViewName; label: string; cmd: string }[] = [
     { id: 'top', label: t('cmd.viewTop').split(': ')[1] ?? 'Top', cmd: 'view.top' },
     { id: 'front', label: t('cmd.viewFront').split(': ')[1] ?? 'Front', cmd: 'view.front' },
@@ -84,13 +89,13 @@ function TopBar() {
         <div className="sep" />
         <button className="icon-btn" onClick={() => runCommand('new')} title={t('cmd.new')} data-tip-key={keyOf('new')} aria-label={t('cmd.new')} data-testid="new-part"><Icon.newFile /></button>
         <button className="icon-btn" onClick={() => runCommand('open')} title={t('cmd.open')} data-tip-key={keyOf('open')} aria-label={t('cmd.open')} data-testid="open-file"><Icon.open /></button>
-        <button className="icon-btn" onClick={() => runCommand('save')} title={t('cmd.save')} data-tip-key={keyOf('save')} aria-label={t('cmd.save')}><Icon.save /></button>
-        <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>
-        <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>
+        <button className="icon-btn" onClick={() => runCommand('save')} title={t('cmd.save')} data-testid="save-file" data-tip-key={keyOf('save')} aria-label={t('cmd.save')}><Icon.save /></button>
+        {!simple && <button className="icon-btn" onClick={() => runCommand('shareLink')} title={t('cmd.shareLink')} aria-label={t('cmd.shareLink')} data-testid="share-link"><Icon.share /></button>}
+        {!simple && <button className="icon-btn" onClick={() => runCommand('drawing')} title={t('cmd.drawing')} aria-label={t('cmd.drawing')} data-testid="make-drawing"><Icon.drawing /></button>}
         <div className="sep" />
         <button className="icon-btn" onClick={undo} disabled={!canUndo} title={t('cmd.undo')} data-tip-key={keyOf('undo')} aria-label={t('cmd.undo')} data-testid="undo"><Icon.undo /></button>
         <button className="icon-btn" onClick={redo} disabled={!canRedo} title={t('cmd.redo')} data-tip-key={keyOf('redo')} aria-label={t('cmd.redo')}><Icon.redo /></button>
-        <UndoList />
+        {!simple && <UndoList />}
       </div>
       {/* find anything */}
       <div className="tb-group tb-center">
@@ -109,14 +114,14 @@ function TopBar() {
           ))}
         </div>
         <button className="icon-btn" onClick={() => runCommand('zoomFit')} title={t('cmd.zoomFit')} data-tip-key={keyOf('zoomFit')} aria-label={t('cmd.zoomFit')} data-testid="zoom-fit"><Icon.fit /></button>
-        <SectionControl />
-        <SunControl />
-        <ZebraToggle />
+        {!simple && <SectionControl />}
+        {(!simple || arch) && <SunControl />}
+        {!simple && <ZebraToggle />}
         <PhotoToggle />
         <div className="sep" />
-        <button className="chip unit-chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>
-        <button className="icon-btn theme-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}>{theme === 'dark' ? <Icon.sun /> : <Icon.moon />}</button>
-        {!photo && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={t('cmd.togglePanels')} data-tip-key={keyOf('togglePanels')} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
+        {!simple && <button className="chip unit-chip" onClick={() => runCommand('units')} title={t('cmd.units')}>{unit}</button>}
+        <button className="icon-btn theme-btn" onClick={() => runCommand('theme')} title={t('cmd.theme')} aria-label={t('cmd.theme')}><Icon.contrast /></button>
+        {!photo && !simple && <button className="icon-btn" onClick={() => runCommand('togglePanels')} title={t('cmd.togglePanels')} data-tip-key={keyOf('togglePanels')} aria-label={t('cmd.togglePanels')} data-testid="toggle-panels"><Icon.panels /></button>}
         <button className="icon-btn" onClick={() => runCommand('assistant')} title={t('cmd.assistant')} data-tip-key={keyOf('assistant')} aria-label={t('cmd.assistant')} data-testid="open-assistant"><Icon.sparkle /></button>
         <button className="icon-btn" onClick={() => runCommand('help')} title={t('cmd.help')} data-tip-key={keyOf('help')} aria-label={t('cmd.help')} data-testid="open-help"><Icon.help /></button>
       </div>
@@ -645,7 +650,8 @@ function SunControl() {
 }
 
 function useShortcuts() {
-  useEffect(() => {
+  // before the first paint: building the 3D view takes a moment, keys pressed meanwhile must not get lost
+  useLayoutEffect(() => {
     loadKeys();
     const onKey = (e: KeyboardEvent) => {
       const s = getState();
@@ -710,11 +716,30 @@ function useShortcuts() {
   }, []);
 }
 
+function usePhone() {
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener('resize', cb);
+      return () => window.removeEventListener('resize', cb);
+    },
+    isPhone,
+  );
+}
+
 export function App() {
   const theme = useStore((s) => s.theme);
   const lang = useStore((s) => s.lang);
   const photo = useStore((s) => s.photo);
   const panelsHidden = useStore((s) => s.panelsHidden);
+  // phone: one sheet at a time. The start card on an empty model, then only what belongs to the selection
+  const phone = usePhone();
+  const starting = useStore((s) => !s.doc.features.length && s.tool === 'select' && !s.draft && s.tutorialStep === null);
+  // the model is the surface: side panels stay closed until opened from their tab or pinned
+  const pinned = useStore((s) => s.pinned);
+  const sideOpen = useStore((s) => s.sideOpen);
+  const showLeft = !panelsHidden && (pinned || sideOpen.left || starting);
+  const showRight = !panelsHidden && (pinned || sideOpen.right);
+  useEffect(() => warmKernel(), []);
   useEffect(() => {
     restoreAutosave();
     void openSharedFromUrl();
@@ -750,13 +775,16 @@ export function App() {
         </div>
       ) : (
         <>
-          {!panelsHidden && <HistoryPanel />}
-          {!panelsHidden && <PropertiesPanel />}
+          {(phone ? !panelsHidden || starting : showLeft) && <HistoryPanel />}
+          {phone ? panelsHidden && <PhoneSheet><PropertiesPanel /></PhoneSheet> : showRight && <PropertiesPanel />}
+          {!phone && !panelsHidden && !showLeft && <SideTab side="left" />}
+          {!phone && !panelsHidden && !showRight && <SideTab side="right" />}
           {!panelsHidden && <MeasurePanel />}
           <Tutorial />
           <PlaneBar />
           <SelectBar />
           <AnalysisBar />
+          <FaceArrow />
           <ActionBar />
           <div className="bottom">
             <HintBar />
@@ -769,23 +797,23 @@ export function App() {
       <CommandPalette />
       <HelpDialog />
       <DrawingDialog />
-      <PdfImportDialog />
+      <OnDemand when={(s) => !!s.pdfPlan}><PdfImportDialog /></OnDemand>
       <BomDialog />
-      <ToolboxDialog />
-      <AssistantPanel />
-      <SimulationPanel />
-      <PrintPanel />
-      <CamPanel />
-      <MacroPanel />
-      <MotionPanel />
-      <WebPanel />
-      <FlowPanel />
-      <CheckPanel />
-      <CalcPanel />
-      <MachineDialog />
-      <SchematicDialog />
-      <PlantDialog />
-      <RoofFrameDialog />
+      <OnDemand when={(s) => s.stdParts}><ToolboxDialog /></OnDemand>
+      <OnDemand when={(s) => s.assistantOpen}><AssistantPanel /></OnDemand>
+      <OnDemand when={(s) => s.femOpen}><SimulationPanel /></OnDemand>
+      <OnDemand when={(s) => s.printOpen}><PrintPanel /></OnDemand>
+      <OnDemand when={(s) => s.camOpen}><CamPanel /></OnDemand>
+      <OnDemand when={(s) => s.macroOpen}><MacroPanel /></OnDemand>
+      <OnDemand when={(s) => s.motion.open}><MotionPanel /></OnDemand>
+      <OnDemand when={(s) => s.webOpen}><WebPanel /></OnDemand>
+      <OnDemand when={(s) => s.flowOpen}><FlowPanel /></OnDemand>
+      <OnDemand when={(s) => s.check.open}><CheckPanel /></OnDemand>
+      <OnDemand when={(s) => s.calc.open}><CalcPanel /></OnDemand>
+      <OnDemand when={(s) => s.machineOpen}><MachineDialog /></OnDemand>
+      <OnDemand when={(s) => s.schematic.open}><SchematicDialog /></OnDemand>
+      <OnDemand when={(s) => s.plantOpen}><PlantDialog /></OnDemand>
+      <OnDemand when={(s) => s.roofFrameOpen}><RoofFrameDialog /></OnDemand>
       <ContextMenu />
       <ToastView />
       <Tooltips />

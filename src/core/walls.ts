@@ -76,7 +76,15 @@ export function openingOutline(w: WallFeature, o: OpeningFeature): Vec2[] | null
   if (!(o.width > 0) || o.offset - o.width / 2 < -1e-9 || o.offset + o.width / 2 > len + 1e-9) return null;
   const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
   const rn = rightNormal(a, b);
-  const { right, left } = sides(w);
+  let { right, left } = sides(w);
+  if (w.closed && w.justify !== 'center') {
+    // closed walls: 'right' is outside and 'left' is inside, whichever way round the room was drawn
+    const area = w.points.reduce((sum, p, i) => sum + p.x * w.points[(i + 1) % n].y - w.points[(i + 1) % n].x * p.y, 0);
+    const outsideIsRight = area * (u.x * rn.y - u.y * rn.x) < 0;
+    const onRight = (w.justify === 'right') === outsideIsRight;
+    right = onRight ? w.thickness : 0;
+    left = onRight ? 0 : w.thickness;
+  }
   const mid = (right - left) / 2; // wall body center relative to the axis, along rn
   const half = (right + left) / 2 + 0.05;
   const c = { x: a.x + u.x * o.offset + rn.x * mid, y: a.y + u.y * o.offset + rn.y * mid };

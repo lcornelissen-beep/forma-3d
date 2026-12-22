@@ -12,8 +12,11 @@ test('draw on side faces: pocket into a box and pull a boss out of it', async ({
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -40,7 +43,7 @@ test('draw on side faces: pocket into a box and pull a boss out of it', async ({
   await page.mouse.click(cx - 100, cy - 50);
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
   await history.getByText('Rechteck 1').click();
@@ -77,7 +80,7 @@ test('draw on side faces: pocket into a box and pull a boss out of it', async ({
   await page.mouse.click(mid.x, mid.y);
   await page.keyboard.type('-0,5');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 2');
+  await expect(history).toContainText('Hochziehen 2');
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   const size1 = await f.size();
   expect(size1[0]).toBeCloseTo(size0[0], 2);
@@ -102,7 +105,7 @@ test('draw on side faces: pocket into a box and pull a boss out of it', async ({
   await page.mouse.click(cm.x, cm.y);
   await page.keyboard.type('1');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 3');
+  await expect(history).toContainText('Hochziehen 3');
   await expect(page.getByTestId('kernel-pending')).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await f.size())[0]).toBeCloseTo(size0[0] + 1, 2);
   await page.keyboard.press('Escape');

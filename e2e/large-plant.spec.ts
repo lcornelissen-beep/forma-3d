@@ -13,6 +13,8 @@ test('large plant: static bodies merged, names only on mouse-over, hovering does
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.autosave.v1', JSON.stringify(d));

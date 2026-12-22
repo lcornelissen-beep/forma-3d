@@ -8,8 +8,11 @@ test('round single picked edges of a box', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
+    localStorage.setItem('forma.more', '1');
     localStorage.setItem('forma.unit.model', 'm');
     localStorage.setItem('forma.unit.arch', 'm');
   });
@@ -34,7 +37,7 @@ test('round single picked edges of a box', async ({ page }) => {
   await page.mouse.click(cx - 100, cy - 50);
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
   await page.keyboard.press('v');
   await history.getByText('Rechteck 1').click();
@@ -43,7 +46,7 @@ test('round single picked edges of a box', async ({ page }) => {
   const z0 = await num('prop-y');
 
   // rounding with single edges: pick the front vertical edge and the front top edge
-  await history.getByText('Push/Pull 1').click();
+  await history.getByText('Hochziehen 1').click();
   await page.getByTestId('make-fillet').click();
   await page.getByTestId('edges-picked').click();
   await expect(page.getByTestId('pick-edges')).toHaveClass(/on/);

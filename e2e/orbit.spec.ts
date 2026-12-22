@@ -7,7 +7,7 @@ const model = {
   units: 'mm',
   features: [
     { id: 'r', type: 'rect', name: 'Rechteck 1', x: 0, y: 0, w: 0.08, h: 0.05 },
-    { id: 'pp', type: 'pushpull', name: 'Push/Pull 1', target: 'r', distance: 0.03 },
+    { id: 'pp', type: 'pushpull', name: 'Hochziehen 1', target: 'r', distance: 0.03 },
   ],
 };
 
@@ -16,6 +16,8 @@ test('the middle mouse turns the view about the point under the mouse, the right
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');

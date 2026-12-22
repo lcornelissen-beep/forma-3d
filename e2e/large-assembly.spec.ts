@@ -24,10 +24,13 @@ type Forma = {
 };
 
 test('large assembly: copies drawn instanced, few draw calls, a copy can still be picked', async ({ page }) => {
-  test.setTimeout(150_000);
+  // a picked copy means over 200 draw calls: with software graphics on two cores every picture takes seconds
+  test.setTimeout(300_000);
   await page.goto('/');
   await page.evaluate((d) => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'mm');

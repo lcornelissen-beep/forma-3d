@@ -48,6 +48,11 @@ class KernelClient {
     });
   }
 
+  /** Loads the kernel ahead of time (22 MB), while the user still looks at the start card. */
+  warm(): Promise<unknown> {
+    return this.worker ? Promise.resolve() : this.send({ type: 'warm' }).catch(() => undefined);
+  }
+
   onChange(fn: () => void) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

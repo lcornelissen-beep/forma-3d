@@ -20,7 +20,7 @@ const part = {
   units: 'm',
   features: [
     { id: 'r1', type: 'rect', name: 'Rechteck 1', x: 0, y: 0, w: 0.2, h: 0.1 },
-    { id: 'p1', type: 'pushpull', name: 'Push/Pull 1', target: 'r1', distance: 0.02 },
+    { id: 'p1', type: 'pushpull', name: 'Hochziehen 1', target: 'r1', distance: 0.02 },
     { id: 'h1', type: 'hole', name: 'Bohrung 1', target: 'p1', point: { x: 0.03, y: 0.02, z: 0.03 }, normal: { x: 0, y: 1, z: 0 }, kind: 'counterbore', diameter: 0.0066, headDiameter: 0.011, headDepth: 0.0065, thread: 'M6' },
     { id: 'f1', type: 'fillet', name: 'Verrundung 1', target: 'p1', radius: 0.005, edges: 'vertical', mode: 'round' },
   ],
@@ -58,6 +58,8 @@ async function open(page: Page, doc: object | null, o: { theme: string; lang: st
   await page.evaluate(
     ([d, opt]) => {
       localStorage.clear();
+      localStorage.setItem('forma.pin', '1');
+      localStorage.setItem('forma.level', 'pro');
       localStorage.setItem('forma.lang', opt.lang);
       localStorage.setItem('forma.theme', opt.theme);
       localStorage.setItem('forma.tutorialDone', '1');
@@ -86,7 +88,7 @@ async function layoutProblems(page: Page) {
       if (h.scrollWidth > h.clientWidth + 1 && getComputedStyle(h).overflow !== 'visible') out.push({ kind: 'clipped', what: label(el) });
       // a button or chip whose own text breaks onto a second line (each text node checked alone,
       // so an icon above a label or a shortcut badge does not count as a line break)
-      if ((el.matches('button, .chip, .btn') && !el.matches('.history-item, .palette-list button, .btn-link')) && el.textContent?.trim()) {
+      if ((el.matches('button, .chip, .btn') && !el.matches('.history-item, .palette-list button, .btn-link, .ai-examples button')) && el.textContent?.trim()) {
         const walker = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
         let wrapped = false;
         for (let n = walker.nextNode(); n && !wrapped; n = walker.nextNode()) {
@@ -161,6 +163,8 @@ for (const size of SIZES)
   for (const combo of COMBOS)
     test(`UX audit ${size.name} ${combo.theme} ${combo.lang}`, async ({ page }) => {
       test.setTimeout(240_000);
+      // colours are judged at rest: on slow machines axe otherwise measures halfway through a fade
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       mkdirSync(OUT, { recursive: true });
       await page.setViewportSize({ width: size.width, height: size.height });
       const ctx = { size: size.name, ...combo };
@@ -180,7 +184,7 @@ for (const size of SIZES)
       await open(page, part, { ...combo, ws: 'model' });
       const history = page.getByTestId('history');
       for (const [name, state] of [
-        ['Push/Pull 1', '10-part-body'],
+        ['Hochziehen 1', '10-part-body'],
         ['Bohrung 1', '11-part-hole'],
         ['Verrundung 1', '12-part-fillet'],
         ['Rechteck 1', '13-part-sketch'],

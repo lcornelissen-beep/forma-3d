@@ -5,6 +5,7 @@
  * added by the command (see `wallFinding`, `collisionFinding`).
  */
 import { translate, type Lang } from '../i18n';
+import { holeEdge } from './holeEdge';
 import { liveParts } from './bom';
 import { materialById, splitMaterial, type MaterialGroup } from './materials';
 import { activeFeatures, type FormaDocument, type HoleFeature, type Vec2 } from './model';
@@ -74,21 +75,6 @@ export const MIN_WALL: Partial<Record<MatGroup, number>> = { steel: 0.8, cast: 3
 
 const mm = (m: number) => Math.round(m * 10000) / 10;
 const PRODUCT_BODIES = new Set(['pushpull', 'revolve', 'loft', 'sweep']);
-
-/** Distance from a point to the boundary of a closed polygon. */
-function edgeDistance(p: Vec2, poly: Vec2[]): number {
-  let best = Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const l2 = dx * dx + dy * dy || 1e-18;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
-    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
-  }
-  return best;
-}
 
 /** Corners sharper than ~10° turn in a closed outline (arcs are many small turns and do not count). */
 function sharpCorners(poly: Vec2[]): number {
@@ -160,13 +146,8 @@ export function designCheck(doc: FormaDocument, solids: SolidShape[], errors: Re
     if (h.depth !== undefined && h.depth > 10 * h.diameter) {
       out.push({ id: `deep:${h.id}`, level: 'info', code: 'deep-hole', vars: { name: h.name, ratio: Math.round(h.depth / h.diameter) }, select: [h.id], at });
     }
-    if (body && !body.place && Math.abs(h.normal.y) > 0.99) {
-      const c = { x: h.point.x, y: h.point.z };
-      const dn = holeNominal(h);
-      const rEff = (h.headDiameter ?? (h.kind === 'thread' ? dn : h.diameter)) / 2;
-      const wall = edgeDistance(c, body.outline) - rEff;
-      if (wall < 0.5 * dn) out.push({ id: `edge:${h.id}`, level: 'warn', code: 'hole-edge', vars: { name: h.name, wall: mm(Math.max(0, wall)), min: mm(0.5 * dn) }, select: [h.id], at });
-    }
+    const edge = holeEdge(h, body);
+    if (edge && edge.wall < edge.min - 1e-6) out.push({ id: `edge:${h.id}`, level: 'warn', code: 'hole-edge', vars: { name: h.name, wall: mm(Math.max(0, edge.wall)), min: mm(edge.min) }, select: [h.id], at });
   }
   for (let i = 0; i < holes.length; i++) {
     for (let j = i + 1; j < holes.length; j++) {

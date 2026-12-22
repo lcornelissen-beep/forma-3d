@@ -6,6 +6,8 @@ test('camera tour: save views, fly to one, play the tour, export a WebM video', 
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('forma.pin', '1');
+    localStorage.setItem('forma.level', 'pro');
     localStorage.setItem('forma.lang', 'de');
     localStorage.setItem('forma.tutorialDone', '1');
     localStorage.setItem('forma.unit.model', 'm');
@@ -36,7 +38,7 @@ test('camera tour: save views, fly to one, play the tour, export a WebM video', 
   await page.keyboard.press('p');
   await click(cx - 80, cy - 60);
   await type('2,5');
-  await expect(history).toContainText('Push/Pull 1');
+  await expect(history).toContainText('Hochziehen 1');
   await page.keyboard.press('Escape');
 
   const views = page.getByTestId('views');

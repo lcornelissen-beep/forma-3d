@@ -512,6 +512,15 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Neue Materialien: Nadelholz C24, Brettschichtholz GL24h. Tests: roofFrame.test.ts, e2e/roof-frame.spec.ts.
 - Vorbild: Pläne eines Zimmerers (Pfettendach mit Walm, 41°, Sparren 6/20, Zangen, Firstlaschen); fremde Pläne, nicht im Repo.
 
+## Technik 36b (Darstellung, Einstieg, Handy, 21.12.)
+- `viewport/studio.ts`: Studio-Umgebung für Spiegelungen (vier Softboxen), Verlauf als Hintergrund, Himmel nach Sonnenstand, Tiefenschatten (Umgebungsverdeckung aus einem Tiefenbild, 4×4-Muster mit passender Glättung). Ohne Grafikkarte einfarbiger Hintergrund, weil der Verlauf dort jedes Bild bremst. Tiefenschatten `auto` nur mit Grafikkarte, schaltet sich bei langsamen Bildern zurück; Befehl `depthShade` schaltet fest an oder aus.
+- Neutrales Tonemapping, ruhigeres Raster, dunkle Körperkanten. Gewählte Körper werden getönt und umrandet statt blau übermalt. „Alles zeigen“ und die Standardansichten halten das Modell zwischen den Leisten.
+- Startkarte mit vier Beispielen (`core/examples.ts`, Bilder in `assets/examples/`), Grundkörper Quader, Zylinder, Kugel, Kegel (`core/primitives.ts`, Befehle `box`, `cylinder`, `sphere`, `cone`). Ein Beispiel ersetzt das Modell wie „Neues Teil“: Das alte bleibt unter „Zuletzt“, in den Versionen und einen Rückgängig-Schritt entfernt.
+- Befehlssuche nimmt Eingaben direkt nach Strg+K an; ganze Synonyme („kiste“) kommen vor Teiltreffern. Tutorial „Erste Schritte“ folgt dem Fenster „Wie hoch?“.
+- Handy bis 700 px: eine Spalte, Werkzeuge zum Wischen, Fenster als Blatt über der Werkzeugleiste.
+- Behoben: Türen und Fenster in geschlossenen Wänden lagen je nach Zeichenrichtung neben der Wand und fehlten; Hauptebenen verdeckten nach der ersten Skizze die Zeichnung; rote Schnittkörper beim Öffnen; Konsolenfehler bei Bohrungen; Maßfelder sprangen nach Enter manchmal zurück in die Eingabe. Klicks direkt nach einem Ansichtswechsel zielten auf langsamen Rechnern noch in die alte Ansicht (`stepAnim` in `setMouse`). „Oben“ und sofort „Wand“ verlor die Draufsicht (`viewDirection`).
+- Tests: `examples.test.ts`, `primitives.test.ts`, `walls.openings.test.ts`, `e2e/start-examples.spec.ts`.
+
 ## Technik 37 (Anwählen, Messen und Skizzieren wie SolidWorks, 21.12.)
 - Ohne Filter: im Auswählen mit „Körper“ leuchten Ecken (≤ 9 px) und Kanten (≤ 4 px) unter der Maus auf, ein Klick wählt sie (Länge, Radius, Koordinaten), Umschalt + Klick nimmt ein zweites Element dazu (Abstand). Mitten auf der Fläche bleibt es der Körper. Bei sehr großen Baugruppen (≥ 60 Körper) aus.
 - Runde Kanten kennen ihre Mitte: zwei Bohrungen, Ecke ↔ Bohrung messen von Mitte zu Mitte („Mittenabstand“).
@@ -557,3 +566,14 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Beziehungs-Symbole an den Linien der gewählten Skizze (— | ∥ ⊥ = ◠ ◎ ⚓ ⊙ ● ⋯ ⇋, Paare mit gleicher Nummer); Klick wählt, × löscht die Beziehung. Rechtecke zeigen ihre waagrechten/senkrechten Kanten.
 - Maßlinien mit Hof, lesbar auf hellen Körpern im dunklen Design.
 - Test: e2e/sketch-status.spec.ts, core/sketchStatus.test.ts.
+
+## Technik 43 (Alle Schwachstellen und die drei Konzepte aus dem Test, 22.12.)
+- **Modell ist die Oberfläche:** Seitenleisten sind zu und öffnen über Reiter (`SideTab`), Anheften bleibt gemerkt (`forma.pin`). Klick auf eine Fläche zeigt dort Maß (`core/faceDim.ts`), Ziehpfeil (`FaceArrow`, beginnt neben dem Klickpunkt, damit Teile weiter direkt verschoben werden können) und die drei wahrscheinlichsten Werkzeuge. Maße stehen am Mauszeiger mit zwei Feldern, Tab wechselt.
+- **Einfach und Profi:** Schalter in der Werkzeugleiste (`state.level`). Neue Nutzer starten in Einfach, bestehende in Profi. Alltagsnamen überall, im Profi-Modus steht der Fachbegriff dabei (`term.<befehl>` in i18n). Neue Befehle brauchen `cat.<befehl>` und ein Bild in `ui/pictures.tsx` (geprüft in `ui/catalog.test.ts`).
+- **Bühne statt leerer Raum:** `viewport/stage.ts` malt Studioboden, Wiese mit Himmel oder Halle mit 1-m-Raster ohne Tiefe hinter das Modell. Automatisch nur mit Grafikkarte, nach 60 langsamen Bildern schaltet sie sich ab; Befehl `stage`, Schlüssel `forma.stage`. Blanke Metalle zeigen Schliff, Fräsbahnen oder Strahlkorn (`machinedLook`). Tiefenschatten: Streifen auf flachen Böden behoben (Abtastung auf Pixelmitten).
+- Katalog aller Befehle mit Bild und einem Satz. Materialfenster mit Kugeln in Gruppen. Eigenschaften mit „Mehr Einstellungen“. Bohrung warnt bei zu wenig Randabstand (`core/holeEdge.ts`).
+- KI-Bereich zeigt zuerst Beispiele mit Ergebnisbild, der Schlüssel wird erst beim Ausführen verlangt. Hilfe mit Bildfolgen: `tools/help-pictures.mjs` nimmt sie aus der gebauten App auf (nach Änderungen an der Oberfläche neu ausführen).
+- Handy: Eigenschaftenblatt in drei Höhen (`ui/sheet.ts`), die Ansicht rückt mit (`state.sheetPx`).
+- Schneller Start: 16 Fenster laden erst beim Öffnen, der CAD-Kern startet im Hintergrund, sobald die App ruhig ist (`app/warm.ts`).
+- Behoben: Nach einem kleinen Teil geöffnete Häuser wurden zu nah gezeigt (Zoomgrenze galt noch für das kleine Teil).
+- Tests: `e2e/model-first.spec.ts`, `e2e/properties-tidy.spec.ts`, Unit-Tests zu faceDim, holeEdge, stage, sheet, catalog. Offen: Umgebung auf echter Grafikkarte ansehen.
