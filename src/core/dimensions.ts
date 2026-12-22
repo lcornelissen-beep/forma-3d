@@ -1,4 +1,5 @@
 import { solveSketch } from './constraints';
+import { effectiveConstraints } from './sketchStatus';
 import { MIN_SIZE, elevationOf, findFeature, isSketch, pushPullFor, updateFeature, type FormaDocument, type SketchFace, type Vec2 } from './model';
 import { dist, outlineOf, polylineLength, segmentMid } from './sketch';
 import { dimPoints, dimShape, dimSketch, outward, sameDim, translateSketch, type DimShape, type SketchDim } from './sketchDims';
@@ -134,11 +135,15 @@ export function applyDimension(doc: FormaDocument, featureId: string, ref: DimRe
     const b = f.points[j];
     const l = dist(a, b);
     if (l < 1e-9 || Math.abs(f.bulges?.[i] ?? 0) > 1e-9) return null;
-    if (f.constraints?.length) {
-      // driving dimension: the length becomes a constraint and the solver adjusts the sketch
-      const constraints = [...f.constraints.filter((c) => !(c.type === 'length' && c.seg === i)), { type: 'length' as const, seg: i, value }];
-      const r = solveSketch(f.points, f.closed, constraints, [i], f.bulges);
-      return r.ok ? updateFeature(doc, f.id, { points: r.points, constraints }) : null;
+    const held = effectiveConstraints(f);
+    if (held.length) {
+      // driving dimension: the length becomes a constraint and the solver adjusts the sketch (placed dimensions hold too)
+      const constraints = [...(f.constraints ?? []).filter((c) => !(c.type === 'length' && c.seg === i)), { type: 'length' as const, seg: i, value }];
+      const solve = [...held.filter((c) => !(c.type === 'length' && c.seg === i)), { type: 'length' as const, seg: i, value }];
+      const r = solveSketch(f.points, f.closed, solve, [i], f.bulges);
+      // a length held only by a placed dimension stays a dimension, not an extra relation
+      const keep = f.constraints?.length || !f.dims?.some((d) => d.kind === 'len' && d.seg === i) ? { constraints } : {};
+      return r.ok ? updateFeature(doc, f.id, { points: r.points, ...keep }) : null;
     }
     const nb = { x: a.x + ((b.x - a.x) / l) * value, y: a.y + ((b.y - a.y) / l) * value };
     return updateFeature(doc, f.id, { points: f.points.map((p, k) => (k === j ? nb : p)) });

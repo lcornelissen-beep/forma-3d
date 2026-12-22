@@ -551,7 +551,14 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Kontext-Aktionsleiste sitzt über den Maßlinien und fängt ausgeblendet keine Klicks mehr ab.
 - Test: e2e/smart-dimension.spec.ts.
 
-## Technik 42 (Sicherung und mitwandernde Bezüge, 22.12.)
+## Technik 42 (Skizzenbeziehungen sichtbar, voll bestimmt, 22.12.)
+- Status wie die SolidWorks-Statusleiste (`core/sketchStatus.ts`): unterbestimmt (blau, „Noch n Freiheitsgrade“), voll bestimmt (schwarz), überbestimmt (rot). Rechteck und Kreis: Größe aus ihren Werten, Lage braucht ein Lagemaß in x und y; Linienzüge: Löser mit Beziehungen + gesetzten Maßen. Anzeige im Eigenschaftenfeld auch für Rechteck und Kreis, mit Hinweis „Lage bemaßen“.
+- Gesetzte Maße halten: Kantenlänge und Lagemaß wirken beim Ziehen an Griffen und beim Ändern anderer Maße als Bedingung (`effectiveConstraints`, neue Bedingung `coord`).
+- Beziehungs-Symbole an den Linien der gewählten Skizze (— | ∥ ⊥ = ◠ ◎ ⚓ ⊙ ● ⋯ ⇋, Paare mit gleicher Nummer); Klick wählt, × löscht die Beziehung. Rechtecke zeigen ihre waagrechten/senkrechten Kanten.
+- Maßlinien mit Hof, lesbar auf hellen Körpern im dunklen Design.
+- Test: e2e/sketch-status.spec.ts, core/sketchStatus.test.ts.
+
+## Technik 43 (Sicherung und mitwandernde Bezüge, 22.12.)
 - Sicherung (`src/io/autosave.ts`): jeder Tab sichert sein Modell in einen eigenen IndexedDB-Eintrag (auch weit über 5 MB), kleine Modelle zusätzlich sofort in `localStorage`. Ist ein Modell in zwei Tabs offen, sagt FORMA es und sichert getrennt. Öffnen, Teilen-Link und „Neues Teil“ (`openDocument()`) beginnen einen neuen Eintrag; der alte steht auf der Startkarte unter „Automatisch gesichert“ (die 12 neuesten).
 - Bezüge (`src/core/follow.ts`, aufgerufen in `commit()` und in der Vorschau): ändert sich ein Körper, wandern Bohrungen, einzeln gewählte Kanten, Skizzen auf Flächen, verschobene Flächen, Gewinde, 3D-Toleranzen und Handmaße/Symbole der Zeichnung mit. Regel: Mitte bleibt Mitte, sonst bleibt der Abstand zur näheren Kante; gleichmäßige Reihen bleiben zusammen; auf runden Teilen zählt die Lage zur Achse; ein mit „Bemaßen“ gesetztes Lagemaß behält seinen Wert und geht vor. Beim Öffnen und Rückgängigmachen wird nichts verschoben.
 - Verlorene Bezüge: Fehler `edge-lost` (Kante gibt es nicht mehr, mit Knopf „Kanten neu wählen“), Handmaße ohne Kante sind auf dem Blatt rot.
