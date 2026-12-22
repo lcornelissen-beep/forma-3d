@@ -192,7 +192,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .dim.editable:hover { border-color: var(--accent); color: var(--accent); }
 .dim-input { width: 84px; outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .dim-svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.dim-svg .dim-line { stroke: var(--text); stroke-width: 1; fill: none; opacity: 0.85; }
+.dim-svg .dim-line { stroke: var(--text); stroke-width: 1; fill: none; opacity: 0.85; filter: drop-shadow(0 0 1px var(--surface-solid)) drop-shadow(0 0 1px var(--surface-solid)); } /* halo: readable on a light body in the dark theme too */
 .dim-svg .dim-line .dim-arrow { fill: var(--text); stroke: none; }
 .dim-svg .dim-line.preview { stroke: var(--accent); opacity: 1; }
 .dim-svg .dim-line.preview .dim-arrow { fill: var(--accent); }
@@ -203,6 +203,14 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--tex
 .dim.dim-preview { border-color: var(--accent); color: var(--accent); pointer-events: none; }
 .dim-del { position: absolute; left: 0; top: 0; pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-solid); color: var(--danger); font-size: var(--text-s); line-height: 1; cursor: pointer; }
 .dim-del:hover { border-color: var(--danger); }
+/* relation glyphs beside sketch lines (SolidWorks: small icons on the entities) */
+.rel-glyph { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: 18px; height: 18px; padding: 0 3px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-s); border: 1px solid color-mix(in srgb, var(--success) 55%, var(--border)); background: color-mix(in srgb, var(--success) 14%, var(--surface-solid)); color: var(--success); font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; line-height: 1; cursor: pointer; white-space: nowrap; }
+.rel-glyph sub { font-size: 0.7em; font-weight: 600; margin-left: 1px; vertical-align: -0.2em; }
+.rel-glyph:hover, .rel-glyph.sel { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface-solid)); }
+.rel-glyph.implicit { cursor: default; opacity: 0.75; }
+.rel-glyph.implicit:hover { border-color: color-mix(in srgb, var(--success) 55%, var(--border)); color: var(--success); background: color-mix(in srgb, var(--success) 14%, var(--surface-solid)); }
+.rel-del { position: absolute; left: 0; top: 0; pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-solid); color: var(--danger); font-size: var(--text-s); line-height: 1; cursor: pointer; }
+.rel-del:hover { border-color: var(--danger); }
 .kernel-pending { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: var(--text-xs); color: var(--text-muted); padding: 2px var(--space-3); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); animation: pulse 1.2s var(--ease) infinite alternate; }
 @keyframes pulse { from { opacity: 0.4; } }
 .field .chips { margin-top: 0; }
@@ -320,6 +328,8 @@ input.has-formula { border-color: var(--accent); }
 .help-keys { overflow-y: auto; max-height: 62vh; }
 .constraint-status { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--warning); }
 .constraint-status.full { color: var(--success); }
+.constraint-status.over { color: var(--danger); }
+.constraint-hint { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
 .constraint-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; font-size: var(--text-xs); }
 .constraint-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 2px 0; border-bottom: 1px solid var(--border); }
 .constraint-list .icon-btn { width: 22px; height: 22px; }

@@ -25,7 +25,9 @@ export type SketchConstraint =
   /** two points lie on top of each other */
   | { type: 'coincident'; p: number; q: number }
   /** two points are mirror images about the line of a segment */
-  | { type: 'symmetric'; p: number; q: number; seg: number };
+  | { type: 'symmetric'; p: number; q: number; seg: number }
+  /** one coordinate of a point is fixed (a placed position dimension to a body edge) */
+  | { type: 'coord'; point: number; axis: 'x' | 'y'; value: number };
 
 /** Constraint kinds that relate two segments (a, b). */
 export const PAIR_KINDS = ['parallel', 'perpendicular', 'equal', 'angle', 'tangent', 'concentric'] as const;
@@ -113,6 +115,9 @@ function residuals(x: Float64Array, n: number, cs: SketchConstraint[], bulges: n
         out.push(px - c.at.x, py - c.at.y);
         break;
       }
+      case 'coord':
+        out.push(P(c.point)[c.axis === 'x' ? 0 : 1] - c.value);
+        break;
       case 'radius': {
         const [dx, dy] = D(c.seg);
         const b = Math.abs(bulges[c.seg] ?? 0) || 1e-12;
@@ -305,6 +310,7 @@ export function constraintValid(c: SketchConstraint, n: number, closed: boolean,
     case 'concentric':
       return seg(c.a) && seg(c.b) && c.a !== c.b && isArc(bulges, c.a) && isArc(bulges, c.b);
     case 'fix':
+    case 'coord':
       return pt(c.point);
     case 'midpoint':
     case 'onLine': {

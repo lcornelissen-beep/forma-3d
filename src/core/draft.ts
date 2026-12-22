@@ -1,4 +1,5 @@
 import { solveSketch } from './constraints';
+import { effectiveConstraints } from './sketchStatus';
 import {
   MIN_SIZE,
   type FormaDocument,
@@ -257,9 +258,10 @@ function moveGrip(f: SketchFeature, index: number, p: Vec2): Partial<SketchFeatu
       const next = points[(index + 1) % n];
       if ((index > 0 || f.closed) && dist(prev, p) < MIN_SIZE) return null;
       if ((index < n - 1 || f.closed) && dist(next, p) < MIN_SIZE) return null;
-      if (f.constraints?.length) {
-        // the dragged point stays put, the rest follows the sketch relations
-        const r = solveSketch(points, f.closed, f.constraints, [index], f.bulges);
+      const held = effectiveConstraints(f);
+      if (held.length) {
+        // the dragged point stays put, the rest follows the sketch relations and placed dimensions
+        const r = solveSketch(points, f.closed, held, [index], f.bulges);
         return r.ok ? { points: r.points } : null;
       }
       return { points };

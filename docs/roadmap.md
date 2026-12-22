@@ -550,3 +550,10 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Bohrungen rasten auch dann auf Skizzenecken ein, wenn die Skizze über dem Körper liegt (Treffer geht durch die Skizze auf den Körper).
 - Kontext-Aktionsleiste sitzt über den Maßlinien und fängt ausgeblendet keine Klicks mehr ab.
 - Test: e2e/smart-dimension.spec.ts.
+
+## Technik 42 (Skizzenbeziehungen sichtbar, voll bestimmt, 22.12.)
+- Status wie die SolidWorks-Statusleiste (`core/sketchStatus.ts`): unterbestimmt (blau, „Noch n Freiheitsgrade“), voll bestimmt (schwarz), überbestimmt (rot). Rechteck und Kreis: Größe aus ihren Werten, Lage braucht ein Lagemaß in x und y; Linienzüge: Löser mit Beziehungen + gesetzten Maßen. Anzeige im Eigenschaftenfeld auch für Rechteck und Kreis, mit Hinweis „Lage bemaßen“.
+- Gesetzte Maße halten: Kantenlänge und Lagemaß wirken beim Ziehen an Griffen und beim Ändern anderer Maße als Bedingung (`effectiveConstraints`, neue Bedingung `coord`).
+- Beziehungs-Symbole an den Linien der gewählten Skizze (— | ∥ ⊥ = ◠ ◎ ⚓ ⊙ ● ⋯ ⇋, Paare mit gleicher Nummer); Klick wählt, × löscht die Beziehung. Rechtecke zeigen ihre waagrechten/senkrechten Kanten.
+- Maßlinien mit Hof, lesbar auf hellen Körpern im dunklen Design.
+- Test: e2e/sketch-status.spec.ts, core/sketchStatus.test.ts.
