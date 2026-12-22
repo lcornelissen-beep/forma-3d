@@ -161,6 +161,8 @@ for (const size of SIZES)
   for (const combo of COMBOS)
     test(`UX audit ${size.name} ${combo.theme} ${combo.lang}`, async ({ page }) => {
       test.setTimeout(240_000);
+      // colours are judged at rest: on slow machines axe otherwise measures halfway through a fade
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       mkdirSync(OUT, { recursive: true });
       await page.setViewportSize({ width: size.width, height: size.height });
       const ctx = { size: size.name, ...combo };
