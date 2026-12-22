@@ -111,6 +111,23 @@ export class Kit {
   }
 
   /**
+   * Lathe part (turned profile) whose axis starts at `start` and runs along +x, +y (up) or +z: profile
+   * points (a along the axis from 0, r from the axis), e.g. a shaft with chamfers, undercuts and centre
+   * holes. Lying parts are drawn as a lathe mesh (no kernel needed) and exported exactly.
+   */
+  lathe(name: string, start: V3, axis: 'x' | 'y' | 'z', prof: [number, number][], material?: string): string {
+    const id = newId('polyline');
+    const rv = newId('revolve');
+    // the revolve turns about the left edge minus the gap: with the gap = smallest radius the axis is at start.x
+    const rmin = Math.min(...prof.map((p) => p[1]));
+    this.features.push(
+      { id, type: 'polyline', name: `${name} ${this.L('Profil', 'profile')}`, points: prof.map(([a, r]) => ({ x: r3(start[0] + r), y: r3(start[2] - a) })), closed: true, ...(start[1] ? { elevation: r3(start[1]) } : {}) } as Feature,
+      { id: rv, type: 'revolve', name, target: id, angle: 360, axisEdge: 'left', ...(rmin > 1e-9 ? { axisGap: r3(rmin) } : {}), ...(axis !== 'y' ? { lie: axis } : {}), ...(material ? { material } : {}) } as Feature,
+    );
+    return rv;
+  }
+
+  /**
    * Weldment from steel sections (frames.ts) along a straight line: plan points at a height, or points
    * (x, height) on the vertical plane z = `onZ`. Gives the real section, mitres and the cut list.
    */

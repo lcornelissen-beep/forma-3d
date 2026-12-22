@@ -176,8 +176,14 @@ function sweptSide(r: R, side: NonNullable<BodySpec['side']>): Shape {
 function revolved(r: R, rv: NonNullable<BodySpec['revolve']>, e: number): Shape {
   // the drawing is mapped onto a vertical plane: local x → OCC +X (radius), local y → OCC +Z (height)
   const prof: ProfileSpec = { kind: 'poly', points: rv.chain.points.map((p) => ({ x: p.x, y: -p.y })), bulges: rv.chain.bulges.map((b) => -b) };
-  const plane = new r.Plane([rv.axis.x, -rv.axis.y, e], [1, 0, 0], [0, -1, 0]);
-  return drawing(r, prof).sketchOnPlane(plane).revolve([0, 0, 1], { origin: [rv.axis.x, -rv.axis.y, e], angle: rv.angle }) as Shape;
+  const foot = rv.lie ? (rv.foot ?? e) : e;
+  const origin: [number, number, number] = [rv.axis.x, -rv.axis.y, foot];
+  const plane = new r.Plane(origin, [1, 0, 0], [0, -1, 0]);
+  const up = drawing(r, prof).sketchOnPlane(plane).revolve([0, 0, 1], { origin, angle: rv.angle }) as Shape;
+  // lying lathe part: OCC +Z (up) turns onto +X (about +Y) or onto world +z = OCC −Y (about +X)
+  if (rv.lie === 'x') return up.rotate(90, origin, [0, 1, 0]) as Shape;
+  if (rv.lie === 'z') return up.rotate(90, origin, [1, 0, 0]) as Shape;
+  return up;
 }
 
 /** Open or closed path drawing in plan (OCC: x, −y); splines are interpolated exactly. */

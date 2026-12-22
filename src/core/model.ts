@@ -358,6 +358,8 @@ export interface RevolveFeature {
   axisEdge?: 'left' | 'right' | 'top' | 'bottom';
   /** distance of the axis from that edge (rings, tori) */
   axisGap?: number;
+  /** lying lathe part: turned about the axis foot so the axis runs along +x or +z instead of up */
+  lie?: 'x' | 'z';
   params?: Record<string, ParamExpr>;
   material?: string;
 }

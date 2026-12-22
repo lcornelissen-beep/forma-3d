@@ -543,3 +543,11 @@ Die Punkte unten gehen in diesen Phasen auf.
 - Eigenschaften: Farbfelder wie bisher, dazu Listen „Werkstoff“ (nach Gruppen) und „Oberfläche“, Kennwerte darunter. Stückliste, Zeichnungs-Schriftfeld, Festigkeit (FEM) und Konstruktionsprüfung nutzen die Werte.
 - Maschinenbaukasten mit echten Werkstoffen: Wellen C45 geschliffen, Abtriebswellen und Kugelgewinde 42CrMo4, Schrauben 8.8 verzinkt, Lagergehäuse Grauguss lackiert, Spannlager/Schienen 100Cr6, Motorgehäuse Alu-Druckguss, Zylinder eloxiert, Sensoren Messing vernickelt, Gestelle S235/S355 pulverbeschichtet.
 - KI: Wissen `materials` (read_knowledge) mit allen Ids, Kennwerten, Oberflächen und typischer Werkstoffwahl; define_parts und strength_check nehmen jede Id. Test: materials.test.ts, e2e/material-grades.spec.ts.
+
+## Technik 40 (Maschinenteile im Detail, 22.12.)
+- Liegende Drehteile: `RevolveFeature.lie = 'x' | 'z'` dreht den Drehkörper um den Achsfuß, sodass die Achse waagrecht liegt (Wellen, Ringe, Deckel). Anzeige als Lathe-Mesh ohne CAD-Kern (schnell, auch in großen Maschinen), Export/Zeichnung exakt über den Kern (`occ.ts` revolved + rotate). `Kit.lathe` / `Frame3.lathe` bauen Profile (a längs, r radial). Test: lathe.test.ts.
+- Wellen (steppedShaft, Abtriebswellen) als ein Drehteil: Fasen nach Durchmesser, Freistiche DIN 509 Form F vor Lagerschultern, gebrochene Schulterkanten, Zentrierbohrungen DIN 332 Form A (`shaftProfile`).
+- Stehlager/Flanschlager: Gehäusering mit gebrochenen Kanten, Spannlager mit überstehendem Innenring, NBR-Dichtungen, Gewindestift ISO 4029. Klauenkupplung: Naben mit Bohrung und Fasen.
+- Getriebemotor: Lagerdeckel mit Radialwellendichtring und vier ISO 4762, Gussrippen, Ölstands- und Ölablassschraube DIN 908, Entlüftungsventil, Zwischengehäuse als Gusskonus, Flansch-Lagerschild mit Zentrierbund, B-Lagerschild, gezogene Lüfterhaube mit Ringgitter, Ringschraube DIN 580 ab Baugröße 100.
+- ISO 15552: Kolbenstange mit Gewindezapfen und Fasen, Führungsbuchse mit Abstreifer, Deckelschrauben mit Fase; Spannbuchsen der Zahnscheiben gedreht.
+- Bewegungsstudie: Zeitschritt bis 0,5 s pro Bild (große Maschinen laufen auch bei wenigen Bildern pro Sekunde in Echtzeit); stehende Teile werden auch während der Bewegung zusammengefasst, Teile mit Gelenk bleiben einzeln.

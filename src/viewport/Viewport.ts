@@ -943,8 +943,11 @@ export class Viewport {
       const rv = solid.revolve;
       geo = this.geometry(solid, () => {
         const pts = [...rv.points, rv.points[0]].map((q) => new THREE.Vector2(Math.max(0, q.x), q.y));
-        const g = new THREE.LatheGeometry(pts, 64, 0, (rv.angle * Math.PI) / 180);
-        g.translate(rv.axis.x, solid.y0, rv.axis.y);
+        const g = new THREE.LatheGeometry(pts, rv.lie ? 32 : 64, 0, (rv.angle * Math.PI) / 180);
+        // lying lathe part: +y of the lathe turns onto +x (about z) or +z (about x)
+        if (rv.lie === 'x') g.rotateZ(-Math.PI / 2);
+        if (rv.lie === 'z') g.rotateX(Math.PI / 2);
+        g.translate(rv.axis.x, solid.revolveFoot ?? solid.y0, rv.axis.y);
         boxProjectUVs(g);
         return g;
       });
@@ -1248,7 +1251,7 @@ export class Viewport {
   private lastCalls = 0;
 
   /**
-   * Large models: bodies that are neither selected nor under the mouse are merged into one mesh (and one
+   * Large models: bodies that are neither selected, under the mouse nor moving (motion study) are merged into one mesh (and one
    * line set for the edges) per material, so hundreds of parts cost a handful of draw calls. The original
    * meshes stay in the scene, hidden, for picking.
    */
@@ -1258,7 +1261,8 @@ export class Viewport {
     for (const o of this.model.children) {
       const m = o as THREE.Mesh;
       const ud = m.userData;
-      if (!m.isMesh || ud.kind !== 'solid' || !m.visible || ud.fem) continue;
+      // parts with a joint move in the motion study: they stay single meshes
+      if (!m.isMesh || ud.kind !== 'solid' || !m.visible || ud.fem || ud.moving) continue;
       // one material for all faces (boxes and cylinders use an array of the same material)
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       if (mats.some((x) => x !== mats[0])) continue;
@@ -1542,6 +1546,7 @@ export class Viewport {
           const entry = movingByPart.get(part.id) ?? { part, items: [] };
           for (const o of objs) {
             o.updateMatrix();
+            o.traverse((c) => (c.userData.moving = true));
             entry.items.push({ o, base: o.matrix.clone() });
           }
           movingByPart.set(part.id, entry);
@@ -1552,7 +1557,7 @@ export class Viewport {
     if (s.foil) this.drawFoil(doc);
     for (const list of batches.values()) if (list.length >= INSTANCE_MIN) this.drawInstanced(list);
     this.solidCount = res.solids.length;
-    if (res.solids.length >= LARGE_MODEL && !s.motion.open && !s.section && !s.analysis && !s.zebra && !s.femOpen) this.mergeStatic(s);
+    if (res.solids.length >= LARGE_MODEL && !s.section && !s.analysis && !s.zebra && !s.femOpen) this.mergeStatic(s);
 
     if (s.camOpen && s.doc.cam?.length) this.model.add(...this.camLines(s));
 
@@ -3482,7 +3487,8 @@ export class Viewport {
   /** Motion study: moves the parts with joints to the pose at the current time. */
   private stepMotion() {
     const now = performance.now();
-    const dt = this.motionLast ? Math.min(0.1, (now - this.motionLast) / 1000) : 0;
+    // real time even when a big machine renders slowly (up to 2 frames per second); longer stalls do not jump
+    const dt = this.motionLast ? Math.min(0.5, (now - this.motionLast) / 1000) : 0;
     this.motionLast = now;
     const st = getState();
     if (!st.motion.open || !this.moving.length) {
